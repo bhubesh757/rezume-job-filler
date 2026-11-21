@@ -45,8 +45,15 @@ function hasValidAccess(provided: unknown): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+// Only data routes are gated; health, unknown paths (404) and CORS preflights are not.
+const PROTECTED_ROUTES = new Set(["/api/tailor", "/api/ats", "/api/verify"]);
+
+app.get("/", async () => ({ service: "rezume-job-filler-api", status: "ok", health: "/api/health" }));
+
 app.addHook("onRequest", async (request, reply) => {
-  if (request.method === "OPTIONS" || request.url === "/api/health") return;
+  if (request.method === "OPTIONS") return;
+  const path = request.url.split("?")[0].replace(/\/+$/, "") || "/";
+  if (!PROTECTED_ROUTES.has(path)) return;
   if (!hasValidAccess(request.headers[ACCESS_HEADER])) {
     return reply.code(401).send({ error: "unauthorized", message: "Missing or incorrect access token. Check the API connection settings." });
   }

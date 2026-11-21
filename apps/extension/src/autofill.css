@@ -173,3 +173,10 @@
   .autofill-panel__header { flex-direction: column; }
   .autofill-list { max-height: 55vh; }
 }
+
+/* Why fields were left out (Claude) */
+.autofill-leftout{margin:10px 0 14px;padding:10px 12px;border:1px solid #e2c98f;background:#fffaf0;border-radius:8px;font-size:13px;line-height:1.45}
+.autofill-leftout summary{cursor:pointer;font-weight:600}
+.autofill-leftout summary:focus-visible{outline:2px solid #176b57;outline-offset:2px}
+.autofill-leftout p{margin:8px 0 4px}
+.autofill-leftout ul{margin:0 0 4px;padding-left:18px}

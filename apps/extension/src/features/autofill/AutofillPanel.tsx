@@ -1,6 +1,29 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FieldCandidate, ResumeProfile } from "@rezume/contracts";
-import { extensionRuntime, fieldLabel, isScanResponse, mapFields, type ScannedField } from "./chrome-api";
+import { extensionRuntime, fieldLabel, isScanResponse, mapFields, MISSING_PREFIX, type ScannedField } from "./chrome-api";
+
+/** Explains why scanned fields were not suggested, so the user knows what to add to the profile. */
+function LeftOutDetails({ skipped, fields }: { skipped: Array<{ fieldId: string; reason: string }>; fields: ScannedField[] }) {
+  const name = (fieldId: string) => {
+    const field = fields.find((item) => item.id === fieldId);
+    return field ? fieldLabel(field).split(" · ")[0].replace(/\s*\*$/, "") : "Field";
+  };
+  const missing = skipped.filter((item) => item.reason.startsWith(MISSING_PREFIX));
+  const filled = skipped.filter((item) => /already contains a value/.test(item.reason));
+  const excluded = skipped.filter((item) => /excluded/.test(item.reason));
+  const other = skipped.filter((item) => !missing.includes(item) && !filled.includes(item) && !excluded.includes(item));
+  const missingFacts = [...new Set(missing.map((item) => item.reason.slice(MISSING_PREFIX.length)))];
+  return <details className="autofill-leftout" open={missing.length > 0}>
+    <summary>Why {skipped.length} field{skipped.length === 1 ? " was" : "s were"} left out</summary>
+    {missing.length > 0 && <div>
+      <p><strong>Add to your profile</strong> (Resume tab), then scan again: {missingFacts.join(", ")}.</p>
+      <ul>{missing.map((item) => <li key={item.fieldId}>{name(item.fieldId)}</li>)}</ul>
+    </div>}
+    {other.length > 0 && <div><p><strong>No matching profile fact</strong>. Fill these yourself:</p><ul>{other.map((item) => <li key={item.fieldId}>{name(item.fieldId)}</li>)}</ul></div>}
+    {filled.length > 0 && <div><p><strong>Already filled on the page</strong>:</p><ul>{filled.map((item) => <li key={item.fieldId}>{name(item.fieldId)}</li>)}</ul></div>}
+    {excluded.length > 0 && <p><strong>{excluded.length}</strong> sensitive or legal field{excluded.length === 1 ? " is" : "s are"} never filled automatically.</p>}
+  </details>;
+}
 import "../../autofill.css";
 
 interface AutofillPanelProps {
@@ -13,7 +36,8 @@ export function AutofillPanel({ profile }: AutofillPanelProps) {
   const [status, setStatus] = useState<PanelStatus>("idle");
   const [fields, setFields] = useState<ScannedField[]>([]);
   const [candidates, setCandidates] = useState<FieldCandidate[]>([]);
-  const [skippedCount, setSkippedCount] = useState(0);
+  const [skipped, setSkipped] = useState<Array<{ fieldId: string; reason: string }>>([]);
+  const skippedCount = skipped.length;
   const [pageTitle, setPageTitle] = useState("");
   const [notice, setNotice] = useState("Scan starts only when you ask. Values are matched on this device.");
   const [hasUndo, setHasUndo] = useState(false);
@@ -73,12 +97,12 @@ export function AutofillPanel({ profile }: AutofillPanelProps) {
       setPageTitle(typeof result.pageTitle === "string" ? result.pageTitle : "Current page");
       const mapping = mapFields(result.fields, profile);
       setCandidates(mapping.candidates);
-      setSkippedCount(mapping.skipped.length);
+      setSkipped(mapping.skipped);
       setNotice(mapping.candidates.length ? "Review every proposed value. Existing field values are left unchecked." : "No profile fields could be matched with enough confidence. You can continue the form manually.");
     } catch (error) {
       setFields([]);
       setCandidates([]);
-      setSkippedCount(0);
+      setSkipped([]);
       setNotice(error instanceof Error ? error.message : "Could not scan this page. Complete the form manually.");
     } finally {
       setStatus("idle");
@@ -170,6 +194,7 @@ export function AutofillPanel({ profile }: AutofillPanelProps) {
             <span><strong>{skippedCount}</strong> left out</span>
           </div>
           <p className="autofill-page-title">Review for <strong>{pageTitle || "current page"}</strong>. Only visible, enabled fields were inspected.</p>
+          {skipped.length > 0 && <LeftOutDetails skipped={skipped} fields={fields} />}
         </>
       )}
 

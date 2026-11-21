@@ -47,9 +47,16 @@ function isVisible(element: HTMLElement): boolean {
   return style.display !== "none" && style.visibility !== "hidden" && style.visibility !== "collapse" && element.getClientRects().length > 0;
 }
 
+/** Label text without the text of controls nested inside it (e.g. a wrapped <select>'s options). */
+function ownLabelText(label: HTMLLabelElement): string {
+  const clone = label.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll("select, option, input, textarea, button").forEach((node) => node.remove());
+  return clone.textContent ?? "";
+}
+
 function labelFor(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): string {
   const parts: string[] = [];
-  if (element.labels) parts.push(...Array.from(element.labels, (label) => label.innerText));
+  if (element.labels) parts.push(...Array.from(element.labels, ownLabelText));
   const labelledBy = element.getAttribute("aria-labelledby");
   if (labelledBy) {
     for (const id of labelledBy.split(/\s+/)) {
@@ -61,8 +68,8 @@ function labelFor(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectEl
     const text = element.getAttribute(attr);
     if (text) parts.push(text);
   }
-  const parentText = element.closest("label")?.innerText;
-  if (parentText) parts.push(parentText);
+  const parentLabel = element.closest("label");
+  if (parentLabel) parts.push(ownLabelText(parentLabel));
   return [...new Set(parts.map((text) => text.replace(/\s+/g, " ").trim()).filter(Boolean))].join(" · ").slice(0, 240);
 }
 

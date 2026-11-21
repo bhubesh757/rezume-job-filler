@@ -75,8 +75,16 @@ const PROFILE_MAPPINGS: Array<{ key: string; test: RegExp; confidence: number; r
   { key: "location", test: /(?:city|location|current.?location)/i, confidence: 0.68, reason: "Location label match; confirm before filling" },
 ];
 
+export const PROFILE_FACT_LABELS: Record<string, string> = {
+  fullName: "full name", firstName: "first name", lastName: "last name", email: "email", phone: "phone",
+  location: "location", website: "website", linkedin: "LinkedIn URL", github: "GitHub URL", headline: "headline",
+  currentTitle: "current job title", currentEmployer: "current employer",
+};
+export const MISSING_PREFIX = "Missing from your profile: ";
+
 export function mapFields(fields: ScannedField[], profile: ResumeProfile): FieldMappingResponse {
   const values = flattenProfile(profile);
+  const missing = new Map<string, string>();
   const candidates = fields.flatMap((field) => {
     if (isSensitiveField(field)) return [];
     const haystack = `${field.autocomplete ?? ""} ${field.label} ${field.name ?? ""} ${field.id} ${field.placeholder ?? ""}`;
@@ -84,7 +92,10 @@ export function mapFields(fields: ScannedField[], profile: ResumeProfile): Field
     const match = PROFILE_MAPPINGS.find((entry) => entry.test.test(haystack) && (entry.key !== "fullName" || !companyContext));
     if (!match) return [];
     const value = values[match.key] ?? "";
-    if (!value) return [];
+    if (!value) {
+      missing.set(field.id, PROFILE_FACT_LABELS[match.key] ?? match.key);
+      return [];
+    }
     const confidence = field.autocomplete?.toLowerCase() === match.key.toLowerCase() ? Math.min(0.99, match.confidence + 0.03) : match.confidence;
     const compatible = field.inputType === "email" ? match.key === "email" : field.inputType === "tel" ? match.key === "phone" : true;
     if (!compatible) return [];
@@ -104,7 +115,10 @@ export function mapFields(fields: ScannedField[], profile: ResumeProfile): Field
     candidates,
     skipped: fields.filter((field) => !matched.has(field.id)).map((field) => ({
       fieldId: field.id,
-      reason: isSensitiveField(field) ? "Sensitive, legal, demographic, consent, or CAPTCHA field is excluded" : field.hasValue ? "Field already contains a value; not suggested for replacement" : "No confident match to a profile fact",
+      reason: isSensitiveField(field) ? "Sensitive, legal, demographic, consent, or CAPTCHA field is excluded"
+        : missing.has(field.id) ? `${MISSING_PREFIX}${missing.get(field.id)}`
+        : field.hasValue ? "Field already contains a value; not suggested for replacement"
+        : "No confident match to a profile fact",
     })),
   };
 }

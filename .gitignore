@@ -8,3 +8,6 @@ coverage/
 !.env.example
 .DS_Store
 *.log
+
+# Local screenshots may contain personal data
+Screenshot*.png

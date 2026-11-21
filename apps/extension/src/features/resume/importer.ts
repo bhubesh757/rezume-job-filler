@@ -129,14 +129,59 @@ export function groupExperience(lines: string[]): ImportedRole[] {
   return roles;
 }
 
+const NAME_SEGMENT = /^[\p{Lu}][\p{L}'’.-]*(?:\s+[\p{L}][\p{L}'’.-]*){0,4}$/u;
+const SECTION_WORD = /^(resume|curriculum vitae|cv|summary|profile|objective|experience|education|skills|contact)$/i;
+
+/** Finds a likely name among the first lines, splitting "Name | email | phone" style headers. Returns "" when unsure. */
+export function detectName(lines: string[]): string {
+  for (const line of lines.slice(0, 4)) {
+    for (const raw of line.split(/\s*[|•·,;]\s*|\s{3,}|\t/)) {
+      const segment = raw.trim();
+      if (!segment || segment.length > 60 || /[@\d/:]/.test(segment) || SECTION_WORD.test(segment)) continue;
+      const words = segment.split(/\s+/);
+      if (words.length >= 1 && words.length <= 5 && NAME_SEGMENT.test(segment)) return segment;
+    }
+  }
+  return "";
+}
+
+/** First phone-like token with 9–15 digits that is not a year range such as "2020 - 2022". */
+export function detectPhone(text: string): string | undefined {
+  for (const match of text.match(/\+?\d[\d ().-]{7,}\d/g) ?? []) {
+    const digits = match.replace(/\D/g, "");
+    if (digits.length < 9 || digits.length > 15) continue;
+    if (/^(19|20)\d{2}\s*[-–—]?\s*(19|20)\d{2}$/.test(match.trim())) continue;
+    if (/^(19|20)\d{2}[-/.](0?[1-9]|1[0-2])\b/.test(match.trim())) continue;
+    return match.trim();
+  }
+  return undefined;
+}
+
+const withScheme = (url: string) => (/^https?:\/\//i.test(url) ? url : `https://${url}`);
+
+/** Extracts LinkedIn, GitHub and one other personal URL that appear verbatim in the resume text. */
+export function detectLinks(text: string): { links: Array<{ label: string; url: string }>; website?: string } {
+  const urls = [...new Set(text.match(/\b(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s|,;)]*)?/gi) ?? [])]
+    .filter((url) => !/@/.test(url) && /[a-z]/i.test(url) && /\.[a-z]{2,}/i.test(url));
+  const links: Array<{ label: string; url: string }> = [];
+  const linkedin = urls.find((url) => /linkedin\.com\/(in|pub)\//i.test(url));
+  const github = urls.find((url) => /github\.com\/[\w-]+/i.test(url));
+  if (linkedin) links.push({ label: "LinkedIn", url: withScheme(linkedin.replace(/[.)]+$/, "")) });
+  if (github) links.push({ label: "GitHub", url: withScheme(github.replace(/[.)]+$/, "")) });
+  const other = urls.find((url) => url !== linkedin && url !== github && /^(https?:\/\/|www\.)/i.test(url));
+  return { links, website: other ? withScheme(other.replace(/[.)]+$/, "")) : undefined };
+}
+
 /** Conservative local extraction: keeps uncertain text visible rather than inventing structured facts. */
 export function profileDraftFromText(text: string): ResumeProfile {
   const profile = createEmptyProfile();
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const first = lines[0] ?? "";
-  if (first && first.length < 100 && !first.includes("@")) profile.contact.fullName = first;
+  profile.contact.fullName = detectName(lines);
   profile.contact.email = text.match(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/)?.[0];
-  profile.contact.phone = text.match(/(?:\+?\d[\d ().-]{7,}\d)/)?.[0];
+  profile.contact.phone = detectPhone(text);
+  const found = detectLinks(text);
+  profile.contact.links = found.links;
+  if (found.website) profile.contact.website = found.website;
   const headingPattern = /^(summary|profile|objective|experience|employment|work history|education|skills|certifications|projects)\s*:?[\s]*$/i;
   let section = "summary";
   const buckets: Record<string, string[]> = { summary: [], experience: [], education: [], skills: [], certifications: [], projects: [] };

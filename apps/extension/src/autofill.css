@@ -1,0 +1,175 @@
+.autofill-panel {
+  display: grid;
+  gap: 16px;
+  color: #24322f;
+}
+
+.autofill-panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.autofill-eyebrow {
+  margin: 0 0 5px;
+  color: #54746c;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.autofill-panel h2 {
+  margin: 0;
+  font-size: 23px;
+  letter-spacing: -.035em;
+}
+
+.autofill-intro {
+  max-width: 430px;
+  margin: 7px 0 0;
+  color: #687874;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.autofill-shield {
+  flex: 0 0 auto;
+  border: 1px solid #b9d7c9;
+  border-radius: 999px;
+  background: #eff8f2;
+  color: #276951;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.autofill-controls,
+.autofill-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.autofill-button {
+  min-height: 38px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, transform .15s ease;
+}
+
+.autofill-button:hover:not(:disabled) { transform: translateY(-1px); }
+.autofill-button:disabled { cursor: not-allowed; opacity: .55; }
+.autofill-button--primary { background: #235c4c; color: #fff; }
+.autofill-button--primary:hover:not(:disabled) { background: #194b3d; }
+.autofill-button--quiet { border-color: #d7e1dd; background: #fff; color: #4d645d; }
+.autofill-button--undo { border-color: #e3c9bc; background: #fff8f4; color: #884f34; }
+
+.autofill-notice {
+  margin: 0;
+  border: 1px solid #dce7e1;
+  border-radius: 10px;
+  background: #f5faf6;
+  color: #385d4e;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.autofill-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.autofill-summary span {
+  border-radius: 999px;
+  background: #f1f4f2;
+  color: #5d7069;
+  padding: 5px 9px;
+  font-size: 11px;
+}
+
+.autofill-summary strong { color: #273b34; }
+.autofill-page-title { margin: -7px 0 0; color: #718078; font-size: 11px; }
+
+.autofill-list {
+  display: grid;
+  gap: 9px;
+  max-height: min(52vh, 500px);
+  overflow: auto;
+  padding: 2px 3px 2px 0;
+}
+
+.autofill-field {
+  min-width: 0;
+  border: 1px solid #e1e9e5;
+  border-left-width: 3px;
+  border-radius: 10px;
+  background: #fff;
+  padding: 11px 12px;
+}
+
+.autofill-field--high { border-left-color: #3b8c6e; }
+.autofill-field--review { border-left-color: #c58d38; }
+
+.autofill-field__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  margin-bottom: 9px;
+}
+
+.autofill-field__select { display: flex; align-items: center; gap: 8px; color: #31423c; font-size: 13px; font-weight: 700; }
+.autofill-field__select input { accent-color: #28725a; }
+.autofill-field__select em { margin-left: 6px; color: #987039; font-size: 10px; font-style: normal; font-weight: 650; }
+
+.autofill-confidence {
+  border-radius: 999px;
+  padding: 4px 7px;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.autofill-confidence.is-high { background: #e9f5ed; color: #2a7455; }
+.autofill-confidence.is-review { background: #fff4dd; color: #966b24; }
+
+.autofill-value {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid #dfe8e3;
+  border-radius: 7px;
+  background: #fbfcfb;
+  color: #32443d;
+  padding: 8px 9px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.autofill-value:focus { border-color: #63a58a; outline: 3px solid rgba(99, 165, 138, .18); }
+.autofill-reason { margin: 6px 0 0; color: #788780; font-size: 10px; line-height: 1.45; }
+.autofill-empty { border: 1px dashed #cfdbd5; border-radius: 10px; background: #f8faf8; color: #65776e; padding: 14px; font-size: 12px; }
+
+.autofill-safety {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 17px;
+  color: #718078;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+@media (max-width: 500px) {
+  .autofill-panel__header { flex-direction: column; }
+  .autofill-list { max-height: 55vh; }
+}

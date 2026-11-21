@@ -1,0 +1,20 @@
+{
+  "name": "rezume-job-filler",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "dev": "pnpm --filter @rezume/extension dev",
+    "dev:api": "pnpm --filter @rezume/api dev",
+    "build": "pnpm --filter @rezume/extension build && pnpm --filter @rezume/api build",
+    "build:extension": "pnpm --filter @rezume/extension build",
+    "package:extension": "pnpm --filter @rezume/extension package",
+    "lint": "pnpm --filter @rezume/extension lint && pnpm --filter @rezume/api lint",
+    "typecheck": "pnpm --filter @rezume/extension typecheck && pnpm --filter @rezume/api typecheck",
+    "test": "pnpm --filter @rezume/extension test && pnpm --filter @rezume/api test",
+    "security:bundle": "node scripts/scan-extension-bundle.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

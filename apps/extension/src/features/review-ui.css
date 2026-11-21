@@ -1,0 +1,34 @@
+/* Owner: Claude (extension UI half). Scoped with the rjf- prefix to avoid clashing with styles.css (Codex-owned).
+   Uses the :root tokens defined in styles.css, with fallbacks. */
+.rjf-review{background:var(--paper,#fff);border:1px solid var(--line,#e7ebe9);border-radius:8px;padding:16px;margin:14px 0;color:var(--ink,#19231f)}
+.rjf-review-head h2{font:700 14px var(--display,inherit);margin:0 0 4px;letter-spacing:-.2px}
+.rjf-review-head p{font-size:12px;line-height:1.5;color:#5f6d66;margin:0 0 12px}
+.rjf-count{font:11px var(--mono,monospace);background:#edf2ef;color:#4f5e57;border-radius:10px;padding:2px 7px;margin-left:4px;vertical-align:1px}
+.rjf-issue-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.rjf-issue{display:flex;align-items:flex-start;gap:10px;padding:9px 10px;border-radius:6px;background:#f7f9f8;border-left:3px solid #c9d3ce;font-size:12px;line-height:1.45}
+.rjf-issue input{margin-top:2px;width:16px;height:16px;flex:none}
+.rjf-issue-text{flex:1;min-width:0;overflow-wrap:anywhere}
+.rjf-issue-text small{display:block;color:#5f6d66;font-size:11px;margin-top:2px}
+.rjf-blocker{border-left-color:#b4483b;background:#fdf3f1}
+.rjf-warning{border-left-color:#b9792a;background:#fff8ec}
+.rjf-info{border-left-color:#5b8f7b}
+.rjf-badge{flex:none;font:600 10px var(--mono,monospace);text-transform:uppercase;letter-spacing:.04em;padding:2px 6px;border-radius:4px;background:#fff;border:1px solid currentColor;color:#4f5e57}
+.rjf-blocker .rjf-badge{color:#9a3a2e}
+.rjf-warning .rjf-badge{color:#8a5a1c}
+.rjf-link{flex:none;border:0;background:none;color:var(--green,#176b57);font-weight:600;font-size:12px;padding:0 2px;text-decoration:underline;cursor:pointer}
+.rjf-ack{display:flex;gap:8px;align-items:flex-start;font-size:12px;margin-top:12px;color:#4a5751}
+.rjf-ack input{width:16px;height:16px;margin-top:1px}
+.rjf-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:14px}
+.rjf-btn{min-height:36px;padding:0 14px;border-radius:6px;font:600 12px inherit;border:1px solid transparent;cursor:pointer}
+.rjf-btn:disabled{opacity:.5;cursor:not-allowed}
+.rjf-btn-primary{background:var(--green,#176b57);color:#fff}
+.rjf-btn-primary:not(:disabled):hover{background:var(--green-deep,#145848)}
+.rjf-btn-quiet{background:#fff;border-color:#cfd9d3;color:#33443b}
+.rjf-btn:focus-visible,.rjf-link:focus-visible,.rjf-issue input:focus-visible,.rjf-ack input:focus-visible{outline:2px solid var(--green,#176b57);outline-offset:2px}
+.rjf-fineprint{font-size:11px;color:#5f6d66;margin:8px 0 0;line-height:1.45}
+.rjf-diff{font-size:12px;line-height:1.6;margin:6px 0 0;color:#33443b;overflow-wrap:anywhere}
+.rjf-ins{background:#dff2e8;color:#14533f;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+.rjf-del{background:#fbe7e3;color:#8d3226;text-decoration:line-through}
+.rjf-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media (max-width:560px){.rjf-actions{justify-content:stretch}.rjf-actions .rjf-btn{flex:1 1 100%}}
+@media (prefers-reduced-motion:reduce){.rjf-btn{transition:none}}

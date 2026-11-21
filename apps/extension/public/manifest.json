@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Rezume Job Filler",
+  "version": "0.1.0",
+  "description": "Build and tailor truthful resumes, review ATS-style checks, and fill job forms with your approval.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://localhost:8787/*", "http://127.0.0.1:8787/*"],
+  "background": { "service_worker": "assets/background.js", "type": "module" },
+  "action": { "default_title": "Open Rezume Job Filler", "default_popup": "index.html" },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
+}

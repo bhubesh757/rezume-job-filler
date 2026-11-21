@@ -1,0 +1,132 @@
+import type { ResumeProfile } from "@rezume/contracts";
+
+const STORAGE_KEY = "rezume.profile.v1";
+const TAILORED_KEY = "rezume.tailored.v1";
+
+/** Every key this extension writes to browser storage. Add new keys here so "Delete my data" covers them. */
+export const ALL_STORAGE_KEYS: readonly string[] = [STORAGE_KEY, TAILORED_KEY];
+
+/** Removes all locally stored extension data. Resolves true when nothing could be left behind. */
+export async function deleteAllLocalData(): Promise<boolean> {
+  let ok = true;
+  try {
+    if (typeof chrome !== "undefined" && chrome.storage?.local) await chrome.storage.local.remove([...ALL_STORAGE_KEYS]);
+  } catch { ok = false; }
+  try {
+    if (typeof localStorage !== "undefined") for (const key of ALL_STORAGE_KEYS) localStorage.removeItem(key);
+  } catch { /* localStorage may be unavailable in extension contexts. */ }
+  return ok;
+}
+
+export interface SavedTailoredResume {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  sourceProfileId: string;
+  jobTitle: string;
+  jobDescription: string;
+  profile: ResumeProfile;
+}
+
+export async function loadTailoredResume(): Promise<SavedTailoredResume | undefined> {
+  try {
+    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+      const stored = await chrome.storage.local.get(TAILORED_KEY);
+      return stored[TAILORED_KEY] as SavedTailoredResume | undefined;
+    }
+    const raw = localStorage.getItem(TAILORED_KEY);
+    return raw ? JSON.parse(raw) as SavedTailoredResume : undefined;
+  } catch { return undefined; }
+}
+
+export async function saveTailoredResume(version: SavedTailoredResume | undefined): Promise<void> {
+  try {
+    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+      if (version) await chrome.storage.local.set({ [TAILORED_KEY]: version });
+      else await chrome.storage.local.remove(TAILORED_KEY);
+      return;
+    }
+    if (version) localStorage.setItem(TAILORED_KEY, JSON.stringify(version));
+    else localStorage.removeItem(TAILORED_KEY);
+  } catch { /* Local drafts remain usable if browser storage is unavailable. */ }
+}
+
+export async function loadProfile(): Promise<ResumeProfile | undefined> {
+  try {
+    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+      const stored = await chrome.storage.local.get(STORAGE_KEY);
+      return stored[STORAGE_KEY] as ResumeProfile | undefined;
+    }
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as ResumeProfile) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function saveProfile(profile: ResumeProfile): Promise<void> {
+  try {
+    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+      await chrome.storage.local.set({ [STORAGE_KEY]: profile });
+      return;
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+  } catch {
+    // The editor remains usable if storage is disabled; no resume content is logged.
+  }
+}
+
+export function createEmptyProfile(): ResumeProfile {
+  return {
+    schemaVersion: 1,
+    id: crypto.randomUUID(),
+    updatedAt: new Date().toISOString(),
+    contact: { fullName: "", links: [] },
+    headline: "",
+    skills: [],
+    experience: [],
+    education: [],
+    certifications: [],
+    projects: [],
+    customSections: [],
+  };
+}
+
+export function createSampleProfile(): ResumeProfile {
+  const summaryId = crypto.randomUUID();
+  return {
+    schemaVersion: 1,
+    id: crypto.randomUUID(),
+    updatedAt: new Date().toISOString(),
+    contact: {
+      fullName: "Riley Chen",
+      email: "riley.chen@example.test",
+      phone: "+1 555 010 2020",
+      location: "Portland, OR",
+      website: "https://rileychen.example.test",
+      links: [{ label: "GitHub", url: "https://github.com/example" }],
+    },
+    headline: "Product-minded software engineer",
+    summary: {
+      id: summaryId,
+      text: "Software engineer focused on reliable web applications and clear user experiences.",
+      sourceType: "user",
+      sourceLabel: "Synthetic sample profile",
+      confidence: "high",
+      sourceFactIds: [summaryId],
+    },
+    skills: ["TypeScript", "React", "Node.js", "Accessibility"].map((name) => ({
+      id: crypto.randomUUID(), name, sourceType: "user" as const, confidence: "high" as const,
+      sourceLabel: "Synthetic sample profile",
+    })),
+    experience: [{
+      id: crypto.randomUUID(), title: "Software Engineer", employer: "Northstar Studio (sample)",
+      location: "Portland, OR", startDate: "2023-04", endDate: "2025-02", bullets: [{
+        id: crypto.randomUUID(), text: "Built reusable interface components for an internal planning tool.",
+        sourceType: "user", sourceLabel: "Synthetic sample profile", confidence: "high", sourceFactIds: [],
+      }],
+    }],
+    education: [{ id: crypto.randomUUID(), institution: "Cedar Valley University (sample)", degree: "B.S.", field: "Computer Science", endDate: "2022" }],
+    certifications: [], projects: [], customSections: [],
+  };
+}

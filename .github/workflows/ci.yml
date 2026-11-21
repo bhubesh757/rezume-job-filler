@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4   # version comes from "packageManager" in package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build extension and API
+        run: pnpm build
+
+      - name: Scan extension bundle for secrets
+        run: pnpm security:bundle
+
+      - name: Package extension
+        run: pnpm package:extension
+
+      - name: Upload extension zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: rezume-job-filler-extension
+          path: apps/extension/rezume-job-filler.zip
+          retention-days: 30
+
+  release:
+    # Push a tag like v0.1.0 to publish the extension zip as a GitHub Release.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check-and-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rezume-job-filler-extension
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" rezume-job-filler.zip \
+            --repo "${{ github.repository }}" \
+            --title "Rezume Job Filler ${{ github.ref_name }}" \
+            --notes "Unzip and load in chrome://extensions → Load unpacked. Built and checked by CI."

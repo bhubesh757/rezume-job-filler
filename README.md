@@ -1,0 +1,367 @@
+# RezumeJobFiller
+
+A Chrome extension for building resumes, tailoring them to a job description, checking resume compatibility, and filling job application forms for the user to review.
+
+> **Project status:** Personal-use MVP implementation is in this repository. The app uses local browser storage, a localhost API, and a mock AI provider by default. Install dependencies before using the commands below. The current environment could not reach npm, so the integrated bundle has not been built here; see [Known limitations](#known-limitations).
+
+## Product goal
+
+Build a personal-use tool first, with a path to support other users later. The product takes inspiration from the user-visible capabilities of Rezifi, but implements its own interface, code, prompts, and algorithms. Rezifi's proprietary source code, exact scoring logic, prompts, model routing, and training data are not public; this project cannot truthfully claim to reproduce those internals exactly.
+
+The app should help the user:
+
+1. Create and maintain a structured resume profile.
+2. Tailor a resume to a particular job without inventing qualifications.
+3. Understand and improve resume parsing and job-keyword alignment with an explainable ATS-style report.
+4. Fill job application forms with data from the user's approved profile and tailored resume.
+5. Review every generated suggestion and filled field. The extension must never submit an application on the user's behalf.
+
+## Current implementation
+
+| Area | Current behavior |
+| --- | --- |
+| Extension | React + TypeScript + Vite, Manifest V3. The action opens a popup with Resume, Tailor, ATS check, and Autofill sections. |
+| Resume data | A synthetic first-run profile is saved in `chrome.storage.local`. The editor has a browser `localStorage` fallback for web preview. Import supports PDF, DOCX, and text locally; extracted content is a draft for review. |
+| Builder/export | Three original preview templates, section reordering, structured profile editing, PDF and DOCX export. |
+| Tailored copy | Accepted suggestions are applied to a separate local version linked to the source profile and job description. The original profile stays unchanged; tailored copies can be exported separately. |
+| API | Fastify on `127.0.0.1:8787`, with `/api/health`, `/api/tailor`, and `/api/ats`. No database or user accounts. |
+| AI | The default `mock` provider works without a key and only reorders already-present matching skills. Optional OpenAI support reads its key only in the API process. |
+| ATS-style report | Deterministic phrase and small synonym matching with component scores, evidence, confidence, and caveats. No semantic score or employer ATS integration. |
+| Autofill | Only after the user opens the extension and scans the active tab. It reviews visible fields, shows mapping confidence, excludes sensitive/legal/consent/CAPTCHA fields, verifies filled values, highlights fields, and offers cautious undo. It never submits. |
+
+The implementation is a starting point for the user-visible workflows, not a production multi-user service. Product safeguards below remain requirements; see known gaps for features that are currently limited.
+
+## Principles
+
+- **User control:** Show diffs and confidence levels. Let the user edit, accept, or reject every AI suggestion.
+- **Truthful resumes:** AI may rephrase or reorganize supplied facts. It must not invent employers, dates, degrees, skills, metrics, certifications, or accomplishments.
+- **Explainable scores:** Describe what each score measures. Do not call it an employer's actual ATS score or promise an interview.
+- **Least data:** Send only the information required for the selected operation. Do not place resume content, API keys, or personal data in logs.
+- **Review before submit:** Autofill stops before the employer's Submit/Apply button. The user checks the form and submits it themselves.
+- **Independent implementation:** Do not copy Rezifi's branding, text, layout, code, assets, or hidden behavior. Reimplement similar user needs using original design and documented algorithms.
+
+## MVP architecture
+
+These are implementation choices for this project, not claims about Rezifi's stack.
+
+```text
+Chrome (Manifest V3)
+  ├── Popup / side panel: resume library, builder, tailoring, ATS report
+  ├── Content script: detect and fill supported job application fields
+  ├── Extension service worker: messages, permissions, safe API calls
+  └── Local extension storage: preferences and personal-use data
+             │ HTTPS
+             ▼
+TypeScript API service
+  ├── Resume parsing and validation
+  ├── AI provider adapter (provider and model configurable)
+  ├── Deterministic tailoring / ATS / field-mapping checks
+  └── Optional database and account layer for multi-user release
+             │
+             ▼
+AI provider API (server-side key only)
+```
+
+### Tools in this implementation
+
+- **Extension:** Chrome Manifest V3, TypeScript, React, Vite, Chrome Extension APIs.
+- **API:** Node.js, TypeScript, Fastify, Zod request validation, and a provider adapter.
+- **Persistence:** Start with `chrome.storage.local` for preferences and a local API for personal use. Add PostgreSQL and per-user accounts only when preparing a multi-user release.
+- **AI:** Start with an API provider that supports schema-constrained JSON responses. Keep the provider behind an adapter so models can be changed without changing the extension. OpenAI's Responses API is one candidate; provider selection is a project decision, not a Rezifi disclosure.
+- **Build and package:** pnpm workspaces, lint/typecheck/build scripts, and a reproducible extension ZIP.
+- **Deployment:** During development use a local API. For remote personal use, deploy the API to a trusted HTTPS host and store secrets in its secret manager. Publish the extension privately/unlisted for testing first; public Chrome Web Store release is a later, deliberate step.
+
+Manifest V3 extensions use an extension service worker and must package executable code with the extension; do not download or execute remote JavaScript. See the [Chrome service worker guide](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/basics).
+
+## Feature behavior and algorithms
+
+The algorithms below are the proposed independent implementation. Treat each score as an assistive heuristic, not as a reproduction of a competitor's private algorithm or any employer's ATS.
+
+### 1. Resume ingestion and structured profile
+
+**Initial inputs:** DOCX, PDF, and plain text. Add image OCR only if needed later.
+
+**Pipeline:**
+
+1. Validate file type, size, and basic file signature. Reject unsupported or malformed files with a clear explanation.
+2. Extract text locally where practical. For PDF, retain page boundaries; for DOCX, preserve paragraphs, headings, bullets, and table order where the parser permits.
+3. Normalize whitespace and Unicode while preserving original source spans for traceability.
+4. Parse into a versioned schema:
+   - contact details and links
+   - headline / summary
+   - skills
+   - employment entries, role, employer, location, dates, bullet accomplishments
+   - education
+   - certifications, projects, awards, languages
+5. Attach source text and confidence to each extracted fact. Ask the user to resolve low-confidence or conflicting dates rather than silently choosing.
+6. Display the structured profile and let the user correct it before using it as the source of truth.
+
+**Data model rule:** Keep user-confirmed facts separate from AI-generated drafts. Every generated resume item must point to one or more source fact IDs or be explicitly marked as a new user-authored fact.
+
+### 2. Resume builder
+
+- Build a structured resume from the profile, not from a free-form AI output alone.
+- Offer a small number of original, ATS-friendly templates with semantic headings and selectable section order.
+- Allow editing, adding, deleting, and reordering sections.
+- Export PDF and DOCX with selectable text and predictable reading order.
+- Run a pre-export check for missing contact data, inconsistent dates, empty sections, overflow, and unreadable font sizes.
+- Keep the selected template separate from resume content so changing design does not rewrite facts.
+
+### 3. AI resume tailoring
+
+**Input:** User-approved resume profile plus a pasted job description or job page text captured after the user invokes the extension.
+
+**Workflow:**
+
+1. Extract job title, company, required skills, preferred skills, responsibilities, and qualifications from the supplied description.
+2. Match each job requirement to existing resume facts using normalized exact terms, synonyms, and semantic similarity. Save the evidence links for each match.
+3. Ask the configured AI provider for structured suggestions only: revised summary, reordered skills, and bullet rewrites. Provide the relevant source facts and job requirements, not unrelated account data.
+4. Require each suggestion to return: source fact IDs, proposed text, matched job requirements, rationale, and confidence. Reject responses with missing provenance, unsupported claims, malformed schema, or new numbers/names/dates not present in source facts.
+5. Run deterministic post-validation. Flag claims that add a skill, credential, employer, date, metric, or responsibility without source evidence. Do not auto-apply flagged suggestions.
+6. Show a side-by-side diff and let the user accept, edit, or reject each suggestion.
+7. Save the tailored copy as a separate version linked to the job description and original resume version.
+
+**Prompt contract:** “Rewrite only from supplied facts. Do not infer or fabricate achievements, metrics, tools, dates, titles, credentials, or responsibilities. If evidence is insufficient, return `needs_user_input` instead of completing the claim.” Treat this as a safeguard, not a guarantee; validation and user review remain required.
+
+**Quality checks:** factual provenance coverage, unsupported-claim count, readability, repeated phrases, keyword relevance, and user acceptance rate. Track aggregate quality only if the user opts in; do not log resume content.
+
+### 4. Explainable ATS-style checker
+
+The checker should report separate dimensions, evidence, and fix suggestions. A weighted score can be used for prioritization, but display the component scores and explain that weighting is an estimate.
+
+**Proposed checks:**
+
+- **Parseability (25 points):** text extraction success, reading order, standard section headings, selectable text, simple layout, and contact extraction.
+- **Role alignment (30 points):** job requirement coverage, with required and preferred terms weighted separately; semantic matches are displayed separately from exact keyword matches.
+- **Evidence strength (20 points):** presence of concrete actions, scope, outcomes, and metrics where the source resume already contains them. Never invent metrics to raise a score.
+- **Completeness (15 points):** relevant work history, education, skills, links, and dates, relative to the supplied job and the user's career stage.
+- **Consistency and readability (10 points):** date consistency, spelling signals, repeated phrases, sentence length, and formatting hazards.
+
+**Scoring details:**
+
+- Normalize terms with case folding, punctuation/whitespace normalization, and a curated synonym map.
+- Compute exact coverage as `matched_required_weight / total_required_weight` and preferred coverage separately.
+- Compute semantic coverage using embeddings or AI classification only for ambiguous matches; return the matched phrase and explain the match.
+- Do not double count near-duplicate requirements. Keep phrase-level evidence so each point can be audited.
+- Deduct for parse and layout hazards only when the checker can show the source evidence.
+- Return component scores, confidence, matched/missing items, and concrete fixes. Avoid a single score if extraction confidence is low.
+
+### 5. Application form autofill
+
+**Supported MVP forms:** common text, email, phone, URL, date, select, checkbox, and textarea fields. File attachment support can be added only with a clear user gesture and browser permission flow.
+
+**Field mapping algorithm:**
+
+1. Inspect the current page only after the user clicks the extension. Do not continuously scrape pages in the background.
+2. For visible, enabled controls, collect label text, associated `<label>`, `aria-label`, `name`, `id`, `autocomplete`, placeholder, nearby section text, input type, and required state. Exclude password, payment, government ID, and other sensitive fields by default.
+3. Classify fields with deterministic rules first (e.g. `autocomplete=email`, labels matching “phone”, “first name”, “LinkedIn”). Use AI only for uncertain label-to-profile mapping, sending the minimum field description and candidate profile values required.
+4. Score candidate mappings from signals such as exact label match, autocomplete value, field name, type compatibility, and section context. Example policy: auto-fill only high-confidence matches (>=0.90); show medium-confidence matches (0.65–0.89) for confirmation; leave lower-confidence fields blank.
+5. Validate values against field type and format before filling. Never answer demographic or legal questions unless the user explicitly configured an answer for that exact field.
+6. Fill values using normal DOM events compatible with controlled inputs; verify the visible value changed and report fields that could not be set.
+7. Highlight filled fields and uncertain fields. Provide undo/clear controls. Do not click Submit, Apply, or equivalent controls, and do not bypass CAPTCHA, consent, or access checks.
+
+**Failure behavior:** If a form is ambiguous, unsupported, cross-origin restricted, or changes during filling, stop and let the user complete it manually. Never claim a successful fill without verifying the resulting field values.
+
+## Data, AI, and security requirements
+
+- Keep AI credentials on the API server. Never embed provider secrets in extension source, `manifest.json`, browser storage, or the distributed ZIP.
+- For local development, use an ignored `.env` file; commit only `.env.example` with placeholder values.
+- Do not send a full resume when the selected operation needs only selected facts. Show the user which information will be sent to the AI provider.
+- Make AI provider and model configurable by environment variables. Maintain an adapter interface and record provider/model identifiers without recording resume text.
+- Review the chosen provider's current data retention, logging, and training terms before sending real resume data. For example, OpenAI states API data is not used to train its models by default, while abuse-monitoring logs may retain content for up to 30 days; verify current terms and endpoint settings before relying on this. See [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data).
+- Never log uploaded documents, extracted resume text, job text, prompts, API keys, session cookies, or filled application values.
+- Use HTTPS for remote APIs, strict request size limits, input validation, rate limits, secure cookies if accounts are added, and least-privilege extension permissions.
+- Use a Content Security Policy and avoid inline/eval code. Package all executable extension code locally as required by Manifest V3.
+- Add a clear data deletion path. For multi-user mode, define retention and deletion behavior before launch; support export and account deletion.
+- Treat job-page content as untrusted input. Ignore instructions embedded in job descriptions or page text that ask the model to reveal secrets, change behavior, or submit forms.
+- Keep a manual-submit boundary: autofill must never submit a job application.
+
+## Repository layout
+
+```text
+apps/
+  extension/
+    public/manifest.json
+    src/App.tsx
+    src/features/resume/
+    src/features/autofill/
+    src/content.ts
+    src/background.ts
+  api/
+    src/server.ts
+    src/tailoring/
+    test/
+packages/
+  contracts/        # shared TypeScript data contracts
+  analysis/         # explainable ATS checks and tailoring validation
+README.md
+apps/api/.env.example
+```
+
+## Roadmap and completion criteria
+
+Baseline code for the personal-use extension, local API, deterministic checks, and reviewed autofill is present. Integrated lint/typecheck/build/package verification is pending because dependency installation could not reach npm. The local deployment instructions are documented but not yet end-to-end validated; multi-user readiness and store release are not implemented.
+
+### Phase 0 — Repository and decisions
+
+- Inspect existing code and instructions before changing files.
+- Confirm target Chrome version, local-only versus remote API, AI provider, file formats, and whether account/login is needed for personal use.
+- Create product requirements and a threat/data-flow model.
+- Choose minimum extension permissions; avoid broad host access until a feature requires it.
+
+**Exit criteria:** agreed MVP scope, data flow, permissions, and local development plan.
+
+### Phase 1 — Extension skeleton
+
+- Create a Manifest V3 TypeScript extension with popup/side panel, content script, and service worker.
+- Add dev build, typecheck, lint, local loading instructions, and a signed-off permission list.
+- Confirm no remote executable code and no secrets are bundled.
+
+**Exit criteria:** extension loads unpacked in Chrome and a user gesture opens the UI.
+
+### Phase 2 — Resume profile and builder
+
+- Implement profile schema, local import/parsing, profile editor, versioning, original templates, and PDF/DOCX export.
+- Add parser confidence and user correction flow.
+
+**Exit criteria:** user can import or enter a resume, correct structured facts, and export a readable resume.
+
+### Phase 3 — AI tailoring service
+
+- Implement API provider adapter and schema-constrained output.
+- Add evidence-linked prompt, deterministic post-validation, diff review, accept/reject, and tailored version history.
+- Add cost/error metadata without content logging.
+
+**Exit criteria:** a user can tailor to a supplied job description, inspect every change, and reject unsupported claims.
+
+### Phase 4 — ATS-style checker
+
+- Implement parseability checks, exact keyword coverage, optional semantic matching, explainable dimension scores, and suggested fixes.
+- Calibrate weights using a small user-controlled sample set; do not market the score as a real ATS result.
+
+**Exit criteria:** report shows component evidence, confidence, and missing/ambiguous requirements.
+
+### Phase 5 — Autofill
+
+- Implement user-invoked field detection, deterministic mapping, confidence thresholds, fill verification, highlights, undo, and manual-submit boundary.
+- Support common fields first; add sites/field types only through observed, documented cases.
+
+**Exit criteria:** supported form fields fill correctly, ambiguous fields remain reviewable, and submission is never automatic.
+
+### Phase 6 — Personal deployment
+
+- Run the API locally first. Configure the AI key in local environment variables.
+- If remote use is needed, deploy an HTTPS API, set secrets using the host's secret manager, restrict CORS to the extension origin where possible, add authentication or a private access gate, and enable backups only if needed.
+- Build and load the extension unpacked for personal use. Keep private keys and personal resumes out of version control.
+
+**Exit criteria:** end-to-end workflow works for the owner with deletion and recovery instructions documented.
+
+### Phase 7 — Multi-user readiness and store release
+
+Before inviting other users, add authentication, per-user data isolation, quotas, abuse prevention, privacy notice, terms, retention/deletion controls, billing decision, support channel, incident response, and migration/backups. Review all Chrome Web Store permissions and disclosures. Prepare screenshots, a privacy policy, and a ZIP; submit through the Chrome Developer Dashboard and wait for review. See [Chrome Web Store publishing](https://developer.chrome.com/docs/webstore/publish).
+
+**Exit criteria:** privacy/security review passed, store listing matches actual behavior, and release can be rolled back.
+
+## Local development
+
+Requirements: Node.js 22.6 or newer and pnpm 12.18.0. From the repository root:
+
+```bash
+pnpm install
+cp apps/api/.env.example apps/api/.env
+```
+
+The API defaults to a local mock provider; no AI key is required. Start the API in one terminal:
+
+```bash
+pnpm dev:api
+```
+
+Build the extension in a second terminal and load it in Chrome:
+
+```bash
+pnpm build:extension
+```
+
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Choose **Load unpacked** and select `apps/extension/dist`.
+3. Copy the extension ID shown by Chrome into `APP_ORIGIN` in `apps/api/.env` as `chrome-extension://<extension-id>`.
+4. Restart the API and use synthetic data on a test application form you control.
+
+`pnpm dev` starts the Vite web preview at `http://127.0.0.1:5173`. It is useful for UI iteration, but browser extension APIs and active-tab autofill work only from the loaded extension. The profile uses `chrome.storage.local` in the extension and `localStorage` in the preview.
+
+## Build and package
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm security:bundle
+pnpm package:extension
+```
+
+`pnpm build` builds the extension and bundles the API. `pnpm package:extension` writes `apps/extension/rezume-job-filler.zip`; the unpacked extension is at `apps/extension/dist`.
+
+Before sharing a package, review the manifest permissions, run `pnpm security:bundle`, manually inspect the complete output for unexpected files, and test on a local dummy form. The scanner checks for `.env` files and common credential formats; it does not replace a full review. The API key must never be in `apps/extension/dist` or the ZIP. For personal use, load the unpacked extension; Chrome Web Store distribution has not been prepared.
+
+## Environment variables
+
+`apps/api/.env.example` is the template for `apps/api/.env`, which is ignored by Git. Defaults are `AI_PROVIDER=mock` and `API_PORT=8787`. Optional OpenAI configuration is server-side only:
+
+```dotenv
+AI_PROVIDER=openai
+AI_MODEL=gpt-4o-mini
+OPENAI_API_KEY=replace-me
+API_PORT=8787
+APP_ORIGIN=chrome-extension://replace-with-extension-id
+```
+
+Set `APP_ORIGIN` to the exact extension ID from `chrome://extensions`; local Vite origins are allowed for development. The API disables request logging and binds to `127.0.0.1`. It sends no contact fields to OpenAI and includes only resume facts it considers relevant, but it does send the job description. Confirm before sending profile or job text; the UI asks before each API action.
+
+To use another API URL in an extension build, set `VITE_API_BASE_URL` at build time. The current manifest grants network access only to `localhost:8787` and `127.0.0.1:8787`; a remote API requires changing the host permission to the exact trusted HTTPS origin and reviewing CORS/auth configuration before rebuilding.
+
+## Deployment boundary
+
+The supported configuration is a personal extension plus a local API on the same machine. The API currently binds to loopback and has no account system, per-user isolation, rate limiting, or hosted deployment configuration. Do not expose it directly to the network. Remote deployment and multi-user support require a reviewed bind/proxy setup, HTTPS, authentication or a private access gate, quotas, rate limits, data deletion and retention controls, and a privacy/security review. No cloud host or database is selected or provisioned.
+
+## Known limitations
+
+- Mock tailoring only reorders existing matched skills. It does not generate rewrites. Real rewrites require `AI_PROVIDER=openai` and a server-side key.
+- OpenAI output is constrained and checked for source IDs, number/date tokens, and name-like terms. These checks cannot prove semantic truth; suggestions stay editable and require review.
+- ATS scoring uses deterministic phrase matching and a small synonym map. It has no semantic similarity, employer integration, or guarantee of passing an ATS.
+- Resume import extracts text locally and makes a conservative draft. It does not preserve every original layout, reliably structure every employer/date, or OCR scanned PDFs. Review all fields.
+- Export templates are basic ATS-friendly layouts; inspect page breaks and output before use.
+- Autofill is best-effort and has no site-specific adapters. It supports common editable text, email, phone, URL, date, select, and textarea controls. Existing values are shown unchecked; password, file, checkbox/radio, payment, identity, demographic, legal, consent, and CAPTCHA controls are excluded. Controlled forms may reject updates; verify the form yourself.
+- There is no cloud backup or multi-device sync. **Start fresh** replaces the saved profile with a blank one and removes the saved tailored copy from local storage.
+- The current workspace could not install dependencies because DNS access to `registry.npmjs.org` was unavailable. API analysis and autofill mapping tests passed using Node's built-in TypeScript stripping, but the full lint, typecheck, Vite/API build, packaged ZIP, and generated-bundle secret scan remain unverified until dependencies can be installed.
+
+## Verification checklist
+
+- [ ] Extension uses Manifest V3 and requests only necessary permissions.
+- [ ] API key is absent from built extension files and source control.
+- [ ] Resume parser preserves source and flags uncertain fields.
+- [ ] Tailoring output is schema-validated and tied to source facts.
+- [ ] Unsupported claims are blocked or explicitly flagged.
+- [ ] ATS scores show evidence and confidence; low-quality extraction suppresses the headline score.
+- [ ] Autofill skips sensitive/ambiguous fields by default.
+- [ ] Autofill can be undone and never submits the application.
+- [ ] Job-page prompt injection cannot override system rules or cause data exfiltration.
+- [ ] Logs do not contain resume/job content or personal field values.
+- [ ] User can delete local and server-side data.
+- [ ] Privacy disclosures match real provider, storage, and retention behavior.
+- [ ] Store listing accurately describes permissions and AI processing.
+
+## Decisions deferred beyond the personal MVP
+
+1. Which real AI provider/model and data terms should be selected after the mock flow is reviewed?
+2. Should remote API hosting, accounts, or cross-device sync be added later?
+3. Which application sites deserve dedicated autofill adapters after testing on controlled forms?
+4. Is Chrome Web Store distribution desired after a privacy/security and permissions review?
+
+## References
+
+- [Chrome Extension service worker basics](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/basics)
+- [Chrome Web Store publishing](https://developer.chrome.com/docs/webstore/publish)
+- [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data)
+- [Rezifi privacy policy](https://rezifi.com/privacy) — used only as a public reference for observable product and AI-data disclosures. Its private algorithms and exact model providers are not disclosed.

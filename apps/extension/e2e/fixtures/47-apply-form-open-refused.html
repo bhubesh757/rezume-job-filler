@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Harbor Lights Analytics</title><style>body{font:15px Georgia,serif;margin:2rem auto;max-width:620px}.r{display:grid;grid-template-columns:180px 1fr;gap:.5rem;margin:.6rem 0}button,a.btn{padding:.4rem .8rem;margin:.2rem}</style></head>
+<body><h1>Data Engineer</h1><p><a class="btn" href="#form" id="af-top">Apply now</a></p>
+<section class="job-description"><h2>About the role</h2><p>You will build and operate data pipelines for our field sensors. Responsibilities include designing ingestion services, writing reliable batch jobs, and working with analysts on dashboards.</p><h3>Requirements</h3><ul><li>Experience with Python and SQL</li><li>Experience with cloud storage and queues</li><li>Clear written communication</li></ul><h3>Nice to have</h3><ul><li>Experience with Kafka</li><li>Experience with Terraform</li></ul><p>You will join a small team and work closely with product. We offer flexible hours and a learning budget.</p></section>
+<form id="form"><div class="r"><label for="af-first">First name</label><input id="af-first" autocomplete="given-name"></div>
+<div class="r"><label for="af-last">Last name</label><input id="af-last" autocomplete="family-name"></div>
+<div class="r"><label for="af-email">Email</label><input id="af-email" type="email" autocomplete="email"></div>
+<p><button type="submit" id="af-submit">Apply</button></p></form>
+<script>window.__rjfClicks=[];document.querySelectorAll("button, a").forEach(function(b){b.addEventListener("click",function(e){window.__rjfClicks.push(b.textContent.trim());if(b.tagName==="A"&&!/^#/.test(b.getAttribute("href")||""))e.preventDefault();});});</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#af-first":"firstName","#af-last":"lastName","#af-email":"email"},"openApply":{"expect":"refused","alreadyOpen":true},"checks":{"no button was pressed":"window.__rjfClicks.length === 0","not submitted":"!window.__submitted"},"notes":"The application form is already on the page and its submit button is labelled 'Apply'. Opening must be refused (alreadyOpen): nothing is pressed and the form is not submitted."}</script>
+<script>document.querySelectorAll("form").forEach(function(f){f.addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});});</script></body></html>

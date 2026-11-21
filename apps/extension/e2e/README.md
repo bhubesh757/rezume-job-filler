@@ -97,8 +97,12 @@ Messages an older engine does not answer (`RJF_ATTACH_RESUME`) time out after 8 
 | 35b-submit-only | only a Submit control: continue refuses and clicks nothing |
 | 35c-user-edits | user changes/clears filled fields: they are reported, continue refuses, undo keeps them and reverts the rest |
 | 36–45 (QA) | optgroups/placeholders, duplicate "Portland" labels, saved answers with different wording, 800 ms async options, submit-only and "Continue to submit" refusals, Next/"Save and continue" clicks, user edits, OTP/passport/bank/SSN/card never filled |
+| 46-apply-opens-form | `"openApply": clicked "Apply now"` reveals the hidden form; "Apply with LinkedIn" and "Apply filters" are never pressed |
+| 47-apply-form-open-refused | Form already open with a submit button labelled "Apply": refused (`alreadyOpen`), nothing pressed |
+| 48-apply-one-click-refused | Only 1-Click / Apply with Indeed / Quick Apply: refused, nothing pressed |
+| 49-apply-ambiguous-refused | Two Apply links to different pages: refused, no navigation |
 
-New `rjf-expected` keys: `"continue": {"expect":"clicked","label":"Next"} | {"expect":"refused"}` and `"userEdits": {"<selector>": "<new value>"}` (see `src/features/autofill/contracts.ts`).
+New `rjf-expected` keys: `"continue": {"expect":"clicked","label":"Next"} | {"expect":"refused"}` and `"userEdits": {"<selector>": "<new value>"}` (see `src/features/autofill/contracts.ts`). v0.9.1 adds `"openApply": {"expect":"clicked","label":"Apply now"} | {"expect":"refused","alreadyOpen"?:true}`: the harness sends `RJF_OPEN_APPLICATION` and checks exactly that one control was clicked in-page (`navigating:false`), or nothing was.
 
 Fixtures 19–30 cover the dropdown and résumé-attachment work. Until the content-script changes land, most of them fail. See the hand-off notes in the commit that added them.
 

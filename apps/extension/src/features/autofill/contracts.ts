@@ -27,6 +27,21 @@ export interface ContinueResult {
   reason?: string;
 }
 
+// ---------- opening the application from a job posting (v0.9.1) ----------
+
+/** Panel → background: "RJF_OPEN_APPLICATION_ACTIVE_TAB"; background → top frame: "RJF_OPEN_APPLICATION". */
+export interface OpenApplicationRequest { type: "RJF_OPEN_APPLICATION" }
+export interface OpenApplicationResult {
+  ok: boolean;
+  /** Visible text of the control that was pressed. */
+  clicked?: string;
+  /** True when the tab is navigating to another page (the form is scanned once it loads). */
+  navigating?: boolean;
+  /** True when the page already shows an application form, so nothing was pressed. */
+  alreadyOpen?: boolean;
+  reason?: string;
+}
+
 // ---------- learning from corrections ----------
 
 /** Where a filled value came from; shown next to each filled field and saved answer. */

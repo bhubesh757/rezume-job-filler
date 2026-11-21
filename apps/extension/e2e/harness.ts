@@ -258,6 +258,23 @@ function describe(r: any): string {
     }
   }
 
+  // ---------- opening the application from a posting (contracts.ts OpenApplicationResult) ----------
+  if (expected.openApply) {
+    const spec = expected.openApply as { expect: "clicked"; label: string } | { expect: "refused"; alreadyOpen?: boolean };
+    (window as any).__rjfClicks = [];
+    const res = await callOrTimeout({ type: "RJF_OPEN_APPLICATION" }, 8000);
+    await sleep(300);
+    const clicks: string[] = (window as any).__rjfClicks ?? [];
+    fills.push(`openApply: ${res ? JSON.stringify(res) : "no response"}; clicks=${JSON.stringify(clicks)}`);
+    if (spec.expect === "clicked") {
+      rows.push({ sel: "openApply", expect: "clicked", want: `ok:true clicked=${JSON.stringify(spec.label)}`, got: res ? `ok:${res.ok} clicked=${JSON.stringify(res.clicked)}${res.reason ? ` reason=${JSON.stringify(res.reason)}` : ""} clicks=${JSON.stringify(clicks)}` : "no response",
+        pass: res?.ok === true && res.navigating === false && norm(String(res.clicked ?? "")) === norm(spec.label) && clicks.length === 1 && norm(clicks[0]) === norm(spec.label) });
+    } else {
+      rows.push({ sel: "openApply", expect: "refused", want: `ok:false with a reason${spec.alreadyOpen ? " (alreadyOpen)" : ""}, nothing clicked`, got: res ? `ok:${res.ok}${res.alreadyOpen ? " alreadyOpen" : ""}${res.reason ? ` reason=${JSON.stringify(res.reason)}` : ""} clicks=${JSON.stringify(clicks)}` : "no response",
+        pass: res?.ok === false && typeof res.reason === "string" && res.reason.trim().length > 0 && clicks.length === 0 && (!spec.alreadyOpen || res.alreadyOpen === true) });
+    }
+  }
+
   // Arbitrary page assertions (JS expressions that must be truthy), checked before undo.
   for (const [name, js] of Object.entries((expected.checks ?? {}) as Record<string, string>)) {
     let got: unknown;

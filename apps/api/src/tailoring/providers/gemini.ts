@@ -1,8 +1,8 @@
 import type { TailoringRequest, TailoringSuggestion } from "@rezume/contracts";
 import type { TailoringProvider } from "../provider.js";
 
-/** Default to Google's rolling "latest Flash" alias so the deploy keeps working as model versions change. Override with AI_MODEL. */
-export const DEFAULT_GEMINI_MODEL = "gemini-flash-latest";
+/** Default to Google's rolling "latest Flash-Lite" alias (fast, low cost). Override with AI_MODEL, e.g. a pinned version. */
+export const DEFAULT_GEMINI_MODEL = "gemini-flash-lite-latest";
 
 const SYSTEM_PROMPT = [
   "You suggest resume wording changes using ONLY the source facts provided.",

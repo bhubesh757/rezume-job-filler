@@ -35,7 +35,7 @@ test("gemini request: key in header, default model, no contact data sent", async
   const { captured, profile } = await runGemini([]);
   assert.equal(captured.length, 1);
   const { url, init } = captured[0];
-  assert.match(url, /\/models\/gemini-flash-latest:generateContent$/);
+  assert.match(url, /\/models\/gemini-flash-lite-latest:generateContent$/);
   assert.ok(!url.includes("test-placeholder"), "API key must not be in the URL");
   assert.equal((init.headers as Record<string, string>)["x-goog-api-key"], "test-placeholder");
   const body = String(init.body);

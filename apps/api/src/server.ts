@@ -6,27 +6,61 @@ import type { AtsReport, TailoringRequest } from "@rezume/contracts";
 import { atsRequestSchema, tailoringRequestSchema } from "./validation.js";
 import { tailorResume } from "./tailoring/service.js";
 
-const port = Number.parseInt(process.env.API_PORT ?? "8787", 10);
-const configuredOrigin = process.env.APP_ORIGIN;
+import { timingSafeEqual } from "node:crypto";
+
+// Hosting platforms (e.g. Render) provide PORT and need 0.0.0.0; local development keeps loopback only.
+const port = Number.parseInt(process.env.PORT ?? process.env.API_PORT ?? "8787", 10);
+const host = process.env.HOST ?? "127.0.0.1";
+const isLoopback = host === "127.0.0.1" || host === "localhost" || host === "::1";
+// APP_ORIGIN may list several origins separated by commas (e.g. the extension ID and a hosted web build).
+const allowedOrigins = new Set((process.env.APP_ORIGIN ?? "").split(",").map((value) => value.trim()).filter(Boolean));
 const configuredProvider = (process.env.AI_PROVIDER ?? "mock").toLowerCase();
+const accessToken = process.env.API_ACCESS_TOKEN?.trim() ?? "";
+export const ACCESS_HEADER = "x-rezume-access";
+
+if (!isLoopback && !accessToken) {
+  // Fail closed: a publicly reachable API without an access gate could spend the provider key for anyone.
+  process.stderr.write("Refusing to start: API_ACCESS_TOKEN must be set when HOST is not a loopback address.\n");
+  process.exit(1);
+}
+
 const app = Fastify({ logger: false, bodyLimit: 750_000, disableRequestLogging: true });
 
 await app.register(cors, {
   origin(origin, callback) {
     if (!origin) return callback(null, true);
     const isLocalDev = origin === "http://localhost:5173" || origin === "http://127.0.0.1:5173";
-    callback(null, origin === configuredOrigin || isLocalDev);
+    callback(null, allowedOrigins.has(origin) || isLocalDev);
   },
   methods: ["GET", "POST", "OPTIONS"],
-  allowedHeaders: ["content-type"],
+  allowedHeaders: ["content-type", ACCESS_HEADER],
   maxAge: 600,
+});
+
+function hasValidAccess(provided: unknown): boolean {
+  if (!accessToken) return true;
+  if (typeof provided !== "string") return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(accessToken);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+app.addHook("onRequest", async (request, reply) => {
+  if (request.method === "OPTIONS" || request.url === "/api/health") return;
+  if (!hasValidAccess(request.headers[ACCESS_HEADER])) {
+    return reply.code(401).send({ error: "unauthorized", message: "Missing or incorrect access token. Check the API connection settings." });
+  }
 });
 
 app.get("/api/health", async () => ({
   status: "ok",
   provider: configuredProvider,
   aiReady: configuredProvider === "mock" || (configuredProvider === "openai" && Boolean(process.env.OPENAI_API_KEY)),
+  accessRequired: Boolean(accessToken),
 }));
+
+// Protected by the onRequest hook; lets the extension confirm its access token without sending resume data.
+app.get("/api/verify", async () => ({ status: "ok" }));
 
 app.post("/api/tailor", async (request, reply) => {
   const parsed = tailoringRequestSchema.safeParse(request.body);
@@ -65,7 +99,7 @@ app.setErrorHandler((error, _request, reply) => {
 });
 
 try {
-  await app.listen({ host: "127.0.0.1", port: Number.isFinite(port) ? port : 8787 });
+  await app.listen({ host, port: Number.isFinite(port) ? port : 8787 });
 } catch {
   process.exitCode = 1;
 }

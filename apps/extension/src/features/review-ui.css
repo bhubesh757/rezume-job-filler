@@ -32,3 +32,10 @@
 .rjf-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media (max-width:560px){.rjf-actions{justify-content:stretch}.rjf-actions .rjf-btn{flex:1 1 100%}}
 @media (prefers-reduced-motion:reduce){.rjf-btn{transition:none}}
+.rjf-connection summary{cursor:pointer;font-size:13px;padding:2px 0}
+.rjf-connection summary:focus-visible{outline:2px solid var(--green,#176b57);outline-offset:2px}
+.rjf-field{display:block;font-size:12px;font-weight:600;color:#3e4d45;margin:12px 0 5px}
+.rjf-input{width:100%;min-height:36px;border:1px solid #cfd9d3;border-radius:6px;padding:7px 10px;font:inherit;font-size:13px;background:#fff;color:var(--ink,#19231f)}
+.rjf-input:focus-visible{outline:2px solid var(--green,#176b57);outline-offset:1px}
+.rjf-ok{color:#1e6a4f}
+.rjf-error{color:#9a3a2e}

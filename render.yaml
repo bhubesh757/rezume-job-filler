@@ -1,0 +1,25 @@
+# Render Blueprint for the RezumeJobFiller API.
+# Render → New → Blueprint → select this repo. Secrets marked sync:false are entered in the dashboard.
+services:
+  - type: web
+    name: rezume-job-filler-api
+    runtime: node
+    plan: free
+    buildCommand: npx --yes pnpm@12.18.0 install --frozen-lockfile --filter "@rezume/api..." && npx --yes pnpm@12.18.0 --filter @rezume/api build
+    startCommand: node apps/api/dist/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: HOST
+        value: 0.0.0.0
+      - key: AI_PROVIDER
+        value: mock
+      - key: API_ACCESS_TOKEN
+        generateValue: true
+      - key: APP_ORIGIN
+        sync: false
+      - key: AI_MODEL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false

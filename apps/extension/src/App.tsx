@@ -8,10 +8,11 @@ import PreExportChecklist from "./features/builder/PreExportChecklist";
 import SuggestionDiff from "./features/tailoring/SuggestionDiff";
 import ImportReviewList from "./features/profile/ImportReviewList";
 import DeleteDataPanel from "./features/data/DeleteDataPanel";
+import ConnectionSettings from "./features/connection/ConnectionSettings";
+import { apiPost, DEFAULT_BASE_URL, loadConnection } from "./features/connection/apiConfig";
 
 type Tab = "resume" | "tailor" | "ats" | "autofill";
 type Template = "clear" | "editorial" | "compact";
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8787";
 
 const initialProfile = createSampleProfile();
 
@@ -31,6 +32,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [importPreview, setImportPreview] = useState("");
   const [pendingExport, setPendingExport] = useState<"pdf" | "docx">();
+  const [apiBase, setApiBase] = useState(DEFAULT_BASE_URL);
+  useEffect(() => { void loadConnection().then((connection) => setApiBase(connection.baseUrl)); }, []);
   const [pendingTailoredExport, setPendingTailoredExport] = useState<"pdf" | "docx">();
 
   useEffect(() => {
@@ -78,15 +81,7 @@ export default function App() {
     if (!window.confirm("Send this resume profile and job description to the API configured for this extension? Continue only if you trust that API.")) return;
     setBusy(true); setTailoring(undefined); setNotice("Requesting source-linked suggestions…");
     try {
-      const response = await fetch(`${API_BASE}/api/tailor`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profile, jobDescription, jobTitle }),
-      });
-      if (!response.ok) {
-        const errorBody = await response.json().catch(() => ({})) as { message?: unknown };
-        throw new Error(typeof errorBody.message === "string" ? errorBody.message : `API returned ${response.status}`);
-      }
-      const result = await response.json() as TailoringResponse;
+      const result = await apiPost<TailoringResponse>("/api/tailor", { profile, jobDescription, jobTitle });
       setTailoring(result);
       const now = new Date().toISOString();
       setTailoredVersion((current) => ({
@@ -96,7 +91,7 @@ export default function App() {
       }));
       setNotice(result.suggestions.length ? "Suggestions are drafts. Review evidence and accept or reject each one." : "No safe, evidence-backed changes were returned.");
     } catch (error) {
-      setNotice(error instanceof Error && error.message !== "Failed to fetch" ? error.message : `Tailoring API unavailable at ${API_BASE}. Start the local API and configure a provider; profile text was not logged.`);
+      setNotice(error instanceof Error ? error.message : `Tailoring API unavailable at ${apiBase}. Check the API connection; profile text was not logged.`);
     } finally { setBusy(false); }
   }
 
@@ -104,18 +99,10 @@ export default function App() {
     if (!window.confirm("Send this resume profile and optional job description to the API configured for this extension? Continue only if you trust that API.")) return;
     setBusy(true); setReport(undefined); setNotice("Checking content and job alignment…");
     try {
-      const response = await fetch(`${API_BASE}/api/ats`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profile, jobDescription }),
-      });
-      if (!response.ok) {
-        const errorBody = await response.json().catch(() => ({})) as { message?: unknown };
-        throw new Error(typeof errorBody.message === "string" ? errorBody.message : `API returned ${response.status}`);
-      }
-      setReport(await response.json() as AtsReport);
+      setReport(await apiPost<AtsReport>("/api/ats", { profile, jobDescription }));
       setNotice("Scores are explainable estimates, not an employer's ATS result.");
     } catch (error) {
-      setNotice(error instanceof Error && error.message !== "Failed to fetch" ? error.message : `ATS API unavailable at ${API_BASE}. Start the local API; the score is not available yet.`);
+      setNotice(error instanceof Error ? error.message : `ATS API unavailable at ${apiBase}. Check the API connection; the score is not available yet.`);
     } finally { setBusy(false); }
   }
 
@@ -295,13 +282,15 @@ export default function App() {
         {tab === "tailor" && <section className="work-panel">
           <div className="work-intro"><span className="large-icon teal">✳</span><div><h2>A targeted version, still your facts</h2><p>Paste a job description. Suggestions should cite profile facts and stay in draft until you approve them.</p></div></div>
           {tailoredVersion && <div className="form-card tailored-copy-card"><div className="section-heading"><div><h2>Saved tailored copy</h2><p>Separate from your original profile · source profile {tailoredVersion.sourceProfileId.slice(0, 8)} · {tailoredVersion.jobTitle || "Untitled role"}</p></div><button className="text-button" onClick={() => { setTailoredVersion(undefined); void saveTailoredResume(undefined); setNotice("Saved tailored copy removed from this browser."); }}>Remove copy</button></div><p>Accepted suggestions update this local version only. It is linked to the job description saved on this device.</p><div className="inline-add"><button className="button button-quiet button-small" onClick={() => setPendingTailoredExport("docx")}>Export tailored DOCX</button><button className="button button-primary button-small" onClick={() => setPendingTailoredExport("pdf")}>Export tailored PDF</button></div>{pendingTailoredExport && <PreExportChecklist profile={tailoredVersion.profile} format={pendingTailoredExport} sectionOrder={sectionOrder} onCancel={() => setPendingTailoredExport(undefined)} onExport={() => { const format = pendingTailoredExport; setPendingTailoredExport(undefined); if (format === "pdf") void exportPdf(tailoredVersion.profile, template, sectionOrder); else void exportDocx(tailoredVersion.profile, template, sectionOrder); setNotice(`Tailored ${format.toUpperCase()} exported locally.`); }} />}</div>}
-          <div className="form-card"><div className="field-grid two"><label className="field">Role title (optional)<input value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} placeholder="e.g. Senior Product Designer" /></label><label className="field">API address<output className="api-address">{API_BASE}</output></label></div><label className="field field-spaced">Job description<textarea rows={11} value={jobDescription} onChange={(e) => setJobDescription(e.target.value)} placeholder="Paste the role description here. Page text is treated as untrusted input." /></label><div className="privacy-inline"><span>◎</span><p>Nothing is sent until you run this action. Your configured API receives the profile and job text; don’t continue unless you trust that service.</p></div><button className="button button-primary" disabled={busy} onClick={() => void requestTailoring()}>{busy ? "Working…" : "Generate reviewable suggestions"} <span>→</span></button></div>
+          <ConnectionSettings onSaved={(connection) => setApiBase(connection.baseUrl)} />
+          <div className="form-card"><div className="field-grid two"><label className="field">Role title (optional)<input value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} placeholder="e.g. Senior Product Designer" /></label><label className="field">API address<output className="api-address">{apiBase}</output></label></div><label className="field field-spaced">Job description<textarea rows={11} value={jobDescription} onChange={(e) => setJobDescription(e.target.value)} placeholder="Paste the role description here. Page text is treated as untrusted input." /></label><div className="privacy-inline"><span>◎</span><p>Nothing is sent until you run this action. Your configured API receives the profile and job text; don’t continue unless you trust that service.</p></div><button className="button button-primary" disabled={busy} onClick={() => void requestTailoring()}>{busy ? "Working…" : "Generate reviewable suggestions"} <span>→</span></button></div>
           {tailoring && <div className="suggestion-list"><div className="section-heading"><div><h2>Draft suggestions <span className="count-pill">{tailoring.suggestions.length}</span></h2><p>Review the evidence and validation notes before accepting a change.</p></div></div>{tailoring.limitations.map((text, i) => <div className="notice" key={i}>{text}</div>)}{tailoring.suggestions.map((suggestion) => <article className="suggestion-card" key={suggestion.id}><div className="suggestion-head"><span className="suggestion-kind">{suggestion.section}</span><span className={`confidence ${suggestion.confidence}`}>{suggestion.confidence} confidence</span><span className={`suggestion-status ${suggestion.status}`}>{suggestion.status.replaceAll("_", " ")}</span></div><div className="diff-grid"><div><small>BEFORE</small><p>{suggestion.originalText || "—"}</p>{suggestion.originalText && <><small>WHAT CHANGES</small><SuggestionDiff originalText={suggestion.originalText} proposedText={suggestion.proposedText} /></>}</div><div><small>PROPOSED · EDITABLE</small><textarea className="suggestion-edit" aria-label="Edit proposed resume text" value={suggestion.proposedText} onChange={(event) => { const value = event.currentTarget.value; setTailoring((current) => current && ({ ...current, suggestions: current.suggestions.map((item) => item.id === suggestion.id ? { ...item, proposedText: value } : item) })); }} /></div></div><p className="suggestion-rationale">{suggestion.rationale}</p><div className="evidence-label">SOURCE FACTS: {suggestion.sourceFactIds.length ? suggestion.sourceFactIds.join(", ") : "No source facts cited"}</div>{suggestion.matchedRequirements.length > 0 && <div className="evidence-label suggestion-matches">JOB REQUIREMENTS: {suggestion.matchedRequirements.join(" · ")}</div>}{suggestion.validationIssues.length > 0 && <div className="validation-warning">Blocked by validation: {suggestion.validationIssues.join("; ")}</div>}<p className="edit-caveat">Manual edits are not revalidated. Accept only wording you can verify against the source facts.</p><div className="suggestion-buttons"><button className="button button-quiet button-small" onClick={() => updateSuggestion(suggestion, "rejected")}>Reject</button><button className="button button-primary button-small" disabled={suggestion.validationIssues.length > 0} onClick={() => updateSuggestion(suggestion, "accepted")}>Accept change</button></div></article>)}</div>}
         </section>}
 
         {tab === "ats" && <section className="work-panel">
           <div className="work-intro"><span className="large-icon amber">◉</span><div><h2>Check the document, not your worth</h2><p>An explainable compatibility estimate. It is not an employer’s ATS score or a hiring prediction.</p></div></div>
-          <div className="form-card"><label className="field">Job description (optional for general checks)<textarea rows={8} value={jobDescription} onChange={(e) => setJobDescription(e.target.value)} placeholder="Add a target role to check keyword alignment." /></label><div className="privacy-inline"><span>◎</span><p>When you run the check, the profile and optional job text are sent to {API_BASE}. Use only an API you trust.</p></div><button className="button button-primary" disabled={busy} onClick={() => void requestAts()}>{busy ? "Checking…" : "Run explainable check"} <span>→</span></button></div>
+          <ConnectionSettings onSaved={(connection) => setApiBase(connection.baseUrl)} />
+          <div className="form-card"><label className="field">Job description (optional for general checks)<textarea rows={8} value={jobDescription} onChange={(e) => setJobDescription(e.target.value)} placeholder="Add a target role to check keyword alignment." /></label><div className="privacy-inline"><span>◎</span><p>When you run the check, the profile and optional job text are sent to {apiBase}. Use only an API you trust.</p></div><button className="button button-primary" disabled={busy} onClick={() => void requestAts()}>{busy ? "Checking…" : "Run explainable check"} <span>→</span></button></div>
           {report && <div className="ats-report"><div className="ats-overview"><div className="score-ring"><strong>{report.overallScore ?? "—"}</strong><small>/100</small></div><div><div className="eyebrow">ESTIMATED READINESS</div><h2>{report.overallScore == null ? "Score withheld" : report.overallScore >= 75 ? "Strong document signals" : report.overallScore >= 50 ? "A few areas to refine" : "More evidence needed"}</h2><p>{report.caveats.join(" ") || `Confidence: ${report.confidence}. Scores are based on visible evidence.`}</p></div></div><div className="component-scores">{report.components.map((component) => <article className="component-card" key={component.id}><div className="component-title"><strong>{component.label}</strong><span>{component.score}/{component.maxScore}</span></div><div className="meter"><i style={{ width: `${component.maxScore ? Math.min(100, (component.score / component.maxScore) * 100) : 0}%` }} /></div><p>{component.explanation}</p><div className="evidence-chips">{component.evidence.map((line, index) => <span key={index}>{line}</span>)}</div>{component.fixes.length > 0 && <ul>{component.fixes.map((line, index) => <li key={index}>{line}</li>)}</ul>}</article>)}</div><div className="requirements-grid"><div><h3>Matched requirements</h3>{report.matchedRequirements.map((item) => <p className="requirement matched" key={item.phrase}>✓ {item.phrase} <small>{item.matchType}</small></p>)}</div><div><h3>Not found</h3>{report.missingRequirements.map((item) => <p className="requirement missing" key={item}>+ {item}</p>)}</div></div></div>}
         </section>}
 

@@ -4,7 +4,8 @@ const STORAGE_KEY = "rezume.profile.v1";
 const TAILORED_KEY = "rezume.tailored.v1";
 
 /** Every key this extension writes to browser storage. Add new keys here so "Delete my data" covers them. */
-export const ALL_STORAGE_KEYS: readonly string[] = [STORAGE_KEY, TAILORED_KEY];
+// "rezume.connection.v1" holds the API address and access token (features/connection/apiConfig.ts).
+export const ALL_STORAGE_KEYS: readonly string[] = [STORAGE_KEY, TAILORED_KEY, "rezume.connection.v1"];
 
 /** Removes all locally stored extension data. Resolves true when nothing could be left behind. */
 export async function deleteAllLocalData(): Promise<boolean> {

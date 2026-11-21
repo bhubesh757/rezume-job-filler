@@ -9,7 +9,7 @@ import { checkGemini, geminiModel } from "./autofill/gemini.js";
 import { classifyFields, classifyRequestSchema, MAX_CLASSIFY_FIELDS } from "./autofill/classify.js";
 import { DraftDisabledError, draftAnswer, draftRequestSchema } from "./autofill/draft.js";
 import { aiProvider } from "./autofill/gemini.js";
-import { DraftLimiter } from "./autofill/limits.js";
+import { DraftLimiter, TAILORS_PER_DAY, TAILORS_PER_MINUTE } from "./autofill/limits.js";
 
 import { timingSafeEqual } from "node:crypto";
 
@@ -80,12 +80,19 @@ app.get("/api/ai/check", async () => checkGemini());
 // Protected by the onRequest hook; lets the extension confirm its access token without sending resume data.
 app.get("/api/verify", async () => ({ status: "ok" }));
 
+// Mock mode is local phrase matching, so only real provider calls count against the tailoring budget.
+const tailorLimiter = new DraftLimiter(TAILORS_PER_MINUTE, TAILORS_PER_DAY, "tailoring request");
+
 app.post("/api/tailor", async (request, reply) => {
   const parsed = tailoringRequestSchema.safeParse(request.body);
   if (!parsed.success) {
     return reply.code(400).send({ error: "invalid_request", message: "Check that the profile and job description match the documented request format." });
   }
   try {
+    if (configuredProvider !== "mock") {
+      const allowed = tailorLimiter.take();
+      if (!allowed.ok) return reply.code(429).send({ error: "rate_limited", message: allowed.message });
+    }
     const result = await tailorResume(parsed.data as TailoringRequest);
     return reply.send(result);
   } catch (error) {

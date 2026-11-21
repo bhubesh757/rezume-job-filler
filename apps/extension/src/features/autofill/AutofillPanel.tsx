@@ -13,7 +13,7 @@ import { AiError, classifiableFields, classifyUnknownFields, mappingsToCandidate
 import type { NewQuestion } from "./new-questions";
 import { ApplicationsSummary, JobCard, SentWatch, StepBar, type PageJob, type StepState } from "../application/Journey";
 import { jobFit } from "../application/jobFit";
-import { loadApplications, markSubmitted, removeApplication, saveApplications, upsertApplication, type ApplicationRecord } from "../application/tracker";
+import { loadApplications, markSubmitted, removeApplication, saveApplications, setNotes, setOutcome, upsertApplication, type ApplicationRecord } from "../application/tracker";
 import { friendlyConnectionError, isStaleBuild, PANEL_BUILD } from "./connection";
 import { isSensitiveQuestion, markWrong, recordCorrection } from "./corrections";
 import type { AnswerSource, ContinueResult, UserEdit } from "./contracts";
@@ -245,13 +245,17 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
 
   const pageStatus = (payload: Record<string, unknown>) => void send({ type: "RJF_PAGE_STATUS_ACTIVE_TAB", ...payload }).catch(() => undefined);
 
-  function track(filled: number) {
+  function updateApplications(change: (list: ApplicationRecord[]) => ApplicationRecord[]) {
+    setApplications((list) => { const next = change(list); void saveApplications(next); return next; });
+  }
+
+  function track(filled: number, leftForYou?: number) {
     const job = pageJob;
     void send({ type: "RJF_JOB_INFO_ACTIVE_TAB" }).catch(() => ({})).then((r) => {
       const info = (r as { job?: PageJob }).job ?? job;
       if (!info?.url) return;
       setApplications((list) => {
-        const next = upsertApplication(list, { url: info.url, title: info.title, company: info.company, resumeVersionId: resume?.id, resumeName: resume?.name, filledCount: filled });
+        const next = upsertApplication(list, { url: info.url, title: info.title, company: info.company, resumeVersionId: resume?.id, resumeName: resume?.name, filledCount: filled, leftForYou });
         void saveApplications(next);
         return next;
       });
@@ -386,7 +390,7 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
       if (!queue.length) { summary += ` Moved to page ${page + 1}: nothing there matches your profile or saved answers. Fill it yourself.`; break; }
     }
     setFinished(true); setStatus("idle");
-    if (total > 0) { track(total); setWatch("watching"); }
+    if (total > 0) { track(total, left.length); setWatch("watching"); }
     setNotice(`${summary} You submit the application yourself.`);
   }
 
@@ -535,7 +539,10 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
         </div>
       </div>
 
-      <ApplicationsSummary list={applications} onRemove={(id) => setApplications((list) => { const next = removeApplication(list, id); void saveApplications(next); return next; })} />
+      <ApplicationsSummary list={applications}
+        onRemove={(id) => updateApplications((list) => removeApplication(list, id))}
+        onOutcome={(id, outcome) => updateApplications((list) => setOutcome(list, id, outcome))}
+        onNotes={(id, notes) => updateApplications((list) => setNotes(list, id, notes))} />
 
       <StepBar steps={journeySteps} />
 

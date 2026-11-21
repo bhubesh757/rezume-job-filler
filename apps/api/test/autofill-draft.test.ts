@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DraftDisabledError, draftAnswer, draftRequestSchema, sanitizeDraft, scrubContact } from "../src/autofill/draft.ts";
-import { DraftLimiter } from "../src/autofill/limits.ts";
+import { DraftLimiter, TAILORS_PER_DAY, TAILORS_PER_MINUTE } from "../src/autofill/limits.ts";
 import { classifyRequestSchema, sanitizeMappings } from "../src/autofill/classify.ts";
 
 const request = draftRequestSchema.parse({
@@ -117,4 +117,17 @@ test("live check reports model and success without exposing the key", async () =
     globalThis.fetch = real;
     for (const [k, v] of [["AI_PROVIDER", prev.p], ["GEMINI_API_KEY", prev.k], ["AI_MODEL", prev.m]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
+});
+
+test("tailoring limiter has its own budget and wording", () => {
+  const limiter = new DraftLimiter(TAILORS_PER_MINUTE, TAILORS_PER_DAY, "tailoring request");
+  const t0 = Date.UTC(2026, 10, 22, 10, 0, 0);
+  for (let i = 0; i < TAILORS_PER_MINUTE; i++) assert.equal(limiter.take("server", t0 + i).ok, true);
+  const minute = limiter.take("server", t0 + 10);
+  assert.ok(!minute.ok && /Too many tailoring requests in a minute/.test(minute.message));
+  let t = t0 + 61_000; let ok = TAILORS_PER_MINUTE;
+  while (limiter.take("server", t).ok) { ok += 1; t += 13_000; }
+  assert.equal(ok, TAILORS_PER_DAY);
+  const day = limiter.take("server", t + 120_000);
+  assert.ok(!day.ok && /Daily tailoring request limit/.test(day.message) && !/answer questions yourself/.test(day.message));
 });

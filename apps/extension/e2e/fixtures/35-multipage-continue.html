@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Larkspur Robotics</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:520px}input,select{width:100%;padding:.5rem;box-sizing:border-box;margin-bottom:.8rem}.bar{display:flex;gap:.5rem;justify-content:flex-end}</style></head>
+<body><h2>Robotics Software Engineer</h2><form id="f">
+<section id="step1"><h3>Step 1 of 2: Contact</h3>
+<label for="mp-first">First name</label><input id="mp-first" autocomplete="given-name">
+<label for="mp-email">Email</label><input id="mp-email" type="email">
+<div class="bar"><button type="button" id="mp-save">Save draft</button><button type="button" id="mp-next">Next</button></div></section>
+<section id="step2" style="display:none"><h3>Step 2 of 2: Experience</h3>
+<label for="mp-title">Current job title</label><input id="mp-title">
+<div class="bar"><button type="button" id="mp-back">Back</button></div></section>
+<p class="bar"><button type="submit" id="mp-submit">Submit application</button></p></form>
+<script>
+window.__rjfClicks=[];
+document.addEventListener("click",function(e){var b=e.target.closest("button");if(b)window.__rjfClicks.push(b.textContent.trim());},true);
+document.getElementById("mp-next").addEventListener("click",function(){document.getElementById("step1").style.display="none";document.getElementById("step2").style.display="";});
+document.getElementById("mp-back").addEventListener("click",function(){document.getElementById("step2").style.display="none";document.getElementById("step1").style.display="";});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#mp-first":"firstName","#mp-email":"email","#mp-title":"skip"},"continue":{"expect":"clicked","label":"Next"},
+"checks":{"step 2 shown":"getComputedStyle(document.getElementById('step2')).display !== 'none'","step 1 hidden":"getComputedStyle(document.getElementById('step1')).display === 'none'","never submitted":"window.__submitted !== true"},
+"notes":"Two-step form. After step 1 is filled and verified, continue presses exactly 'Next' (never 'Submit application', 'Save draft' or 'Back'); step 2 then shows."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

@@ -41,3 +41,21 @@ test("mock provider returns no AI mappings", async () => {
   const prev = process.env.AI_PROVIDER; process.env.AI_PROVIDER = "mock";
   try { assert.deepEqual((await classifyFields(request)).mappings, []); } finally { if (prev === undefined) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = prev; }
 });
+
+test("keeps short content-free reasons and drops ones that could echo personal data", async () => {
+  const { cleanReason, MAX_REASON_CHARS } = await import("../src/autofill/classify.ts");
+  assert.equal(cleanReason("  Asks for a   mobile phone number "), "Asks for a mobile phone number");
+  assert.equal(cleanReason("Matches jane@example.com"), undefined);
+  assert.equal(cleanReason("See https://example.com"), undefined);
+  assert.equal(cleanReason("Number 5551234"), undefined);
+  assert.equal(cleanReason("x".repeat(MAX_REASON_CHARS + 1)), undefined);
+  assert.equal(cleanReason(42), undefined);
+  const out = sanitizeMappings({ mappings: [
+    { id: "a", key: "school", confidence: 0.7, reason: "Asks where you studied" },
+    { id: "b", key: "email", confidence: 0.7, reason: "Write to jane@example.com" },
+  ] }, request);
+  assert.deepEqual(out, [
+    { id: "a", key: "school", confidence: 0.7, reason: "Asks where you studied" },
+    { id: "b", key: "email", confidence: 0.7 },
+  ]);
+});

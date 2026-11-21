@@ -94,6 +94,22 @@ function setUserFile(selector: string, name: string) {
   input.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+/** Changes a field the way a user would: native setter (or option choice), then input + change events. */
+function setAsUser(el: Element | null, value: string) {
+  if (!el) return;
+  const view = (el.ownerDocument.defaultView ?? window) as any;
+  if (el.tagName === "SELECT") {
+    const select = el as HTMLSelectElement;
+    const index = value ? Array.from(select.options).findIndex((o) => norm(o.text) === norm(value) || o.value === value) : 0;
+    select.selectedIndex = Math.max(0, index);
+  } else if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
+    const proto = el.tagName === "TEXTAREA" ? view.HTMLTextAreaElement.prototype : view.HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
+  } else return;
+  el.dispatchEvent(new view.Event("input", { bubbles: true }));
+  el.dispatchEvent(new view.Event("change", { bubbles: true }));
+}
+
 function describe(r: any): string {
   if (r === undefined) return "no response";
   return `ok:${r.ok}${r.manual !== undefined ? ` manual:${r.manual}` : ""}${r.attachedName ? ` attachedName=${JSON.stringify(r.attachedName)}` : ""}${r.reason ? ` reason=${JSON.stringify(r.reason)}` : ""}`;
@@ -206,11 +222,62 @@ function describe(r: any): string {
     (window as any).__rjfJourney = j;
   }
 
+  // ---------- user edits (contracts.ts "userEdits"): the user changes some filled fields ----------
+  const userEdits = (expected.userEdits ?? {}) as Record<string, string>;
+  const editIds = Object.fromEntries(Object.keys(userEdits).map((sel) => [sel, fieldIdFor(sel, scan.fields)]));
+  if (Object.keys(userEdits).length) {
+    for (const [sel, value] of Object.entries(userEdits)) setAsUser(resolve(sel), value);
+    await sleep(200);
+    const res = await callOrTimeout({ type: "RJF_USER_EDITS" }, 8000);
+    const edits: Array<{ fieldId: string; kind: string; question?: string; current?: string }> = Array.isArray(res?.edits) ? res.edits : [];
+    fills.push(`user edits: ${res ? edits.map((e) => `${e.fieldId}:${e.kind}`).join(", ") || "none reported" : "no response"}`);
+    for (const [sel, value] of Object.entries(userEdits)) {
+      const id = editIds[sel];
+      const edit = id ? edits.find((e) => e.fieldId === id) : undefined;
+      const want = value ? "changed" : "cleared";
+      rows.push({ sel, expect: "user edit reported", want, got: !id ? "field was not scanned" : edit ? edit.kind : res ? "not reported" : "no response", pass: edit?.kind === want });
+    }
+    const extra = edits.filter((e) => !Object.values(editIds).includes(e.fieldId));
+    rows.push({ sel: "user edits", expect: "exactly the edited fields", want: "no other edits", got: extra.map((e) => e.fieldId).join(",") || "no other edits", pass: extra.length === 0 });
+  }
+
+  // ---------- multi-page continue (contracts.ts "continue") ----------
+  if (expected.continue) {
+    const spec = expected.continue as { expect: "clicked"; label: string } | { expect: "refused" };
+    (window as any).__rjfClicks = [];
+    const res = await callOrTimeout({ type: "RJF_CONTINUE_PAGE" }, 8000);
+    await sleep(300);
+    const clicks: string[] = (window as any).__rjfClicks ?? [];
+    fills.push(`continue: ${res ? JSON.stringify(res) : "no response"}; clicks=${JSON.stringify(clicks)}`);
+    if (spec.expect === "clicked") {
+      rows.push({ sel: "continue", expect: "clicked", want: `ok:true clicked=${JSON.stringify(spec.label)}`, got: res ? `ok:${res.ok} clicked=${JSON.stringify(res.clicked)}${res.reason ? ` reason=${JSON.stringify(res.reason)}` : ""}` : "no response",
+        pass: res?.ok === true && norm(String(res.clicked ?? "")) === norm(spec.label) && clicks.length === 1 && norm(clicks[0]) === norm(spec.label) });
+    } else {
+      rows.push({ sel: "continue", expect: "refused", want: "ok:false with a reason, nothing clicked", got: res ? `ok:${res.ok}${res.reason ? ` reason=${JSON.stringify(res.reason)}` : ""} clicks=${JSON.stringify(clicks)}` : "no response",
+        pass: res?.ok === false && typeof res.reason === "string" && res.reason.trim().length > 0 && clicks.length === 0 });
+    }
+  }
+
   // Arbitrary page assertions (JS expressions that must be truthy), checked before undo.
   for (const [name, js] of Object.entries((expected.checks ?? {}) as Record<string, string>)) {
     let got: unknown;
     try { got = new Function(`return (${js});`)(); } catch (error) { got = `threw: ${error instanceof Error ? error.message : error}`; }
     rows.push({ sel: `check: ${name}`, expect: "true", want: true, got, pass: got === true });
+  }
+
+  // Undo after user edits: the user's values are kept, every other field the engine filled goes back.
+  if (Object.keys(userEdits).length) {
+    const undo = await callOrTimeout({ type: "RJF_UNDO_FIELDS" }, 8000);
+    await sleep(200);
+    fills.push(`undo: ${undo ? JSON.stringify(undo.results ?? undo).slice(0, 300) : "no response"}`);
+    for (const [sel, expect] of Object.entries(expected.fields as Record<string, string>)) {
+      if (expect === "skip" || sel in failSpec) continue;
+      const id = fieldIdFor(sel, scan.fields) ?? editIds[sel];
+      if (!(sel in userEdits) && !(id && fillResults.get(id)?.ok)) continue;
+      const now = valueOf(resolve(sel));
+      const want = sel in userEdits ? userEdits[sel] : before[sel];
+      rows.push({ sel, expect: sel in userEdits ? "undo keeps user's edit" : "undo reverts", want, got: now, pass: norm(now) === norm(want) });
+    }
   }
 
   if (attaches.some((a) => a.undo !== false)) {

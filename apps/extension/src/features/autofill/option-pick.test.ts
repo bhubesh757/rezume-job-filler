@@ -33,3 +33,17 @@ describe("pickOption (fill-time dropdown matching)", () => {
     expect(searchTerms("United States", "country").at(-1)).toBe("");
   });
 });
+
+describe("no meaning-changing partial matches (v0.8 QA defects)", () => {
+  it("rejects prefixes and contains that are not at a word boundary or that add a qualifier", () => {
+    expect(pickOption(["Nigeria", "Chad"], "Niger", "country")).toBeUndefined();
+    expect(pickOption(["Indiana", "Iowa"], "India")).toBeUndefined();
+    expect(pickOption(["Equatorial Guinea", "Ghana"], "Guinea", "country")).toBeUndefined();
+    expect(pickOption(["Female", "Prefer not to say"], "Male")).toBeUndefined();
+    expect(pickOption(["West Virginia", "Oregon"], "Virginia", "region")).toBeUndefined();
+  });
+  it("still accepts boundary prefixes and code-prefixed labels", () => {
+    expect(pickOption(["Austin, TX", "Boston, MA"], "Austin")).toEqual({ index: 0 });
+    expect(pickOption(["CA - Canada", "US - United States"], "Canada")).toEqual({ index: 0 });
+  });
+});

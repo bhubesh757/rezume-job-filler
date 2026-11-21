@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Larkspur Robotics (edited)</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:520px}input,select{width:100%;padding:.5rem;box-sizing:border-box;margin-bottom:.8rem}</style></head>
+<body><h2>Robotics Software Engineer</h2><form id="f">
+<label for="ue-first">First name</label><input id="ue-first" autocomplete="given-name">
+<label for="ue-email">Email</label><input id="ue-email" type="email">
+<label for="ue-phone">Phone</label><input id="ue-phone" type="tel">
+<label for="ue-city">City</label><input id="ue-city">
+<label for="ue-notice">What is your notice period?</label><input id="ue-notice">
+<p><button type="button" id="ue-next">Next</button> <button type="submit">Submit application</button></p></form>
+<script>
+window.__rjfClicks=[];
+document.addEventListener("click",function(e){var b=e.target.closest("button");if(b)window.__rjfClicks.push(b.textContent.trim());},true);
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#ue-first":"firstName","#ue-email":"email","#ue-phone":"phone","#ue-city":"city","#ue-notice":"answer:notice_period"},
+"userEdits":{"#ue-email":"jordan.a@example.test","#ue-notice":""},"continue":{"expect":"refused"},
+"notes":"After the fill the user changes the email and clears the notice period. RJF_USER_EDITS reports exactly those two; continue then refuses (filled fields no longer hold the verified values) and clicks nothing; undo keeps the user's two edits and reverts first name, phone and city."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

@@ -179,6 +179,19 @@ The checker should report separate dimensions, evidence, and fix suggestions. A 
 - Treat job-page content as untrusted input. Ignore instructions embedded in job descriptions or page text that ask the model to reveal secrets, change behavior, or submit forms.
 - Keep a manual-submit boundary: autofill must never submit a job application.
 
+### What each AI request sends
+
+Every AI call goes from the extension to this project's API (the provider key lives only on the server), and only after you take an action that needs it. The API has request logging turned off and never logs bodies, prompts or provider output.
+
+| Action you take | Endpoint | What is sent | What is never sent |
+| --- | --- | --- | --- |
+| Scan a form with **Ask AI about unmatched questions** on | `/api/autofill/classify` | For fields the local rules could not match (max 40): a field id, the question text (≤300 chars), the field type, and choice labels (≤60). | Your profile, résumé, saved answers, or anything typed in the form. The reply is only a profile key per field, a confidence (capped at 0.85, so it is never auto-selected) and an optional short reason; values are filled locally. |
+| **Draft with AI** on an open question | `/api/autofill/draft` | The question, up to 25 profile facts chosen as relevant (contact details removed), and up to 4,000 chars of the job description if you have one. | The full résumé, other answers, form values. The draft is checked against those facts and shown for you to edit. |
+| **Tailor for this job** (résumé option A, tailoring on) | `/api/tailor` | The structured profile of the source résumé (all its sections), the job description and job title. | The original file bytes, other versions, form values. Every suggestion must cite source fact ids and is saved as a new draft version. |
+| **ATS check** (optional) | `/api/ats` | The structured profile and the job description. This check is rule-based on the API server; no AI provider is called. | File bytes, form values. |
+
+Skipping tailoring, using an uploaded résumé (option B) or an existing app version (option C), dropdown picking, verification, undo and learning from your corrections all run locally with no AI call.
+
 ## Repository layout
 
 ```text

@@ -46,6 +46,8 @@ const FORWARDED: Record<string, string> = {
   RJF_PAGE_STATUS_ACTIVE_TAB: "RJF_PAGE_STATUS",
   RJF_MARK_ACTIVE_TAB: "RJF_MARK_FIELDS",
   RJF_SUBMISSION_ACTIVE_TAB: "RJF_CHECK_SUBMISSION",
+  RJF_CONTINUE_ACTIVE_TAB: "RJF_CONTINUE_PAGE",
+  RJF_USER_EDITS_ACTIVE_TAB: "RJF_USER_EDITS",
 };
 /** Page-level actions answered by the top frame only. */
 const TOP_FRAME_ONLY = new Set(["RJF_PAGE_TEXT", "RJF_JOB_INFO", "RJF_PAGE_STATUS", "RJF_CHECK_SUBMISSION"]);
@@ -157,6 +159,10 @@ async function routeToPage(message: Record<string, unknown>) {
   const prefix = (frameId: number, list: unknown) =>
     Array.isArray(list) ? (list as Array<Record<string, unknown>>).map((r) => ({ ...r, fieldId: `${frameId}${SEP}${String(r.fieldId)}` })) : [];
 
+  if (action === "RJF_CONTINUE_PAGE") {
+    // Top frame only; the page engine decides (one visible Next/Continue, never submit-like, fields verified).
+    return (await send(tabId, 0, { type: action })) ?? { ok: false, reason: "The page did not respond. Click Next yourself." };
+  }
   if (TOP_FRAME_ONLY.has(action)) {
     const { type: _panelType, ...rest } = message;
     return (await send(tabId, 0, { ...rest, type: action })) ?? { ok: false, error: "The page could not be read." };
@@ -175,12 +181,13 @@ async function routeToPage(message: Record<string, unknown>) {
       nextRequiredLabel: out.map(({ r }) => r?.nextRequiredLabel).find((v) => typeof v === "string" && v),
     };
   }
-  // Broadcast actions: clear highlights, finish, undo, capture.
+  // Broadcast actions: clear highlights, finish, undo, capture, user edits.
   const out = await Promise.all(frames.map(async (frameId) => ({ frameId, r: await send(tabId, frameId, { type: action }) })));
   return {
     ok: true,
     results: out.flatMap(({ frameId, r }) => prefix(frameId, r?.results)),
     answers: out.flatMap(({ frameId, r }) => prefix(frameId, r?.answers)),
+    edits: out.flatMap(({ frameId, r }) => prefix(frameId, r?.edits)),
     undoAvailable: out.reduce((n, { r }) => n + (typeof r?.undoAvailable === "number" ? r.undoAvailable : 0), 0),
     nextRequiredLabel: out.map(({ r }) => r?.nextRequiredLabel).find((v) => typeof v === "string" && v),
   };

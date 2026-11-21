@@ -62,6 +62,24 @@ export function inferChoiceKey(label: string): ChoiceKey | undefined {
   return undefined;
 }
 
+const WORDCHAR = /[\p{L}\p{N}]/u;
+/** Leading text that is only a code before the real label: "US - ", "(US) ", "+1 ". A word such as "West " is not. */
+const CODE_LEAD = /^(\(?[a-z0-9+]{1,4}\)|[a-z0-9+]{1,4}\s*[-–—:|]|\+?\d{1,4})\s*$/;
+
+/**
+ * Partial match that cannot change meaning: `o` starts with `v` at a word boundary ("Austin, TX" for "Austin"),
+ * `v` starts with `o` at a word boundary, or `v` follows only a code ("US - United States"). Never "Nigeria" for
+ * "Niger", "Female" for "Male", or "West Virginia" / "Equatorial Guinea" for "Virginia" / "Guinea".
+ */
+export function boundaryMatch(o: string, v: string): boolean {
+  if (!o || !v) return false;
+  if (o.startsWith(v)) return o.length === v.length || !WORDCHAR.test(o[v.length]);
+  if (v.length >= 4 && o.length >= 4 && v.startsWith(o)) return !WORDCHAR.test(v[o.length]);
+  const at = v.length >= 3 ? o.indexOf(v) : -1;
+  if (at <= 0 || WORDCHAR.test(o[at - 1]) || (at + v.length < o.length && WORDCHAR.test(o[at + v.length]))) return false;
+  return CODE_LEAD.test(o.slice(0, at));
+}
+
 const countryFamily = (v: string) => COUNTRY_ALIASES.find((names) => names.includes(v));
 
 /** Text worth typing into a searchable dropdown, most specific first; "" (show everything) last. */
@@ -114,8 +132,7 @@ export function pickOption(texts: string[], value: string, key?: ChoiceKey): Pic
       return [];
     },
     () => (/^(yes|no)\b/.test(v) ? where((o) => o.split(/\W/)[0] === v.split(/\W/)[0]) : []),
-    () => where((o) => (v.length >= 2 && o.startsWith(v)) || (v.length >= 4 && o.length >= 4 && v.startsWith(o))),
-    () => (v.length >= 3 ? where((o) => o.includes(v)) : []),
+    () => (v.length >= 2 ? where((o) => boundaryMatch(o, v)) : []),
   ];
   for (const strategy of strategies) {
     const result = unique(texts, strategy());

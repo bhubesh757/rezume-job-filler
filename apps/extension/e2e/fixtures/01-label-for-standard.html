@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apply - Northwind Harbor Logistics</title>
+<style>body{font:16px/1.4 Georgia,serif;max-width:640px;margin:2rem auto;color:#223}label{display:block;margin:.8rem 0 .2rem;font-weight:bold}input,select,textarea{width:100%;padding:.5rem;box-sizing:border-box}button{margin-top:1.2rem;padding:.6rem 1.4rem;background:#0b5;color:#fff;border:0}.row{display:flex;gap:1rem}.row>div{flex:1}</style></head>
+<body><h1>Join Northwind Harbor Logistics</h1><p>Tell us about yourself. Fields marked * are required.</p>
+<form id="app" autocomplete="on" novalidate>
+<div class="row"><div><label for="fn">Given name *</label><input id="fn" name="given" type="text" autocomplete="given-name" required></div>
+<div><label for="ln">Surname *</label><input id="ln" name="family" type="text" autocomplete="family-name" required></div></div>
+<label for="mn">Middle name</label><input id="mn" name="middle" type="text" autocomplete="additional-name">
+<label for="pn">Preferred name</label><input id="pn" name="preferred" type="text" autocomplete="nickname">
+<label for="em">E-mail address *</label><input id="em" name="email" type="email" autocomplete="email" required>
+<label for="ph">Mobile</label><input id="ph" name="mobile" type="tel" autocomplete="tel">
+<label for="ct">City</label><input id="ct" name="city" autocomplete="address-level2">
+<label for="rg">State / Province</label><input id="rg" name="region" autocomplete="address-level1">
+<label for="zp">ZIP / Postal code</label><input id="zp" name="zip" autocomplete="postal-code">
+<label for="li">LinkedIn URL</label><input id="li" name="linkedin" type="url" autocomplete="url">
+<label for="cv">Cover note</label><textarea id="cv" name="note" rows="3"></textarea>
+<button type="submit" id="go">Send application</button></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#fn":"firstName","#ln":"lastName","#mn":"skip","#pn":"skip","#em":"email","#ph":"phone","#ct":"city","#rg":"region","#zp":"skip","#li":"linkedin","#cv":"skip"},"notes":"Label-for pairs with standard autocomplete tokens. Middle/preferred name and zip are skipped; the cover note is a generic textarea with no matching question so stays empty."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

@@ -40,6 +40,9 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Autofill end-to-end (headless Chrome, 18 practice forms)
+        run: pnpm e2e
+
       - name: Build extension and API
         run: pnpm build
 

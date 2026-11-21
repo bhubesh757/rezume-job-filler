@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Opportunities - Saltmarsh Robotics</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:600px}h3,.hd{margin:1rem 0 .2rem;font-weight:600}input{display:block;width:100%;padding:.5rem;margin-bottom:.4rem;box-sizing:border-box}button{padding:.5rem 1rem}</style></head>
+<body><h1>Robotics Software Engineer</h1>
+<form id="f" novalidate>
+<span id="l-name" class="hd">Full name</span>
+<input type="text" id="c1" aria-labelledby="l-name">
+<span id="l-mail" class="hd">Work or personal email</span>
+<input type="text" id="c2" aria-labelledby="l-mail" inputmode="email">
+<input type="text" id="c3" aria-label="Phone number">
+<input type="text" id="c4" aria-label="Current job title">
+<input type="text" id="c5" aria-label="Website or portfolio">
+<span id="l-a" class="hd">Security answer</span><span id="l-b">Choose a password</span>
+<input type="text" id="c6" aria-labelledby="l-a l-b">
+<button type="submit" aria-label="Submit application">Apply</button></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#c1":"fullName","#c2":"email","#c3":"phone","#c4":"currentTitle","#c5":"website","#c6":"skip"},"expectedValues":{"#c4":"Senior Software Engineer"},"notes":"No <label> elements anywhere: only aria-labelledby (single and multi-id) and aria-label. c6 is a text input whose combined label mentions a password: must be skipped."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

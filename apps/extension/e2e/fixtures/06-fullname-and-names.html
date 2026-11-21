@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Join Us - Copperleaf Studio</title>
+<style>body{font-family:Helvetica,Arial;background:#eef;padding:2rem}fieldset{border:1px solid #99b;margin:1rem auto;max-width:520px;background:#fff}label{display:block;margin:.5rem 0}input{width:95%;padding:.4rem}</style></head>
+<body><form id="f">
+<fieldset><legend>Contact (single name field)</legend>
+<label for="fullname">Full name</label><input id="fullname" type="text">
+<label for="nick">Preferred name (what should we call you?)</label><input id="nick" type="text">
+<label for="mid">Middle name</label><input id="mid" type="text">
+<label for="mail">Email</label><input id="mail" type="email"></fieldset>
+<fieldset><legend>Application details (split name)</legend>
+<label for="rfn">First name</label><input id="rfn" type="text" value="">
+<label for="rln">Last name</label><input id="rln" type="text">
+<label for="rmi">Middle initial</label><input id="rmi" type="text" maxlength="1">
+<label for="rpn">Preferred first name</label><input id="rpn" type="text"></fieldset>
+<button type="submit">Submit</button></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#fullname":"fullName","#nick":"skip","#mid":"skip","#mail":"email","#rfn":"firstName","#rln":"lastName","#rmi":"skip","#rpn":"skip"},"notes":"Same page has a single Full name field and a split first/last pair. Preferred name, middle name and middle initial must be skipped."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

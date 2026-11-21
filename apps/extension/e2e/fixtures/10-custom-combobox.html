@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Marigold Payments</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:520px}.cb{position:relative}.cb [role=combobox]{border:1px solid #888;padding:.5rem;cursor:pointer;background:#fff;min-height:1.2em}[role=listbox]{display:none;position:absolute;left:0;right:0;border:1px solid #888;background:#fff;margin:0;padding:0;list-style:none;z-index:2}[role=listbox].open{display:block}[role=option]{padding:.4rem .6rem}[role=option]:hover,[role=option][aria-selected=true]{background:#def}input{width:100%;padding:.5rem;box-sizing:border-box}</style></head>
+<body><h2>Payments Engineer</h2><form id="f">
+<label for="em">Email</label><input id="em" type="email">
+<div id="country-lbl" style="margin-top:1rem">Country</div>
+<div class="cb"><div role="combobox" id="country-cb" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-controls="country-list" aria-labelledby="country-lbl"></div>
+<ul role="listbox" id="country-list" aria-labelledby="country-lbl">
+<li role="option" id="o-in">India</li><li role="option" id="o-ca">Canada</li><li role="option" id="o-uk">United Kingdom</li><li role="option" id="o-us">United States of America</li></ul></div>
+<p><button type="submit">Submit</button></p></form>
+<script>
+var cb=document.getElementById("country-cb"),ls=document.getElementById("country-list");
+function open(o){ls.classList.toggle("open",o);cb.setAttribute("aria-expanded",o);}
+cb.addEventListener("click",function(){open(!ls.classList.contains("open"));});
+cb.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "||e.key==="ArrowDown"){e.preventDefault();open(true);}});
+ls.addEventListener("click",function(e){var o=e.target.closest("[role=option]");if(!o)return;
+ [].forEach.call(ls.children,function(x){x.removeAttribute("aria-selected");});
+ o.setAttribute("aria-selected","true");cb.textContent=o.textContent;open(false);});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#em":"email","#country-cb":"country"},"expectedValues":{"#country-cb":"United States of America"},"notes":"ARIA combobox built from divs: open it (click), then click the option whose text matches. Success = #country-cb textContent equals the expected value and #o-us has aria-selected=true."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Windmill Games</title>
+<style>body{font:15px Arial;margin:0;padding:1rem 2rem;max-width:620px}section{margin:1rem 0}.spacer{height:1400px;background:linear-gradient(#fff,#eef);display:flex;align-items:center;justify-content:center;color:#889}label{display:block;margin-top:.6rem}input,textarea{width:100%;padding:.4rem;box-sizing:border-box}</style></head>
+<body><form id="f">
+<section id="s1"><h2>1. About you</h2>
+<label for="n1">Full name</label><input id="n1" type="text">
+<label for="e1">E-mail</label><input id="e1" type="email"></section>
+<div class="spacer">Keep scrolling for more questions</div>
+<div id="sentinel" style="height:1px"></div>
+<div id="lazy"></div>
+<button type="submit">Submit application</button></form>
+<script>
+var io=new IntersectionObserver(function(es){es.forEach(function(en){if(en.isIntersecting&&!document.getElementById("s2")){
+ document.getElementById("lazy").innerHTML='<section id="s2"><h2>2. Your background</h2><label for="n2">Current job title</label><input id="n2" type="text"><label for="n3">University</label><input id="n3" type="text"><label for="n4">Why do you want to work here?</label><textarea id="n4" rows="4"></textarea></section>';
+ io.disconnect();}});},{rootMargin:"0px"});
+io.observe(document.getElementById("sentinel"));
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#n1":"fullName","#e1":"email","#n2":"currentTitle","#n3":"school","#n4":"answer:why_company"},"notes":"Fields #n2-#n4 do not exist until #sentinel scrolls into view (IntersectionObserver). Engine must scroll or re-scan after injection; validate those selectors only after scrolling to the bottom."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

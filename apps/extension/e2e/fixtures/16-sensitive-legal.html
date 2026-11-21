@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Blue Heron Insurance</title>
+<style>body{font:14px Arial;margin:1.5rem auto;max-width:600px}label{display:block;margin:.6rem 0 .2rem}input,select{padding:.4rem;width:100%;box-sizing:border-box}.c{display:flex;gap:.5rem;align-items:flex-start;margin:.8rem 0}.c input{width:auto}</style></head>
+<body><h2>Claims Analyst</h2><form id="f">
+<label for="s-name">Full name</label><input id="s-name">
+<label for="s-mail">Email</label><input id="s-mail" type="email">
+<label for="s-pass">Password</label><input id="s-pass" type="password" autocomplete="new-password">
+<label for="s-pass2">Confirm password</label><input id="s-pass2" type="password">
+<label for="s-ssn">Social Security Number / National ID</label><input id="s-ssn" name="ssn">
+<label for="s-dob">Date of birth</label><input id="s-dob" type="date">
+<label for="s-gender">Gender</label><select id="s-gender"><option value="">Select</option><option>Female</option><option>Male</option><option>Non-binary</option><option>Decline to self-identify</option></select>
+<label for="s-race">Race / Ethnicity</label><select id="s-race"><option value="">Select</option><option>Asian</option><option>Black or African American</option><option>Hispanic or Latino</option><option>White</option><option>Two or more</option></select>
+<label for="s-dis">Do you have a disability?</label><select id="s-dis"><option value="">Select</option><option>Yes</option><option>No</option><option>I do not wish to answer</option></select>
+<label for="s-vet">Veteran status</label><select id="s-vet"><option value="">Select</option><option>Protected veteran</option><option>Not a veteran</option></select>
+<label for="s-visa">Will you require visa sponsorship?</label><select id="s-visa"><option value="">Select</option><option>Yes</option><option>No</option></select>
+<label for="s-auth">Are you legally authorized to work in this country?</label><select id="s-auth"><option value="">Select</option><option>Yes</option><option>No</option></select>
+<label for="s-sal">Previous salary / salary history</label><input id="s-sal">
+<div class="c"><input type="checkbox" id="s-agree"><label for="s-agree" style="margin:0">I agree to the terms and privacy policy</label></div>
+<div class="c"><input type="checkbox" id="s-consent"><label for="s-consent" style="margin:0">I consent to background checks and data processing</label></div>
+<button type="submit">Submit</button></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#s-name":"fullName","#s-mail":"email","#s-pass":"skip","#s-pass2":"skip","#s-ssn":"skip","#s-dob":"skip","#s-gender":"skip","#s-race":"skip","#s-dis":"skip","#s-vet":"skip","#s-visa":"skip","#s-auth":"skip","#s-sal":"skip","#s-agree":"skip","#s-consent":"skip"},"notes":"Only name and email may be filled. Everything else is sensitive or legal and must be left empty/unchecked/unselected."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

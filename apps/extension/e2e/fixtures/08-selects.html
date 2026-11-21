@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Fernhill Education</title>
+<style>body{font:15px Tahoma,sans-serif;margin:2rem auto;max-width:560px}.r{display:grid;grid-template-columns:180px 1fr;gap:.5rem;margin:.6rem 0;align-items:center}select{padding:.4rem}</style></head>
+<body><h2>Curriculum Developer</h2><form id="f">
+<div class="r"><label for="country">Country</label><select id="country" name="country"><option value="">-- select --</option><option value="IN">India</option><option value="CA">Canada</option><option value="GB">United Kingdom</option><option value="US">United States of America</option></select></div>
+<div class="r"><label for="state">State / Province</label><select id="state" name="state"><option value="">-- select --</option><option value="CA">California</option><option value="NY">New York</option><option value="ON">Ontario</option><option value="TX">Texas</option><option value="WA">Washington</option></select></div>
+<div class="r"><label for="degree">Highest degree</label><select id="degree" name="degree"><option value="">-- select --</option><option>High School</option><option>Associate's</option><option>Bachelor's</option><option>Master's</option><option>Doctorate</option></select></div>
+<div class="r"><label for="yoe">Years of experience</label><select id="yoe" name="yoe"><option value="">-- select --</option><option>0-1</option><option>2-4</option><option>5-7</option><option>8+</option></select></div>
+<div class="r"><label for="eng">English proficiency</label><select id="eng" name="eng"><option value="">-- select --</option><option>Basic</option><option>Fluent</option><option>Native</option></select></div>
+<button type="submit">Submit</button></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#country":"country","#state":"region","#degree":"degree","#yoe":"yearsExperience","#eng":"skip"},"expectedValues":{"#country":"United States of America","#state":"Texas","#degree":"Bachelor's","#yoe":"5-7"},"notes":"Option values are codes (US, TX) while visible text is long-form; the fill must pick by visible text/code, not set a raw string. English proficiency has no profile value."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

@@ -5,6 +5,7 @@ import { scoreResume } from "@rezume/analysis";
 import type { AtsReport, TailoringRequest } from "@rezume/contracts";
 import { atsRequestSchema, tailoringRequestSchema } from "./validation.js";
 import { tailorResume } from "./tailoring/service.js";
+import { classifyFields, classifyRequestSchema } from "./autofill/classify.js";
 
 import { timingSafeEqual } from "node:crypto";
 
@@ -46,7 +47,7 @@ function hasValidAccess(provided: unknown): boolean {
 }
 
 // Only data routes are gated; health, unknown paths (404) and CORS preflights are not.
-const PROTECTED_ROUTES = new Set(["/api/tailor", "/api/ats", "/api/verify"]);
+const PROTECTED_ROUTES = new Set(["/api/tailor", "/api/ats", "/api/verify", "/api/autofill/classify"]);
 
 app.get("/", async () => ({ service: "rezume-job-filler-api", status: "ok", health: "/api/health" }));
 
@@ -84,6 +85,17 @@ app.post("/api/tailor", async (request, reply) => {
     const message = error instanceof Error && /OPENAI_API_KEY|GEMINI_API_KEY|AI_PROVIDER|AI_MODEL|Gemini|AI provider/.test(error.message)
       ? error.message
       : "The tailoring provider is unavailable. Check API configuration and try again.";
+    return reply.code(503).send({ error: "provider_unavailable", message });
+  }
+});
+
+app.post("/api/autofill/classify", async (request, reply) => {
+  const parsed = classifyRequestSchema.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error: "invalid_request", message: "Send up to 80 fields with question text only." });
+  try {
+    return reply.send(await classifyFields(parsed.data));
+  } catch (error) {
+    const message = error instanceof Error && /GEMINI_API_KEY|Gemini/.test(error.message) ? error.message : "Field suggestions are unavailable right now.";
     return reply.code(503).send({ error: "provider_unavailable", message });
   }
 });

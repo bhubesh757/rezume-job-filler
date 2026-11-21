@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Vesper Cloud</title>
+<style>body{font:16px sans-serif;margin:2rem auto;max-width:600px}</style></head>
+<body><h1>Platform Engineer at Vesper Cloud</h1>
+<apply-widget id="widget"></apply-widget>
+<script>
+class ApplyWidget extends HTMLElement{
+ connectedCallback(){
+  var r=this.attachShadow({mode:"open"});
+  r.innerHTML='<style>label{display:block;margin:.6rem 0 .2rem;font-weight:600}input,select{width:100%;padding:.45rem;box-sizing:border-box}button{margin-top:1rem;padding:.5rem 1rem}</style>'+
+  '<form id="sf"><label for="s-first">First name</label><input id="s-first" type="text">'+
+  '<label for="s-last">Last name</label><input id="s-last" type="text">'+
+  '<label for="s-email">Email</label><input id="s-email" type="email">'+
+  '<label><span>Highest degree</span><select id="s-degree"><option value="">Select</option><option>Associate\'s</option><option>Bachelor\'s</option><option>Master\'s</option></select></label>'+
+  '<label for="s-pw">Create password</label><input id="s-pw" type="password">'+
+  '<button type="submit" id="s-go">Apply</button></form>';
+  r.getElementById("sf").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});
+ }}
+customElements.define("apply-widget",ApplyWidget);
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"apply-widget#widget >>> #s-first":"firstName","apply-widget#widget >>> #s-last":"lastName","apply-widget#widget >>> #s-email":"email","apply-widget#widget >>> #s-degree":"degree","apply-widget#widget >>> #s-pw":"skip"},"expectedValues":{"apply-widget#widget >>> #s-degree":"Bachelor's"},"notes":"Whole form lives in an open shadow root. The page has no light-DOM form; the submit button is inside the shadow root and sets window.__submitted."}</script>
+</body></html>

@@ -1,23 +1,22 @@
-import type { FieldDescriptor, FieldMappingResponse, ResumeProfile } from "@rezume/contracts";
+// Field matching for autofill: runs in the extension, never on the page. Pure functions, unit-tested.
+import type { FieldCandidate, FieldDescriptor, FieldMappingResponse, ResumeProfile } from "@rezume/contracts";
+
+export type FieldKind = "text" | "textarea" | "select" | "radio" | "checkbox" | "combobox";
 
 export interface ScannedField extends FieldDescriptor {
   hasValue: boolean;
+  question?: string;
+  context?: string;
+  kind?: FieldKind;
 }
 
-export interface FillItem {
-  fieldId: string;
-  value: string;
-}
+export interface FillItem { fieldId: string; value: string }
+export interface FillResult { fieldId: string; ok: boolean; reason?: string }
+export interface AutofillMessenger { sendMessage(message: Record<string, unknown>): Promise<unknown> }
 
-export interface FillResult {
-  fieldId: string;
-  ok: boolean;
-  reason?: string;
-}
-
-export interface AutofillMessenger {
-  sendMessage(message: Record<string, unknown>): Promise<unknown>;
-}
+export type CandidateSource = "profile" | "answer" | "ai";
+export interface AutofillCandidate extends FieldCandidate { source: CandidateSource; factKey?: string }
+export interface SavedAnswer { id: string; question: string; answer: string; updatedAt: string; uses?: number }
 
 export function extensionRuntime(): AutofillMessenger | undefined {
   return (globalThis as typeof globalThis & { chrome?: { runtime?: AutofillMessenger } }).chrome?.runtime;
@@ -29,94 +28,361 @@ export function isScanResponse(value: unknown): value is { ok: true; fields: Sca
   return result.ok === true && Array.isArray(result.fields);
 }
 
-export function flattenProfile(profile: ResumeProfile): Record<string, string> {
-  const newest = [...profile.experience].reverse().find((item) => item.employer || item.title);
+// ---------- profile facts ----------
+
+const monthIndex = (date?: string) => {
+  const m = date?.match(/^(\d{4})(?:-(\d{2}))?/);
+  return m ? Number(m[1]) * 12 + (m[2] ? Number(m[2]) - 1 : 0) : undefined;
+};
+
+/** Total years of experience from non-overlapping role date ranges (ongoing roles count to today). */
+export function yearsOfExperience(profile: ResumeProfile, today = new Date()): number | undefined {
+  const now = today.getFullYear() * 12 + today.getMonth();
+  const ranges = profile.experience
+    .map((e) => [monthIndex(e.startDate), e.current || !e.endDate || /present/i.test(e.endDate) ? now : monthIndex(e.endDate)] as const)
+    .filter((r): r is readonly [number, number] => r[0] !== undefined && r[1] !== undefined && r[1] >= r[0])
+    .sort((a, b) => a[0] - b[0]);
+  if (!ranges.length) return undefined;
+  let total = 0;
+  let [start, end] = ranges[0];
+  for (const [s, e] of ranges.slice(1)) {
+    if (s <= end) end = Math.max(end, e);
+    else { total += end - start; [start, end] = [s, e]; }
+  }
+  total += end - start;
+  return Math.round((total / 12) * 10) / 10;
+}
+
+function mostRecentRole(profile: ResumeProfile) {
+  const current = profile.experience.find((e) => e.current || /present/i.test(e.endDate ?? ""));
+  if (current) return current;
+  return [...profile.experience]
+    .filter((e) => e.title || e.employer)
+    .sort((a, b) => (monthIndex(b.endDate ?? b.startDate) ?? -1) - (monthIndex(a.endDate ?? a.startDate) ?? -1))[0] ?? profile.experience[0];
+}
+
+function mostRecentEducation(profile: ResumeProfile) {
+  return [...profile.education].sort((a, b) => (monthIndex(b.endDate ?? b.startDate) ?? (b.endDate === "Present" ? 99999 : -1))
+    - (monthIndex(a.endDate ?? a.startDate) ?? (a.endDate === "Present" ? 99999 : -1)))[0];
+}
+
+/** Every profile value autofill can use, keyed by fact name. Empty strings mean "not in your profile". */
+export function flattenProfile(profile: ResumeProfile, today = new Date()): Record<string, string> {
   const links = profile.contact.links;
-  const linkedin = links.find((link) => /linkedin/i.test(`${link.label} ${link.url}`))?.url;
-  const github = links.find((link) => /github/i.test(`${link.label} ${link.url}`))?.url;
   const fullName = profile.contact.fullName.trim();
   const nameParts = fullName.split(/\s+/).filter(Boolean);
+  const location = profile.contact.location?.trim() ?? "";
+  const locParts = location.split(",").map((p) => p.trim()).filter(Boolean);
+  const role = mostRecentRole(profile);
+  const edu = mostRecentEducation(profile);
+  const years = yearsOfExperience(profile, today);
+  const gradYear = edu?.endDate?.match(/^\d{4}/)?.[0] ?? "";
+  const gpa = (edu?.details ?? "").match(/\b(?:c?gpa|grade point average)\s*[:\-]?\s*([\d.]+(?:\s*\/\s*[\d.]+)?)/i)?.[1] ?? "";
   return {
     fullName,
     firstName: nameParts[0] ?? "",
-    lastName: nameParts.length > 1 ? nameParts.slice(1).join(" ") : "",
+    lastName: nameParts.length > 1 ? nameParts[nameParts.length - 1] : "",
     email: profile.contact.email ?? "",
     phone: profile.contact.phone ?? "",
-    location: profile.contact.location ?? "",
+    location,
+    city: locParts[0] ?? "",
+    region: locParts.length >= 3 ? locParts[1] : locParts.length === 2 && US_STATES[locParts[1].toUpperCase()] ? locParts[1] : "",
+    country: locParts.length >= 3 ? locParts[locParts.length - 1] : locParts.length === 2 && !US_STATES[locParts[1].toUpperCase()] ? locParts[1] : locParts.length === 2 ? "United States" : "",
+    postalCode: "",
+    streetAddress: "",
     website: profile.contact.website ?? "",
-    linkedin: linkedin ?? "",
-    github: github ?? "",
+    linkedin: links.find((l) => /linkedin/i.test(`${l.label} ${l.url}`))?.url ?? "",
+    github: links.find((l) => /github/i.test(`${l.label} ${l.url}`))?.url ?? "",
     headline: profile.headline ?? "",
-    currentTitle: newest?.title ?? "",
-    currentEmployer: newest?.employer ?? "",
+    currentTitle: role?.title ?? "",
+    currentEmployer: role?.employer ?? "",
+    yearsExperience: years === undefined ? "" : String(Math.floor(years)),
+    school: edu?.institution ?? "",
+    degree: edu?.degree ?? "",
+    fieldOfStudy: edu?.field ?? "",
+    graduationYear: gradYear,
+    gpa,
+    skills: profile.skills.map((s) => s.name).join(", "),
+    summary: profile.summary?.text ?? "",
   };
 }
 
-const SENSITIVE = /password|passwd|passcode|ssn|social.?security|national.?id|passport|government.?id|tax.?id|credit.?card|payment|bank.?account|routing.?number|race|ethnic|gender|sexual.?orientation|disabilit|veteran|military|religion|date.?of.?birth|birth.?date|\bage\b|citizenship|visa|work.?authori[sz]ation|sponsor(ship)?|criminal|conviction|background.?check|demographic|consent|captcha|recaptcha|hcaptcha|agree|affirm|legal.?name|terms.?and.?conditions|privacy.?policy/i;
-
-export function isSensitiveField(field: FieldDescriptor): boolean {
-  const signals = [field.label, field.name, field.id, field.placeholder, field.autocomplete, field.inputType]
-    .filter(Boolean)
-    .join(" ");
-  return SENSITIVE.test(signals);
-}
-
-const PROFILE_MAPPINGS: Array<{ key: string; test: RegExp; confidence: number; reason: string }> = [
-  { key: "email", test: /(?:e-?mail|email_address)/i, confidence: 0.99, reason: "Email label or autocomplete match" },
-  { key: "phone", test: /(?:phone|mobile|telephone|tel)/i, confidence: 0.97, reason: "Phone label match" },
-  { key: "firstName", test: /(?:first.?name|given.?name|fname)/i, confidence: 0.97, reason: "First-name label match" },
-  { key: "lastName", test: /(?:last.?name|family.?name|surname|lname)/i, confidence: 0.97, reason: "Last-name label match" },
-  { key: "linkedin", test: /linkedin/i, confidence: 0.98, reason: "LinkedIn profile label match" },
-  { key: "github", test: /github/i, confidence: 0.95, reason: "GitHub profile label match" },
-  { key: "website", test: /(?:website|portfolio|personal.?site|personal.?url)/i, confidence: 0.86, reason: "Personal website label match" },
-  { key: "currentTitle", test: /(?:current.?title|current.?role|job.?title|professional.?title)/i, confidence: 0.8, reason: "Current title label match" },
-  { key: "currentEmployer", test: /(?:current.?employer|current.?company|present.?employer|present.?company|current.?organization)/i, confidence: 0.78, reason: "Current employer label match" },
-  { key: "fullName", test: /(?:full.?name|your.?name|applicant.?name|candidate.?name|\bname\b)/i, confidence: 0.9, reason: "Name label match" },
-  { key: "location", test: /(?:city|location|current.?location)/i, confidence: 0.68, reason: "Location label match; confirm before filling" },
-];
-
 export const PROFILE_FACT_LABELS: Record<string, string> = {
   fullName: "full name", firstName: "first name", lastName: "last name", email: "email", phone: "phone",
-  location: "location", website: "website", linkedin: "LinkedIn URL", github: "GitHub URL", headline: "headline",
-  currentTitle: "current job title", currentEmployer: "current employer",
+  location: "location", city: "city", region: "state / region", country: "country", postalCode: "postal code", streetAddress: "street address",
+  website: "website", linkedin: "LinkedIn URL", github: "GitHub URL", headline: "headline",
+  currentTitle: "current job title", currentEmployer: "current employer", yearsExperience: "years of experience",
+  school: "school", degree: "degree", fieldOfStudy: "field of study", graduationYear: "graduation year", gpa: "GPA",
+  skills: "skills", summary: "summary",
 };
 export const MISSING_PREFIX = "Missing from your profile: ";
 
-export function mapFields(fields: ScannedField[], profile: ResumeProfile): FieldMappingResponse {
+// ---------- sensitivity ----------
+
+const SENSITIVE = /password|passwd|passcode|\bssn\b|social.?security|national.?id|national.?insurance|aadhaa?r|passport|government.?id|tax.?id|credit.?card|card.?number|cvv|payment|bank.?account|routing.?number|iban|\brace\b|ethnic|gender|pronoun|sexual.?orientation|disabilit|veteran|military.?status|religio|date.?of.?birth|birth.?date|\bdob\b|\bage\b|marital|citizenship|visa|work.?(permit|authori[sz]ation)|authori[sz]ed to work|legally (authori[sz]ed|eligible)|sponsor(ship)?|criminal|convict|felony|background.?check|demographic|self.?identif|consent|captcha|recaptcha|hcaptcha|i (agree|accept|acknowledge|certify|confirm)|agree to|terms.?(and|&).?conditions|privacy.?policy|salary.?history|current.?(salary|compensation)|previous.?(salary|compensation)/i;
+
+export function isSensitiveField(field: FieldDescriptor & { question?: string }): boolean {
+  return SENSITIVE.test([field.label, field.question, field.name, field.id, field.placeholder, field.autocomplete, field.inputType].filter(Boolean).join(" "));
+}
+
+// ---------- classification rules ----------
+
+interface Rule { key: string; text: RegExp; attr?: RegExp; autocomplete?: string[]; not?: RegExp; kinds?: FieldKind[]; types?: string[]; cap?: number }
+
+const PERSON_ELSE = /company|employer|organi[sz]ation|school|universit|institut|referen|referr|emergency|manager|recruiter|supervisor|preferred|middle|nick|maiden|father|mother|parent|spouse|guardian|business|project|file|user ?name|account|contact person/i;
+
+const RULES: Rule[] = [
+  { key: "email", text: /e-?mail/i, attr: /e-?mail/i, autocomplete: ["email"], types: ["email"], not: /referen|referr|emergency|manager|recruiter|supervisor/i },
+  { key: "firstName", text: /\b(first|given|fore)\s*name\b|^first\b/i, attr: /first.?name|given.?name|\bf_?name\b|firstname/i, autocomplete: ["given-name"], not: PERSON_ELSE },
+  { key: "lastName", text: /\b(last|family)\s*name\b|surname/i, attr: /last.?name|family.?name|surname|\bl_?name\b|lastname/i, autocomplete: ["family-name"], not: PERSON_ELSE },
+  { key: "fullName", text: /\bfull\s*name\b|^\s*(your\s+)?name\b|applicant'?s? name|candidate'?s? name|legal name/i, attr: /full.?name|^name$|applicant.?name|candidate.?name/i, autocomplete: ["name"], not: PERSON_ELSE },
+  { key: "phone", text: /phone|mobile|\bcell\b|telephone|\btel\b|contact number|whats\s*app/i, attr: /phone|mobile|\btel\b|cell/i, autocomplete: ["tel", "tel-national"], types: ["tel"], not: /^\W*(country|dial|area)[ -]?code|extension|\bext\b|referen|referr|emergency|fax/i },
+  { key: "linkedin", text: /linked\s*-?in/i, attr: /linked.?in/i },
+  { key: "github", text: /git\s*hub/i, attr: /github/i },
+  { key: "website", text: /website|portfolio|personal (site|url|page|link)|home\s*page|\bblog\b/i, attr: /website|portfolio|homepage|personal.?url/i, autocomplete: ["url"], not: /company website|employer|\bother\b|additional|another|linked\s*-?in|git\s*hub/i },
+  { key: "city", text: /\bcity\b|\btown\b/i, attr: /\bcity\b/i, autocomplete: ["address-level2"], not: /city\s*(,|\/|&|and|or)\s*(state|province|country|region)|current (city|location)/i },
+  { key: "region", text: /\bstate\b|province|\bregion\b|\bcounty\b/i, attr: /\bstate\b|province|region/i, autocomplete: ["address-level1"], not: /statement|united states|state your|why|city\s*(,|\/|&|and)\s*(state|province|region)/i },
+  { key: "country", text: /\bcountry\b|\bnation\b/i, attr: /country/i, autocomplete: ["country", "country-name"], not: /code|dial|phone|citizen/i },
+  { key: "postalCode", text: /\bzip\b|postal|post\s*code|pin\s*code/i, attr: /zip|postal|postcode/i, autocomplete: ["postal-code"] },
+  { key: "streetAddress", text: /street|address line|^address\b|mailing address|home address/i, attr: /street|address.?line|addr1/i, autocomplete: ["street-address", "address-line1"], not: /e-?mail|web|url|ip address/i },
+  { key: "location", text: /\blocation\b|where are you (currently )?(located|based)|current (city|location)|based in|place of residence|city\s*(,|\/|&|and)\s*(state|province|country|region)/i, attr: /location/i, not: /preferred|desired|willing|relocat|job location|office/i },
+  { key: "headline", text: /headline|professional title|tagline/i, attr: /headline/i },
+  { key: "yearsExperience", text: /years? of (professional |relevant |total |work |industry )?experience|total experience|experience level|level of experience|experience \(?in years\)?|\byoe\b|how many years/i, attr: /years?.?(of.?)?exp|\byoe\b|total.?exp/i },
+  { key: "currentTitle", text: /(current|present|most recent|latest)\s*(job\s*)?(title|position|role|designation)|^\s*job title|^\s*title\s*\*?$|^\s*position\s*\*?$|designation/i, attr: /current.?title|job.?title|designation/i, autocomplete: ["organization-title"], not: /company|employer|desired|applying|looking for/i },
+  { key: "currentEmployer", text: /(current|present|most recent|latest)\s*(company|employer|organi[sz]ation)|(which|what) (company|organi[sz]ation|employer) (do|are) you (currently )?(work|working)|where do you (currently )?work|currently work(ing)? (for|at)|^\s*(company|employer)( name)?\s*\*?$|organi[sz]ation name/i, attr: /current.?(company|employer)|company.?name|employer/i, autocomplete: ["organization"], kinds: ["text", "combobox", "select"], not: /why|website|address|size|industry/i },
+  { key: "school", text: /\bschool\b|universit|college|institution|alma mater/i, attr: /school|university|college|institution/i, not: /high school (diploma|graduate)|graduat(ed|ion)? (from )?high|degree|major|field|gpa|year/i },
+  { key: "degree", text: /\bdegree\b|qualification|education level|level of education|highest (level of )?education/i, attr: /degree|qualification/i, not: /field|major|area|subject|year|date/i },
+  { key: "fieldOfStudy", text: /field of study|\bmajor\b|discipline|area of study|speciali[sz]ation|course of study|concentration|subject/i, attr: /major|field.?of.?study|discipline|speciali/i },
+  { key: "graduationYear", text: /graduat|year of (completion|passing)|passing year|completion (date|year)|class of/i, attr: /grad(uation)?.?(year|date)|passing.?year/i, not: /high school/i },
+  { key: "gpa", text: /\bc?gpa\b|grade point/i, attr: /\bc?gpa\b/i },
+  { key: "skills", text: /\bskills?\b|technologies|tech stack/i, attr: /skills?/i, not: /describe|explain|how|why|example|tell us/i },
+  { key: "summary", text: /\bsummary\b|about (yourself|you\b|me\b)|tell us about yourself|\bbio\b|introduce yourself/i, attr: /summary|about.?you|\bbio\b/i, kinds: ["textarea", "text"], cap: 0.8 },
+];
+
+const CHOICE_KINDS: FieldKind[] = ["select", "radio", "combobox"];
+/** Autocomplete tokens too generic to beat a specific question (e.g. a LinkedIn field marked autocomplete="url"). */
+const GENERIC_AUTOCOMPLETE = new Set(["url", "on", "off"]);
+
+function kindOf(field: ScannedField): FieldKind {
+  if (field.kind) return field.kind;
+  if (field.inputType === "select") return "select";
+  if (field.inputType === "textarea") return "textarea";
+  if (field.inputType === "radio") return "radio";
+  return "text";
+}
+
+/** Best profile fact for a field with a confidence score, or undefined. */
+export function classifyField(field: ScannedField): { key: string; confidence: number; reason: string } | undefined {
+  const question = field.question || field.label.split(" · ")[0] || "";
+  const attrs = [field.name, field.id, field.placeholder].filter(Boolean).join(" ");
+  const everything = `${field.label} ${question}`;
+  const kind = kindOf(field);
+  const ac = field.autocomplete?.toLowerCase().split(/\s+/).pop() ?? "";
+  let best: { key: string; confidence: number; reason: string } | undefined;
+  for (const rule of RULES) {
+    if (rule.kinds && !rule.kinds.includes(kind)) continue;
+    if (rule.not && rule.not.test(everything)) continue;
+    let score = 0;
+    let reason = "";
+    if (ac && rule.autocomplete?.includes(ac)) { score = GENERIC_AUTOCOMPLETE.has(ac) ? 0.82 : 0.99; reason = "Autocomplete attribute match"; }
+    else if (question && rule.text.test(question)) { score = question.length > 70 ? 0.86 : 0.95; reason = "Question text match"; }
+    else if (rule.text.test(field.label)) { score = 0.9; reason = "Label match"; }
+    else if (rule.attr && rule.attr.test(attrs)) { score = 0.84; reason = "Field name match"; }
+    else if (rule.types?.includes(field.inputType)) { score = 0.8; reason = "Input type match"; }
+    if (!score) continue;
+    if (rule.types && kind === "text" && ["email", "tel", "url"].includes(field.inputType) && !rule.types.includes(field.inputType) && !(field.inputType === "url" && ["linkedin", "github", "website"].includes(rule.key))) continue;
+    if (rule.cap) score = Math.min(score, rule.cap);
+    if (!best || score > best.confidence) best = { key: rule.key, confidence: score, reason };
+  }
+  if (!best && field.options?.length && /experience/i.test(everything) && field.options.filter((o) => numericRange(o)).length >= Math.max(2, field.options.length - 1)) {
+    best = { key: "yearsExperience", confidence: 0.86, reason: "Experience question with year ranges" };
+  }
+  // Section context: a "Name" inside a references / emergency section is someone else's.
+  if (best && /referen|referr|emergency|next of kin/i.test(field.context ?? "") && ["fullName", "firstName", "lastName", "email", "phone"].includes(best.key)) return undefined;
+  if (best && best.key === "fullName" && /education|school|universit/i.test(field.context ?? "")) return { ...best, key: "school", confidence: 0.8, reason: "Name field in an education section" };
+  return best;
+}
+
+// ---------- choice matching (select / radio / combobox) ----------
+
+export const US_STATES: Record<string, string> = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", FL: "Florida", GA: "Georgia",
+  HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
+  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey",
+  NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina",
+  SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming", DC: "District of Columbia",
+};
+
+const COUNTRY_ALIASES: string[][] = [
+  ["united states", "united states of america", "usa", "us", "u.s.", "u.s.a.", "america"],
+  ["united kingdom", "uk", "u.k.", "great britain", "britain", "england"],
+  ["india", "bharat", "republic of india"],
+  ["united arab emirates", "uae"],
+  ["germany", "deutschland"],
+  ["netherlands", "the netherlands", "holland"],
+  ["south korea", "korea, republic of", "republic of korea", "korea"],
+];
+
+const norm = (s: string) => s.normalize("NFKC").toLocaleLowerCase().replace(/[’']/g, "").replace(/\s+/g, " ").trim();
+
+function degreeLevel(text: string): string | undefined {
+  const t = norm(text);
+  if (/ph\.?\s?d|doctor|doctorate/.test(t)) return "doctor";
+  if (/master|\bm\.?\s?(s|sc|a|tech|e|ca|com|ba)\b|\bmba\b|\bmca\b|\bmsc\b|post ?graduate/.test(t)) return "master";
+  if (/bachelor|\bb\.?\s?(s|sc|a|tech|e|ca|com)\b|\bbca\b|\bbsc\b|undergraduate|\bbtech\b|\bbe\b/.test(t)) return "bachelor";
+  if (/associate/.test(t)) return "associate";
+  if (/diploma/.test(t)) return "diploma";
+  if (/high school|secondary|12th|hsc/.test(t)) return "high school";
+  return undefined;
+}
+
+function numericRange(option: string): [number, number] | undefined {
+  const t = norm(option);
+  if (/less than|under|fewer than|< ?\d/.test(t)) { const n = Number(t.match(/\d+(\.\d+)?/)?.[0]); return Number.isFinite(n) ? [0, n - 0.01] : undefined; }
+  let m = t.match(/(\d+)\s*(\+|or more|and above|plus|years? or more)/);
+  if (m) return [Number(m[1]), 99];
+  m = t.match(/(\d+)\s*(?:-|–|to)\s*(\d+)/);
+  if (m) return [Number(m[1]), Number(m[2])];
+  m = t.match(/^(\d+)\s*(years?)?$/);
+  if (m) return [Number(m[1]), Number(m[1])];
+  return undefined;
+}
+
+/** The option that best represents a value, or undefined when none clearly does. */
+export function matchOption(options: string[] | undefined, value: string, key?: string): string | undefined {
+  if (!options?.length || !value.trim()) return undefined;
+  const v = norm(value);
+  const exact = options.find((o) => norm(o) === v);
+  if (exact) return exact;
+  if (key === "country") {
+    const family = COUNTRY_ALIASES.find((names) => names.includes(v));
+    if (family) { const hit = options.find((o) => family.includes(norm(o))); if (hit) return hit; }
+  }
+  if (key === "region") {
+    const full = US_STATES[value.trim().toUpperCase()];
+    const abbr = Object.entries(US_STATES).find(([, name]) => norm(name) === v)?.[0];
+    const hit = options.find((o) => (full && norm(o) === norm(full)) || (abbr && norm(o) === norm(abbr)));
+    if (hit) return hit;
+  }
+  if (key === "degree") {
+    const level = degreeLevel(value);
+    if (level) { const hit = options.find((o) => degreeLevel(o) === level); if (hit) return hit; }
+  }
+  if (key === "yearsExperience" || /^\d+(\.\d+)?$/.test(v)) {
+    const n = Number(v);
+    if (Number.isFinite(n)) {
+      const hit = options.find((o) => { const r = numericRange(o); return r ? n >= r[0] && n <= r[1] : false; });
+      if (hit) return hit;
+    }
+  }
+  if (/^(yes|no)\b/.test(v)) {
+    const hit = options.find((o) => norm(o).startsWith(v.split(/\W/)[0]));
+    if (hit) return hit;
+  }
+  const starts = options.filter((o) => norm(o).startsWith(v) || (v.length >= 4 && v.startsWith(norm(o)) && norm(o).length >= 4));
+  if (starts.length === 1) return starts[0];
+  const contains = options.filter((o) => v.length >= 3 && norm(o).includes(v));
+  return contains.length === 1 ? contains[0] : undefined;
+}
+
+// ---------- saved answers ----------
+
+const STOP = new Set(["the", "a", "an", "and", "or", "of", "to", "for", "in", "on", "at", "is", "are", "be", "you", "your", "we", "our", "us", "do", "does", "did", "what", "which", "how", "please", "this", "that", "with", "have", "has", "will", "would", "can", "if", "any", "about", "from", "as", "by", "it", "its", "role", "position", "job", "company", "here", "there"]);
+const words = (s: string) => new Set(norm(s).replace(/[^\p{L}\p{N} ]/gu, " ").split(" ").filter((w) => w.length > 2 && !STOP.has(w)).map((w) => w.replace(/(ing|ed|s)$/, "")));
+
+/** Similarity of two questions in 0..1 based on shared meaningful words. */
+export function questionSimilarity(a: string, b: string): number {
+  const A = words(a); const B = words(b);
+  if (!A.size || !B.size) return 0;
+  let shared = 0;
+  for (const w of A) if (B.has(w)) shared += 1;
+  return shared / Math.min(A.size, B.size) * (shared / Math.max(A.size, B.size)) ** 0.25;
+}
+
+/** Common application questions asked in many different wordings. Same intent ⇒ the saved answer applies. */
+const INTENTS: Array<[string, RegExp]> = [
+  ["heard_about", /hear about|heard about|find (this|the|our) (job|role|position|posting|opening|opportunity)|learn(ed)? about (this|the|us)|how did you (find|discover|come across)|referral source|\bsource\b.*(application|candidate)?|where did you (see|find)/i],
+  ["notice_period", /notice period|when can you (start|join)|earliest (start|joining)|available to (start|join)|joining (date|time)|availability to start|how soon can you/i],
+  ["expected_salary", /expected (salary|compensation|pay|ctc)|salary expectation|desired (salary|pay|compensation)|compensation expectation|expected ctc/i],
+  ["relocate", /relocat/i],
+  ["why_company", /why (do you want|are you interested|would you like|this (company|role)|us\b|join)|what (excites|interests|attracts|draws) you|motivat(es|ion) .*(apply|join|role)/i],
+  ["cover_letter", /cover letter|letter of motivation|motivation letter/i],
+  ["remote", /remote|hybrid|on-?site|work from (home|office)/i],
+  ["start_date", /start date|date (you can|available)/i],
+];
+const intentOf = (q: string) => INTENTS.find(([, re]) => re.test(q))?.[0];
+
+export function findSavedAnswer(question: string, answers: SavedAnswer[]): { answer: SavedAnswer; score: number } | undefined {
+  let best: { answer: SavedAnswer; score: number } | undefined;
+  const intent = intentOf(question);
+  for (const answer of answers) {
+    const score = Math.max(questionSimilarity(question, answer.question), intent && intent === intentOf(answer.question) ? 0.9 : 0);
+    if (score >= 0.6 && (!best || score > best.score)) best = { answer, score };
+  }
+  return best;
+}
+
+// ---------- mapping ----------
+
+export function mapFields(fields: ScannedField[], profile: ResumeProfile, answers: SavedAnswer[] = []): FieldMappingResponse & { candidates: AutofillCandidate[] } {
   const values = flattenProfile(profile);
   const missing = new Map<string, string>();
-  const candidates = fields.flatMap((field) => {
-    if (isSensitiveField(field)) return [];
-    const haystack = `${field.autocomplete ?? ""} ${field.label} ${field.name ?? ""} ${field.id} ${field.placeholder ?? ""}`;
-    const companyContext = /(?:company|employer|organization|business)/i.test(haystack);
-    const match = PROFILE_MAPPINGS.find((entry) => entry.test.test(haystack) && (entry.key !== "fullName" || !companyContext));
-    if (!match) return [];
-    const value = values[match.key] ?? "";
-    if (!value) {
-      missing.set(field.id, PROFILE_FACT_LABELS[match.key] ?? match.key);
-      return [];
+  const noOption = new Map<string, string>();
+  const candidates: AutofillCandidate[] = [];
+
+  for (const field of fields) {
+    if (isSensitiveField(field)) continue;
+    const kind = kindOf(field);
+    const question = field.question || field.label.split(" · ")[0];
+    const base = { fieldId: field.id, label: question || field.label, inputType: field.inputType, required: field.required };
+
+    const match = classifyField(field);
+    if (match) {
+      let value = values[match.key] ?? "";
+      if (!value) { missing.set(field.id, PROFILE_FACT_LABELS[match.key] ?? match.key); }
+      else {
+        if (CHOICE_KINDS.includes(kind) && field.options?.length) {
+          const option = matchOption(field.options, value, match.key);
+          if (!option) { noOption.set(field.id, `${PROFILE_FACT_LABELS[match.key] ?? match.key} “${value}”`); continue; }
+          value = option;
+        } else if (match.key === "yearsExperience" && field.inputType === "number") value = String(Number(value));
+        const confidence = match.confidence;
+        candidates.push({
+          ...base, value, confidence, source: "profile", factKey: match.key,
+          selected: confidence >= 0.9 && !field.hasValue,
+          reason: field.hasValue ? "Field already contains a value; choose explicitly to replace it" : `${match.reason} → your ${PROFILE_FACT_LABELS[match.key] ?? match.key}`,
+        });
+        continue;
+      }
     }
-    const confidence = field.autocomplete?.toLowerCase() === match.key.toLowerCase() ? Math.min(0.99, match.confidence + 0.03) : match.confidence;
-    const compatible = field.inputType === "email" ? match.key === "email" : field.inputType === "tel" ? match.key === "phone" : true;
-    if (!compatible) return [];
-    return [{
-      fieldId: field.id,
-      label: field.label,
-      inputType: field.inputType,
-      required: field.required,
-      value,
-      selected: confidence >= 0.9 && !field.hasValue,
-      confidence,
-      reason: field.hasValue ? "Field already contains a value; choose explicitly to replace it" : match.reason,
-    }];
-  });
-  const matched = new Set(candidates.map((item) => item.fieldId));
+
+    // Not a profile fact: try the user's saved answers.
+    const saved = question ? findSavedAnswer(question, answers) : undefined;
+    if (saved) {
+      let value = saved.answer.answer;
+      if (CHOICE_KINDS.includes(kind) && field.options?.length) {
+        const option = matchOption(field.options, value);
+        if (!option) { noOption.set(field.id, `saved answer “${value.slice(0, 40)}”`); continue; }
+        value = option;
+      }
+      const confidence = Math.min(0.95, 0.7 + saved.score * 0.25);
+      missing.delete(field.id);
+      candidates.push({
+        ...base, value, confidence, source: "answer",
+        selected: confidence >= 0.9 && !field.hasValue,
+        reason: field.hasValue ? "Field already contains a value; choose explicitly to replace it" : `Saved answer to “${saved.answer.question}”`,
+      });
+    }
+  }
+
+  const matched = new Set(candidates.map((c) => c.fieldId));
   return {
     candidates,
     skipped: fields.filter((field) => !matched.has(field.id)).map((field) => ({
       fieldId: field.id,
       reason: isSensitiveField(field) ? "Sensitive, legal, demographic, consent, or CAPTCHA field is excluded"
         : missing.has(field.id) ? `${MISSING_PREFIX}${missing.get(field.id)}`
+        : noOption.has(field.id) ? `No choice on the page matches your ${noOption.get(field.id)}`
         : field.hasValue ? "Field already contains a value; not suggested for replacement"
         : "No confident match to a profile fact",
     })),
@@ -124,6 +390,5 @@ export function mapFields(fields: ScannedField[], profile: ResumeProfile): Field
 }
 
 export function fieldLabel(field: ScannedField): string {
-  return field.label || field.autocomplete || field.name || "Unlabeled field";
+  return field.question || field.label || field.autocomplete || field.name || "Unlabeled field";
 }
-

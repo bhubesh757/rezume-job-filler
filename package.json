@@ -12,7 +12,8 @@
     "lint": "pnpm --filter @rezume/extension lint && pnpm --filter @rezume/api lint",
     "typecheck": "pnpm --filter @rezume/extension typecheck && pnpm --filter @rezume/api typecheck",
     "test": "pnpm --filter @rezume/extension test && pnpm --filter @rezume/api test",
-    "security:bundle": "node scripts/scan-extension-bundle.mjs"
+    "security:bundle": "node scripts/scan-extension-bundle.mjs",
+    "e2e": "pnpm --filter @rezume/extension e2e"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Careers | Pinecrest Analytics</title>
+<style>body{font-family:system-ui,sans-serif;background:#f4f1ea;margin:0;padding:2rem}form{max-width:560px;margin:auto;background:#fff;padding:1.5rem;border-radius:8px}label{display:block;margin-bottom:1rem;font-size:.9rem;color:#444}label input,label select{display:block;width:100%;margin-top:.3rem;padding:.45rem}button{background:#335;color:#fff;padding:.6rem 1rem;border:0;border-radius:4px}</style></head>
+<body><form id="f">
+<h2>Data Engineer - Remote</h2>
+<label>First name <input type="text" name="a1"></label>
+<label>Last name <input type="text" name="a2"></label>
+<label>Email <input type="email" name="a3"></label>
+<label>Phone number <input type="tel" name="a4"></label>
+<label>Country of residence
+<select name="a5"><option value="">Select...</option><option>Canada</option><option>India</option><option>United Kingdom</option><option>United States of America</option></select></label>
+<label>Total years of experience
+<select name="a6"><option value="">Choose</option><option>0-1</option><option>2-4</option><option>5-7</option><option>8+</option></select></label>
+<label>Current employer <input type="text" name="a7"></label>
+<label>GitHub profile <input type="url" name="a8"></label>
+<label>Anything else? <textarea name="a9"></textarea></label>
+<button type="submit">Submit</button></form>
+<script type="application/json" id="rjf-expected">{"fields":{"input[name=a1]":"firstName","input[name=a2]":"lastName","input[name=a3]":"email","input[name=a4]":"phone","select[name=a5]":"country","select[name=a6]":"yearsExperience","input[name=a7]":"currentEmployer","input[name=a8]":"github","textarea[name=a9]":"skip"},"expectedValues":{"select[name=a5]":"United States of America","select[name=a6]":"5-7","input[name=a7]":"Lumen Labs","input[name=a8]":"https://github.com/jordan-avery-test"},"notes":"All controls are wrapped inside <label>, including two selects. Cryptic names; labels are the only signal."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

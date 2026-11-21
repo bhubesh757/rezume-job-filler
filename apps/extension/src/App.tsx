@@ -194,7 +194,7 @@ export default function App() {
         <div className="sidebar-bottom">
           <div className="data-card"><div className="data-icon">◌</div><strong>Your data stays yours</strong><p>Resume edits stay in this browser. AI requests are sent only after you choose to run them.</p></div>
           <DeleteDataPanel onDeleted={() => { setProfile(createEmptyProfile()); setTailoredVersion(undefined); setImportPreview(""); setPendingExport(undefined); setNotice("Local data deleted. Add only facts you can verify."); }} />
-          <div className="side-foot">PERSONAL EDITION <span>v0.2</span></div>
+          <div className="side-foot">PERSONAL EDITION <span>v0.3</span></div>
         </div>
       </aside>
 

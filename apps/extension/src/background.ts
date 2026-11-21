@@ -36,37 +36,113 @@ const FORWARDED: Record<string, string> = {
   RJF_HIGHLIGHT_ACTIVE_TAB: "RJF_HIGHLIGHT_FIELDS",
   RJF_CLEAR_HIGHLIGHTS_ACTIVE_TAB: "RJF_CLEAR_HIGHLIGHTS",
   RJF_FILL_ACTIVE_TAB: "RJF_FILL_FIELDS",
+  RJF_FINISH_FILL_ACTIVE_TAB: "RJF_FINISH_FILL",
   RJF_UNDO_ACTIVE_TAB: "RJF_UNDO_FIELDS",
+  RJF_FOCUS_ACTIVE_TAB: "RJF_FOCUS_FIELD",
+  RJF_CAPTURE_ACTIVE_TAB: "RJF_CAPTURE_ANSWERS",
 };
 
+type Api = ChromeBackgroundApi & {
+  tabs: ChromeBackgroundApi["tabs"] & {
+    sendMessage(tabId: number, message: Record<string, unknown>, options?: { frameId?: number }): Promise<unknown>;
+    onUpdated?: { addListener(listener: (tabId: number, info: { status?: string }, tab: { url?: string; active?: boolean }) => void): void };
+    onActivated?: { addListener(listener: (info: { tabId: number }) => void): void };
+  };
+  scripting: {
+    executeScript(details: { target: { tabId: number; allFrames?: boolean }; files?: string[]; func?: () => unknown }): Promise<Array<{ frameId: number; result?: unknown }>>;
+  };
+  action?: ChromeBackgroundApi["action"] & {
+    setBadgeText?(details: { tabId: number; text: string }): Promise<void>;
+    setBadgeBackgroundColor?(details: { tabId: number; color: string }): Promise<void>;
+  };
+  storage?: { local?: { get(key: string): Promise<Record<string, unknown>> } };
+  runtime: ChromeBackgroundApi["runtime"] & { sendMessage?(message: Record<string, unknown>): Promise<unknown> };
+};
+const api = chromeApi as Api | undefined;
+
+const BLOCKED_URL = /^(chrome|chrome-extension|devtools|edge|about|view-source):|^https:\/\/chrome\.google\.com\/webstore|^https:\/\/chromewebstore\.google\.com/i;
+// Field ids sent to the panel are "<frameId>|<id inside that frame>".
+const SEP = "|";
+const split = (id: string) => { const i = id.indexOf(SEP); return { frameId: Number(id.slice(0, i)), local: id.slice(i + 1) }; };
+
 async function activeTab() {
-  if (!chromeApi) throw new Error("Chrome extension APIs are not available.");
-  const [tab] = await chromeApi.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!api) throw new Error("Chrome extension APIs are not available.");
+  const [tab] = await api.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id) throw new Error("Could not access the active tab. Open a normal web page and try again.");
-  const url = tab.url ?? "";
-  if (/^(chrome|chrome-extension|devtools|edge|about):/i.test(url)) {
-    throw new Error("Chrome does not allow form access on this page. Open the employer's application page instead.");
-  }
+  if (BLOCKED_URL.test(tab.url ?? "")) throw new Error("Chrome does not allow form access on this page. Open the employer's application page instead.");
   return tab;
 }
 
-async function routeToPage(message: Record<string, unknown>) {
-  const tab = await activeTab();
+/** Injects the page engine into every frame Chrome lets us reach; returns the frame ids. */
+async function inject(tabId: number): Promise<number[]> {
   try {
-    await chromeApi!.scripting.executeScript({ target: { tabId: tab.id! }, files: ["content.js"] });
+    const results = await api!.scripting.executeScript({ target: { tabId, allFrames: true }, files: ["content.js"] });
+    return [...new Set(results.map((r) => r.frameId))].sort((a, b) => a - b);
   } catch {
-    throw new Error("Chrome has not allowed Rezume Job Filler to read this page. Click Scan again and choose Allow when Chrome asks, or click the extension icon while this tab is open.");
+    try {
+      await api!.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+      return [0];
+    } catch {
+      throw new Error("Chrome has not allowed Rezume Job Filler to read this page. Click Scan again and choose Allow when Chrome asks, or click the extension icon while this tab is open.");
+    }
   }
-  const action = FORWARDED[String(message.type)];
-  if (!action) throw new Error("Unknown autofill action.");
-  const payload: Record<string, unknown> = { type: action };
-  if (Array.isArray(message.fields)) payload.fields = message.fields;
-  const response = await chromeApi!.tabs.sendMessage(tab.id!, payload);
-  if (!response || typeof response !== "object") throw new Error("The page did not respond. Refresh it and ask the extension to scan again.");
-  return response;
 }
 
-chromeApi?.runtime.onMessage.addListener((message, _sender, respond) => {
+const withTimeout = <T,>(promise: Promise<T>, ms: number) => Promise.race([promise, new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms))]);
+const send = (tabId: number, frameId: number, payload: Record<string, unknown>, ms = 15000) =>
+  withTimeout(api!.tabs.sendMessage(tabId, payload, { frameId }).catch(() => undefined), ms) as Promise<Record<string, unknown> | undefined>;
+
+async function routeToPage(message: Record<string, unknown>) {
+  const action = FORWARDED[String(message.type)];
+  if (!action) throw new Error("Unknown autofill action.");
+  const tab = await activeTab();
+  const tabId = tab.id!;
+  const frames = await inject(tabId);
+
+  if (action === "RJF_SCAN_PAGE") {
+    const responses = await Promise.all(frames.map(async (frameId) => ({ frameId, response: await send(tabId, frameId, { type: action, reveal: message.reveal !== false }, 20000) })));
+    const fields = responses.flatMap(({ frameId, response }) =>
+      Array.isArray(response?.fields) ? (response!.fields as Array<Record<string, unknown>>).map((f) => ({ ...f, id: `${frameId}${SEP}${String(f.id)}` })) : []);
+    const top = responses.find((r) => r.frameId === 0)?.response;
+    if (!top && !fields.length) throw new Error("The page did not respond. Refresh it and scan again.");
+    return { ok: true, fields, pageTitle: typeof top?.pageTitle === "string" ? top.pageTitle : "", frames: frames.length };
+  }
+
+  // Messages that carry field ids are split by frame.
+  const byFrame = new Map<number, Array<Record<string, unknown>>>();
+  for (const field of Array.isArray(message.fields) ? message.fields as Array<Record<string, unknown>> : []) {
+    const { frameId, local } = split(String(field.fieldId));
+    byFrame.set(frameId, [...(byFrame.get(frameId) ?? []), { ...field, fieldId: local }]);
+  }
+  const prefix = (frameId: number, list: unknown) =>
+    Array.isArray(list) ? (list as Array<Record<string, unknown>>).map((r) => ({ ...r, fieldId: `${frameId}${SEP}${String(r.fieldId)}` })) : [];
+
+  if (action === "RJF_FOCUS_FIELD") {
+    const { frameId, local } = split(String(message.fieldId));
+    return (await send(tabId, frameId, { type: action, fieldId: local })) ?? { ok: false };
+  }
+  if (action === "RJF_FILL_FIELDS" || action === "RJF_HIGHLIGHT_FIELDS") {
+    const targets = action === "RJF_HIGHLIGHT_FIELDS" ? frames : [...byFrame.keys()];
+    const out = await Promise.all(targets.map(async (frameId) => ({ frameId, r: await send(tabId, frameId, { type: action, fields: byFrame.get(frameId) ?? [], final: message.final }, 60000) })));
+    return {
+      ok: true,
+      results: out.flatMap(({ frameId, r }) => prefix(frameId, r?.results)),
+      undoAvailable: out.reduce((n, { r }) => n + (typeof r?.undoAvailable === "number" ? r.undoAvailable : 0), 0),
+      nextRequiredLabel: out.map(({ r }) => r?.nextRequiredLabel).find((v) => typeof v === "string" && v),
+    };
+  }
+  // Broadcast actions: clear highlights, finish, undo, capture.
+  const out = await Promise.all(frames.map(async (frameId) => ({ frameId, r: await send(tabId, frameId, { type: action }) })));
+  return {
+    ok: true,
+    results: out.flatMap(({ frameId, r }) => prefix(frameId, r?.results)),
+    answers: out.flatMap(({ frameId, r }) => prefix(frameId, r?.answers)),
+    undoAvailable: out.reduce((n, { r }) => n + (typeof r?.undoAvailable === "number" ? r.undoAvailable : 0), 0),
+    nextRequiredLabel: out.map(({ r }) => r?.nextRequiredLabel).find((v) => typeof v === "string" && v),
+  };
+}
+
+api?.runtime.onMessage.addListener((message, _sender, respond) => {
   if (!Object.hasOwn(FORWARDED, String(message.type))) return false;
   void routeToPage(message)
     .then(respond)
@@ -74,3 +150,36 @@ chromeApi?.runtime.onMessage.addListener((message, _sender, respond) => {
   return true;
 });
 
+// ---------- opt-in application-form detection (local only) ----------
+
+/** Runs in the page. Counts likely application questions; reads no values and sends nothing anywhere. */
+function detectApplicationForm() {
+  const visible = (el: Element) => { const s = getComputedStyle(el); return s.display !== "none" && s.visibility !== "hidden" && el.getClientRects().length > 0; };
+  const controls = Array.from(document.querySelectorAll("input, select, textarea")).filter((el) => {
+    const type = (el as HTMLInputElement).type?.toLowerCase();
+    return !["hidden", "submit", "button", "reset", "image", "search"].includes(type) && visible(el);
+  });
+  const text = (document.title + " " + (document.body?.innerText ?? "").slice(0, 20000)).toLowerCase();
+  const signals = /apply|application|resume|curriculum vitae|\bcv\b|cover letter|candidate/.test(text);
+  const contact = controls.some((el) => /e-?mail|first.?name|last.?name|full.?name|phone/i.test(`${el.getAttribute("name")} ${el.id} ${el.getAttribute("autocomplete")} ${el.getAttribute("aria-label")} ${el.getAttribute("placeholder")}`));
+  return { count: controls.length, isApplication: signals && contact && controls.length >= 3 };
+}
+
+async function detect(tabId: number, url?: string) {
+  if (!api?.action?.setBadgeText || (url && BLOCKED_URL.test(url))) return;
+  try {
+    const settings = (await api.storage?.local?.get("rezume.autofill.settings.v1"))?.["rezume.autofill.settings.v1"] as { autoDetect?: boolean } | undefined;
+    if (settings?.autoDetect === false) { await api.action.setBadgeText({ tabId, text: "" }); return; }
+    const results = await api.scripting.executeScript({ target: { tabId, allFrames: true }, func: detectApplicationForm });
+    const found = results.map((r) => r.result as { count: number; isApplication: boolean } | undefined).filter((r) => r?.isApplication);
+    const count = found.reduce((n, r) => n + (r?.count ?? 0), 0);
+    await api.action.setBadgeText({ tabId, text: found.length ? String(Math.min(count, 99)) : "" });
+    if (found.length) await api.action.setBadgeBackgroundColor?.({ tabId, color: "#176b57" });
+    await api.runtime.sendMessage?.({ type: "RJF_FORM_DETECTED", tabId, count: found.length ? count : 0 }).catch(() => undefined);
+  } catch {
+    // No site access yet (the user has not allowed it) or a restricted page: stay silent.
+  }
+}
+
+api?.tabs.onUpdated?.addListener((tabId, info, tab) => { if (info.status === "complete") void detect(tabId, tab.url); });
+api?.tabs.onActivated?.addListener(({ tabId }) => { void detect(tabId); });

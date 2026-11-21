@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Obsidian Freight</title>
+<style>body{font:14px Arial;margin:2rem}.q{margin:1rem 0 .2rem;font-weight:bold;color:#333}.hint{color:#888;font-size:12px}input{padding:.4rem;width:320px}</style></head>
+<body><form id="f">
+<h2>Candidate details</h2>
+<div class="q">First Name</div><input name="cand_fn" id="q_1234" type="text">
+<div class="q">Last Name</div><input name="cand_ln" id="q_1235" type="text">
+<div class="q">Email address</div><div class="hint">We will contact you here</div><input name="x7f" id="q_1236" type="text">
+<div class="q">Which company do you currently work for?</div><input name="fld_88" id="q_1237" type="text">
+<div class="q">What is your current job title?</div><input name="fld_89" id="q_1238" type="text">
+<div class="q">Your GitHub username or URL</div><input name="zz_gh" id="q_1239" type="text">
+<div class="q">Mobile number</div><input name="m0b" id="q_1240" type="text">
+<div class="q">Employee ID (if rehire)</div><input name="eid" id="q_1241" type="text">
+<p><button type="submit">Submit</button></p></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#q_1234":"firstName","#q_1235":"lastName","#q_1236":"email","#q_1237":"currentEmployer","#q_1238":"currentTitle","#q_1239":"github","#q_1240":"phone","#q_1241":"skip"},"expectedValues":{"#q_1239":"https://github.com/jordan-avery-test"},"notes":"Inputs have meaningless name/id and no label association; the question is a nearby visible <div>. A hint div sits between the email question and its input."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

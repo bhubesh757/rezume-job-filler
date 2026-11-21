@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>APPLICATION FORM (v3-final)</title>
+<style>body{font:13px "Courier New",monospace;background:#ddd}table{background:#fff;margin:1rem auto;border-collapse:collapse}td{padding:4px 8px;border:1px solid #aaa}b{color:#a00}</style></head>
+<body><form id="f"><table>
+<tr><td><b>Applicant</b></td><td></td></tr>
+<tr><td>School / University</td><td><input name="edu_school" id="e1"></td></tr>
+<tr><td>Degree</td><td><input name="edu_deg" id="e2"></td></tr>
+<tr><td>Area of study</td><td><input name="edu_major" id="e3"></td></tr>
+<tr><td>Graduation date (year)</td><td><input name="edu_year" id="e4" maxlength="4"></td></tr>
+<tr><td>GPA</td><td><input name="edu_gpa" id="e5"></td></tr>
+<tr><td>Current company</td><td><input name="exp_co" id="x1"></td></tr>
+<tr><td>Current title</td><td><input name="exp_t" id="x2"></td></tr>
+<tr><td>Years of experience (number)</td><td><input type="number" min="0" max="50" name="exp_n" id="x3"></td></tr>
+<tr><td>Experience level</td><td><select name="exp_s" id="x4"><option value="">?</option><option>0-1</option><option>2-4</option><option>5-7</option><option>8+</option></select></td></tr>
+<tr><td>Headline</td><td><input name="hl" id="h1"></td></tr>
+<tr><td>Professional summary</td><td><textarea name="sum" id="h2" rows="3"></textarea></td></tr>
+<tr><td>LinkedIn</td><td><input name="l_in" id="k1"></td></tr>
+<tr><td>GitHub</td><td><input name="l_gh" id="k2"></td></tr>
+<tr><td>Website / Portfolio</td><td><input name="l_web" id="k3"></td></tr>
+<tr><td>Other website</td><td><input name="l_other" id="k4"></td></tr>
+<tr><td>Street address</td><td><input name="adr1" id="a1"></td></tr>
+<tr><td>City</td><td><input name="adr_c" id="a2"></td></tr>
+<tr><td>State / Region</td><td><input name="adr_s" id="a3"></td></tr>
+<tr><td>Country</td><td><input name="adr_k" id="a4"></td></tr>
+<tr><td>Zip code</td><td><input name="adr_z" id="a5"></td></tr>
+<tr><td colspan="2"><input type="submit" value="SUBMIT" id="sb"></td></tr></table></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#e1":"school","#e2":"degree","#e3":"fieldOfStudy","#e4":"graduationYear","#e5":"gpa","#x1":"currentEmployer","#x2":"currentTitle","#x3":"yearsExperience","#x4":"yearsExperience","#h1":"headline","#h2":"summary","#k1":"linkedin","#k2":"github","#k3":"website","#k4":"skip","#a1":"skip","#a2":"city","#a3":"region","#a4":"country","#a5":"skip"},"expectedValues":{"#e1":"Riverbend University","#e2":"Bachelor of Science","#e3":"Computer Science","#e4":"2019","#e5":"3.7","#x3":"7","#x4":"5-7","#a2":"Austin","#a3":"TX","#a4":"United States"},"notes":"Table-layout page with no labels (text lives in neighbouring <td>). Covers education, experience, links and address parts. Zip and street have no profile value; 'Other website' has no matching link. #x3 accepts 6 or 7 (about 6.7 years)."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

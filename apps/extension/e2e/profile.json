@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "id": "profile-jordan-avery-test",
+  "updatedAt": "2026-11-01T00:00:00.000Z",
+  "contact": {
+    "fullName": "Jordan Lee Avery",
+    "email": "jordan.avery@example.test",
+    "phone": "+1 555 010 0142",
+    "location": "Austin, TX, United States",
+    "website": "https://jordanavery.example.test",
+    "links": [
+      {
+        "label": "LinkedIn",
+        "url": "https://www.linkedin.com/in/jordan-avery-test"
+      },
+      {
+        "label": "GitHub",
+        "url": "https://github.com/jordan-avery-test"
+      }
+    ]
+  },
+  "headline": "Full-Stack Engineer",
+  "summary": {
+    "id": "sum-1",
+    "sourceType": "user",
+    "confidence": "high",
+    "sourceFactIds": [],
+    "text": "Full-stack engineer with about seven years of experience building web products with TypeScript, React and Node.js."
+  },
+  "skills": [
+    {
+      "id": "skill-1",
+      "sourceType": "user",
+      "confidence": "high",
+      "name": "TypeScript",
+      "sourceFactIds": []
+    },
+    {
+      "id": "skill-2",
+      "sourceType": "user",
+      "confidence": "high",
+      "name": "React",
+      "sourceFactIds": []
+    },
+    {
+      "id": "skill-3",
+      "sourceType": "user",
+      "confidence": "high",
+      "name": "Node.js",
+      "sourceFactIds": []
+    },
+    {
+      "id": "skill-4",
+      "sourceType": "user",
+      "confidence": "high",
+      "name": "PostgreSQL",
+      "sourceFactIds": []
+    },
+    {
+      "id": "skill-5",
+      "sourceType": "user",
+      "confidence": "high",
+      "name": "Docker",
+      "sourceFactIds": []
+    }
+  ],
+  "experience": [
+    {
+      "id": "exp-1",
+      "title": "Senior Software Engineer",
+      "employer": "Lumen Labs",
+      "location": "Austin, TX",
+      "startDate": "2022-03",
+      "current": true,
+      "bullets": [
+        {
+          "id": "exp-1-b1",
+          "sourceType": "user",
+          "confidence": "high",
+          "sourceFactIds": [],
+          "text": "Led development of a customer dashboard used by 40,000 people."
+        }
+      ]
+    },
+    {
+      "id": "exp-2",
+      "title": "Software Engineer",
+      "employer": "Brightway Co",
+      "startDate": "2019-06",
+      "endDate": "2022-02",
+      "bullets": [
+        {
+          "id": "exp-2-b1",
+          "sourceType": "user",
+          "confidence": "high",
+          "sourceFactIds": [],
+          "text": "Built internal APIs in Node.js and PostgreSQL."
+        }
+      ]
+    }
+  ],
+  "education": [
+    {
+      "id": "edu-1",
+      "institution": "Riverbend University",
+      "degree": "Bachelor of Science",
+      "field": "Computer Science",
+      "startDate": "2015-08",
+      "endDate": "2019-05",
+      "details": "GPA: 3.7"
+    }
+  ],
+  "certifications": [],
+  "projects": [],
+  "customSections": []
+}

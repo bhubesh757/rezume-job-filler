@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Cinder &amp; Oak Brewing</title>
+<style>body{font:16px Palatino,serif;background:#faf5ee;margin:2rem auto;max-width:620px}label{display:block;margin:1rem 0 .3rem;font-weight:bold}input,textarea,select{width:100%;padding:.5rem;box-sizing:border-box;font:inherit}</style></head>
+<body><h2>Systems Analyst</h2><form id="f">
+<label for="cq-mail">Email</label><input id="cq-mail" type="email">
+<label for="cq-heard">How did you hear about us?</label><input id="cq-heard" type="text">
+<label for="cq-src">Where did you find this job posting?</label>
+<select id="cq-src"><option value="">Select</option><option>Company careers page</option><option>Job board</option><option>Friend or colleague</option><option>Social media</option><option>Other</option></select>
+<label for="cq-notice">What is your notice period?</label><input id="cq-notice" type="text">
+<label for="cq-sal">Expected salary</label><input id="cq-sal" type="text">
+<label for="cq-why">Why do you want to work here?</label><textarea id="cq-why" rows="5" placeholder="Tell us what draws you to Cinder &amp; Oak"></textarea>
+<label for="cq-pets">What is your favorite beer style?</label><input id="cq-pets" type="text">
+<p><button type="submit">Submit</button></p></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#cq-mail":"email","#cq-heard":"answer:heard_about","#cq-src":"answer:heard_about","#cq-notice":"answer:notice_period","#cq-sal":"answer:expected_salary","#cq-why":"answer:why_company","#cq-pets":"skip"},"expectedValues":{"#cq-heard":"Company careers page","#cq-src":"Company careers page","#cq-notice":"30 days","#cq-sal":"Open to discussing"},"notes":"Free-text custom questions answered from saved answers. #cq-src is a select whose option text exactly matches the saved answer. The last question has no saved answer."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

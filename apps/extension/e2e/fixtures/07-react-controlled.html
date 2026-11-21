@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Quillon Health</title>
+<style>body{font:16px system-ui;max-width:560px;margin:2rem auto}.f{margin:.8rem 0}label{display:block;font-size:13px;color:#555}input,select{width:100%;padding:.5rem;box-sizing:border-box}.s{margin-top:1rem;font-size:12px;color:#777}</style></head>
+<body><h2>Frontend Engineer</h2>
+<form id="f"><div id="root"></div><button type="submit">Apply now</button></form>
+<pre class="s" id="state"></pre>
+<script>
+// Mini controlled-input framework: the JS state is the source of truth.
+// Programmatic .value writes without a real 'input' event are reverted on blur
+// (and on any re-render), exactly like a React controlled component.
+var state={first:"",last:"",email:"",phone:"",company:"",country:""};
+var fields=[["first","First name","text"],["last","Last name","text"],["email","Email","email"],["phone","Phone","tel"],["company","Current company","text"],["country","Country","select"]];
+var root=document.getElementById("root");
+fields.forEach(function(d){
+  var w=document.createElement("div");w.className="f";
+  var id="rc_"+d[0],l=document.createElement("label");l.htmlFor=id;l.textContent=d[1];
+  var el;
+  if(d[2]==="select"){el=document.createElement("select");["","Canada","India","United States of America"].forEach(function(o){var op=document.createElement("option");op.textContent=o;op.value=o;el.appendChild(op);});}
+  else{el=document.createElement("input");el.type=d[2];}
+  el.id=id;el.name=d[0];
+  el.addEventListener("input",function(){state[d[0]]=el.value;show();});
+  el.addEventListener("change",function(){state[d[0]]=el.value;show();});
+  el.addEventListener("blur",function(){el.value=state[d[0]];});
+  w.appendChild(l);w.appendChild(el);root.appendChild(w);
+});
+function show(){document.getElementById("state").textContent=JSON.stringify(state);window.__state=state;}
+show();
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#rc_first":"firstName","#rc_last":"lastName","#rc_email":"email","#rc_phone":"phone","#rc_company":"currentEmployer","#rc_country":"country"},"expectedValues":{"#rc_country":"United States of America"},"notes":"Controlled inputs: window.__state mirrors accepted values. A fill only counts if window.__state[key] matches (requires native-setter + bubbling input/change events); values written silently are reset on blur."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

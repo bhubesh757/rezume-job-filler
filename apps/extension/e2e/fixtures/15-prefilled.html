@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Sparrow Mobility</title>
+<style>body{font:15px Georgia;margin:2rem auto;max-width:520px}label{display:block;margin:.7rem 0 .2rem}input{width:100%;padding:.4rem;box-sizing:border-box}</style></head>
+<body><h2>Mobile Engineer</h2><p>Some details were imported from your account.</p><form id="f">
+<label for="pf-name">Full name</label><input id="pf-name" value="Casey Morgan Test">
+<label for="pf-mail">Email</label><input id="pf-mail" type="email" value="casey.test@example.test">
+<label for="pf-phone">Phone</label><input id="pf-phone" type="tel">
+<label for="pf-city">City</label><input id="pf-city" value="Denver">
+<label for="pf-co">Current employer</label><input id="pf-co">
+<label for="pf-site">Website</label><input id="pf-site" value="https://casey.example.test">
+<button type="submit">Submit</button></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#pf-name":"skip","#pf-mail":"skip","#pf-phone":"phone","#pf-city":"skip","#pf-co":"currentEmployer","#pf-site":"skip"},"expectedValues":{"#pf-name":"Casey Morgan Test","#pf-city":"Denver","#pf-phone":"+1 555 010 0142"},"notes":"Fields with pre-existing values (even different from the profile) must not be overwritten; empty ones are filled."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

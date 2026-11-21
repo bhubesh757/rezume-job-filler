@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Quick Apply - Tidewater Foods</title>
+<style>body{background:#fffbe9;font-family:Verdana,sans-serif}form{width:360px;margin:3rem auto}input{width:100%;padding:.7rem;margin:.3rem 0;border:1px solid #ca6;box-sizing:border-box}button{width:100%;padding:.7rem;background:#c60;color:#fff;border:0}</style></head>
+<body><form id="f"><h2>Quick apply</h2>
+<input id="p1" type="text" placeholder="Your full name">
+<input id="p2" type="text" placeholder="Email address">
+<input id="p3" type="text" placeholder="Phone (include country code)">
+<input id="p4" type="text" placeholder="City, State">
+<input id="p5" type="text" placeholder="LinkedIn profile link">
+<input id="p6" type="text" placeholder="Your best skills">
+<input id="p7" type="text" placeholder="Referral code (optional)">
+<button type="submit">Go</button></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#p1":"fullName","#p2":"email","#p3":"phone","#p4":"location","#p5":"linkedin","#p6":"skills","#p7":"skip"},"expectedValues":{"#p4":"Austin, TX, United States","#p6":"TypeScript, React, Node.js, PostgreSQL, Docker"},"notes":"Placeholder is the only text hint; no labels or aria. p4 accepts the full location string (location key). Referral code has no profile value."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

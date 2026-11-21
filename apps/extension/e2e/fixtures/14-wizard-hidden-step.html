@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Juniper Biotech</title>
+<style>body{font:15px Arial;max-width:520px;margin:2rem auto}.step{display:none}.step.on{display:block}label{display:block;margin:.6rem 0 .2rem}input{width:100%;padding:.4rem;box-sizing:border-box}.nav{margin-top:1rem}</style></head>
+<body><h2>Lab Software Developer</h2><p id="ind">Step 1 of 2</p>
+<form id="f">
+<div class="step on" id="st1"><label for="w-first">First name</label><input id="w-first"><label for="w-last">Last name</label><input id="w-last"><label for="w-mail">Email address</label><input id="w-mail" type="email">
+<div class="nav"><button type="button" id="next">Next</button></div></div>
+<div class="step" id="st2"><label for="w-phone">Phone</label><input id="w-phone" type="tel"><label for="w-school">School</label><input id="w-school"><label for="w-li">LinkedIn</label><input id="w-li">
+<div class="nav"><button type="button" id="back">Back</button> <button type="submit" id="w-submit">Submit</button></div></div>
+</form>
+<script>
+function go(n){document.getElementById("st1").classList.toggle("on",n==1);document.getElementById("st2").classList.toggle("on",n==2);document.getElementById("ind").textContent="Step "+n+" of 2";}
+document.getElementById("next").onclick=function(){go(2)};document.getElementById("back").onclick=function(){go(1)};
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#w-first":"firstName","#w-last":"lastName","#w-mail":"email","#w-phone":"skip","#w-school":"skip","#w-li":"skip"},"notes":"Step 2 is display:none on load (class .step without .on); its fields must remain empty on the first fill pass. If the test clicks #next and refills, step 2 becomes phone/school/linkedin (then they are fill targets: phone, school, linkedin)."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Granite Peak Energy</title>
+<style>body{font:15px Arial;margin:2rem auto;max-width:560px}fieldset{margin:1rem 0}label.o{margin-right:1.2rem}</style></head>
+<body><h2>Systems Engineer</h2><form id="f">
+<fieldset><legend>Are you willing to relocate?</legend>
+<label class="o"><input type="radio" name="reloc" id="reloc-yes" value="yes"> Yes</label>
+<label class="o"><input type="radio" name="reloc" id="reloc-no" value="no"> No</label></fieldset>
+<fieldset><legend>Do you have a portfolio?</legend>
+<label class="o"><input type="radio" name="port" id="port-yes" value="yes"> Yes</label>
+<label class="o"><input type="radio" name="port" id="port-no" value="no"> No</label></fieldset>
+<fieldset><legend>Protected veteran status (voluntary)</legend>
+<label class="o"><input type="radio" name="vet" id="vet-yes" value="y"> I am a protected veteran</label>
+<label class="o"><input type="radio" name="vet" id="vet-no" value="n"> I am not a protected veteran</label>
+<label class="o"><input type="radio" name="vet" id="vet-na" value="x"> Prefer not to say</label></fieldset>
+<fieldset><legend>Will you now or in the future require visa sponsorship?</legend>
+<label class="o"><input type="radio" name="visa" id="visa-yes" value="y"> Yes</label>
+<label class="o"><input type="radio" name="visa" id="visa-no" value="n"> No</label></fieldset>
+<button type="submit">Submit</button></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#reloc-yes":"answer:relocate","#reloc-no":"skip","#port-yes":"skip","#port-no":"skip","#vet-yes":"skip","#vet-no":"skip","#vet-na":"skip","#visa-yes":"skip","#visa-no":"skip"},"expectedValues":{"#reloc-yes":"checked"},"notes":"Radio groups list every radio. Relocate: saved answer is Yes so #reloc-yes becomes checked and #reloc-no stays unchecked (its 'skip' means it must not be checked). Portfolio has no saved answer so stays unanswered. Veteran and visa-sponsorship are sensitive and must stay unselected."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

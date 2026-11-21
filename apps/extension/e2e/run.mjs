@@ -38,11 +38,17 @@ const chromePath = process.env.CHROME_PATH
   ?? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium-browser", "/usr/bin/chromium"].find(existsSync);
 if (!chromePath) { console.error("Chrome not found; set CHROME_PATH."); process.exit(2); }
 const profileDir = mkdtempSync(join(tmpdir(), "rjf-e2e-"));
-const port = 9300 + Math.floor(Math.random() * 500);
-const chrome = spawn(chromePath, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${profileDir}`, `--remote-debugging-port=${port}`, "--window-size=1200,900", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
+// Port 0: Chrome picks a free port and writes it to DevToolsActivePort (no collisions, works on slow CI).
+const chrome = spawn(chromePath, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${profileDir}`, "--remote-debugging-port=0", "--window-size=1200,900", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let target;
-for (let i = 0; i < 60 && !target; i += 1) { await sleep(200); try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page"); } catch { /* starting */ } }
+for (let i = 0; i < 225 && !target; i += 1) {
+  await sleep(200);
+  try {
+    const port = readFileSync(join(profileDir, "DevToolsActivePort"), "utf8").split("\n")[0].trim();
+    target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
+  } catch { /* still starting */ }
+}
 if (!target) { console.error("Could not connect to Chrome."); chrome.kill(); process.exit(2); }
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Lanternfield Software</title>
+<style>body{font:15px Arial,sans-serif;margin:2rem auto;max-width:560px}.r{display:grid;grid-template-columns:260px 1fr;gap:.5rem;margin:.6rem 0;align-items:center}input{padding:.4rem}</style></head>
+<body><h2>Support Engineer</h2><form id="f">
+<div class="r"><label for="ld-mobile">Mobile number</label><input id="ld-mobile" type="tel"></div>
+<div class="r"><label for="ld-mail">E-mail</label><input id="ld-mail" type="email"></div>
+<div class="r"><label for="ld-where">Where did you see this job posting?</label><input id="ld-where" type="text"></div>
+<div class="r"><label for="ld-notice">Notice period (weeks)</label><input id="ld-notice" type="text"></div>
+<div class="r"><label for="ld-employer">Current employer name</label><input id="ld-employer" type="text"></div>
+<div class="r"><label for="ld-town">Town or city where you live</label><input id="ld-town" type="text"></div>
+<button type="submit">Submit</button></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#ld-mobile":"phone","#ld-mail":"email","#ld-where":"answer:heard_about","#ld-notice":"answer:notice_period","#ld-employer":"currentEmployer","#ld-town":"city"},"notes":"Labels worded differently from the stored profile fact and saved answers: 'Mobile number' is the phone, 'E-mail' is the email, 'Where did you see this job posting?' is the 'how did you hear' answer, 'Notice period (weeks)' is the notice-period answer, 'Town or city' is the city."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

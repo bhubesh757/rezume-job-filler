@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Tidewater Health</title>
+<style>body{font:15px Georgia,serif;margin:2rem auto;max-width:520px}.cb{position:relative;margin-bottom:1rem}.cb [role=combobox]{border:1px solid #888;padding:.5rem;cursor:pointer;background:#fff;min-height:1.2em}
+.list{display:none;position:absolute;left:0;right:0;border:1px solid #888;background:#fff;margin:0;padding:0;list-style:none;z-index:2}.list.open{display:block}
+.list li{padding:.4rem .6rem}input{width:100%;padding:.5rem;box-sizing:border-box}</style></head>
+<body><h2>Field Service Engineer</h2><form id="f">
+<label for="dc-email">Email</label><input id="dc-email" type="email" autocomplete="email">
+<div id="office-lbl" style="margin-top:1rem">Office location</div>
+<div class="cb"><div role="combobox" id="office-cb" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-controls="office-list" aria-labelledby="office-lbl"></div>
+<ul role="listbox" id="office-list" class="list" aria-labelledby="office-lbl">
+  <li role="option" id="dc-o1" data-value="portland-or">Portland</li>
+  <li role="option" id="dc-o2" data-value="portland-me">Portland</li>
+  <li role="option" id="dc-o3" data-value="remote">Remote</li>
+</ul></div>
+<button type="submit">Submit</button></form>
+<script>
+// Two different offices share the visible label "Portland". Picking either one is a guess, so the engine must not choose.
+var cb=document.getElementById("office-cb"),ls=document.getElementById("office-list");
+cb.addEventListener("click",function(){var o=!ls.classList.contains("open");ls.classList.toggle("open",o);cb.setAttribute("aria-expanded",o);});
+ls.addEventListener("click",function(e){var o=e.target.closest("[role=option]");if(!o)return;
+  [].forEach.call(ls.querySelectorAll("[role=option]"),function(x){x.removeAttribute("aria-selected");});
+  o.setAttribute("aria-selected","true");cb.textContent=o.textContent;cb.setAttribute("data-value",o.getAttribute("data-value"));ls.classList.remove("open");});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#dc-email":"email","#office-cb":"skip"},"expectFailures":{"#office-cb":"Portland"},"checks":{"no office was picked":"document.getElementById('office-cb').getAttribute('data-value') === null"},"notes":"ARIA div combobox with two options labelled 'Portland' (different offices). The profile location must not be guessed onto either one: the forced fill reports ok:false with a reason and nothing is selected."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Harborline Logistics</title>
+<style>body{font:14px Arial,sans-serif;margin:2rem auto;max-width:560px;background:#f6f7f8}.wd{margin:1rem 0}.wd label{display:block;font-weight:bold;margin-bottom:.3rem}
+.wd button[aria-haspopup]{width:100%;text-align:left;padding:.55rem .7rem;border:1px solid #7b8794;border-radius:6px;background:#fff;font:inherit;cursor:pointer}
+input[type=email]{width:100%;padding:.55rem;box-sizing:border-box;border:1px solid #7b8794;border-radius:6px}
+.wd-popup{position:absolute;background:#fff;border:1px solid #7b8794;border-radius:6px;z-index:50;padding:4px 0}
+.wd-popup [role=option]{padding:.5rem .8rem;cursor:pointer}.wd-popup .wait{padding:.5rem .8rem;color:#666}</style></head>
+<body><h2>Dispatch Planner</h2><form id="f">
+<div class="wd"><label for="ay-email">Email Address</label><input id="ay-email" type="email"></div>
+<div class="wd"><label id="ye-lbl">Years of professional experience</label>
+<button type="button" id="ye-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="ye-lbl" data-options="0-2 years|3-5 years|6-7 years|8+ years">Select One</button></div>
+<p><button type="submit">Submit</button></p></form>
+<script>
+// The choice list is rendered 800ms after the click; until then the popup shows only a "Loading" row (no options).
+var popup=null,owner=null;
+function closePopup(){if(popup){popup.remove();popup=null;}if(owner){owner.setAttribute("aria-expanded","false");owner=null;}}
+document.querySelectorAll("button[aria-haspopup=listbox]").forEach(function(btn){
+  btn.addEventListener("click",function(){
+    if(owner===btn){closePopup();return;}
+    closePopup();owner=btn;btn.setAttribute("aria-expanded","true");
+    popup=document.createElement("div");popup.className="wd-popup";popup.setAttribute("role","listbox");
+    popup.innerHTML='<div class="wait">Loading…</div>';document.body.appendChild(popup);
+    setTimeout(function(){
+      if(owner!==btn||!popup)return;
+      popup.innerHTML="";
+      btn.getAttribute("data-options").split("|").forEach(function(text){
+        var o=document.createElement("div");o.setAttribute("role","option");o.setAttribute("aria-selected",String(btn.textContent.trim()===text));o.textContent=text;
+        o.addEventListener("click",function(){btn.textContent=text;closePopup();});popup.appendChild(o);});
+      var r=btn.getBoundingClientRect();popup.style.left=(r.left+scrollX)+"px";popup.style.top=(r.bottom+scrollY+2)+"px";popup.style.width=r.width+"px";
+    },800);
+  });
+});
+document.addEventListener("mousedown",function(e){if(popup&&!popup.contains(e.target)&&e.target!==owner)closePopup();});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#ay-email":"email","#ye-btn":"yearsExperience"},"expectedValues":{"#ye-btn":"6-7 years"},"checks":{"no loading row was picked":"document.getElementById('ye-btn').textContent.trim() !== 'Loading…'"},"notes":"Workday-style button whose option list arrives 800ms after the click (a 'Loading…' row with no role=option shows meanwhile). Profile years (7) must wait for the real options and choose '6-7 years'."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

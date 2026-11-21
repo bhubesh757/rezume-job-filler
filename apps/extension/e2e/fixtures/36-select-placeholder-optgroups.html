@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Driftwood Health</title>
+<style>body{font:15px Verdana,sans-serif;margin:2rem auto;max-width:560px}.r{display:grid;grid-template-columns:200px 1fr;gap:.5rem;margin:.6rem 0;align-items:center}select,input{padding:.4rem}</style></head>
+<body><h2>Clinical Data Analyst</h2><form id="f">
+<div class="r"><label for="pg-email">Email</label><input id="pg-email" type="email" autocomplete="email"></div>
+<div class="r"><label for="pg-state">State</label><select id="pg-state">
+  <option value="" disabled selected>Select…</option>
+  <optgroup label="Eastern"><option value="ME" disabled>Maine (not hiring)</option><option value="OH">Ohio</option></optgroup>
+  <optgroup label="Western"><option value="OR">Oregon</option><option value="TX">Texas</option></optgroup>
+</select></div>
+<div class="r"><label for="pg-country">Country</label><select id="pg-country">
+  <option value="">Choose a country</option><option value="CA">Canada</option><option value="US">United States of America</option>
+</select></div>
+<div class="r"><label for="pg-degree">Highest degree</label><select id="pg-degree">
+  <option value="" disabled selected>Select…</option>
+  <optgroup label="Undergraduate"><option value="bs">Bachelor's Degree</option></optgroup>
+  <optgroup label="Graduate"><option value="ms">Master's Degree</option><option value="phd">Doctorate</option></optgroup>
+</select></div>
+<button type="submit">Submit</button></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#pg-email":"email","#pg-state":"region","#pg-country":"country","#pg-degree":"degree"},"expectedValues":{"#pg-state":"Texas","#pg-country":"United States of America","#pg-degree":"Bachelor's Degree"},"checks":{"placeholder never chosen for state":"document.getElementById('pg-state').value !== ''","disabled state not chosen":"document.getElementById('pg-state').selectedOptions[0].disabled === false"},"notes":"Native selects with a disabled 'Select…' placeholder, disabled options inside optgroups and an enabled match in a later group. The engine must pick the enabled option only, and must not stop at the placeholder."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

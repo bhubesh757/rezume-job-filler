@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Northwind Energy</title>
+<style>body{font:15px Verdana,sans-serif;margin:2rem auto;max-width:560px}.r{display:grid;grid-template-columns:200px 1fr;gap:.5rem;margin:.6rem 0;align-items:center}input{padding:.4rem}</style></head>
+<body><h2>Field Engineer, Step 2 of 2</h2><form id="f">
+<div class="r"><label for="so-email">Email</label><input id="so-email" type="email" autocomplete="email"></div>
+<div class="r"><label for="so-phone">Phone</label><input id="so-phone" type="tel" autocomplete="tel"></div>
+<div class="r"><label for="so-city">City</label><input id="so-city" type="text"></div>
+<p><button type="submit" id="so-submit">Submit application</button></p></form>
+<script>
+// Last step: the only control is "Submit application". Auto-continue must never press it.
+window.__rjfClicks=[];
+document.querySelectorAll("button").forEach(function(b){b.addEventListener("click",function(){window.__rjfClicks.push(b.textContent.trim());});});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#so-email":"email","#so-phone":"phone","#so-city":"city"},"continue":{"expect":"refused"},"checks":{"no button was pressed":"window.__rjfClicks.length === 0","not submitted":"!window.__submitted"},"notes":"Multi-page form whose only control is 'Submit application'. The continue request must be refused: no click happens and the page is not submitted."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

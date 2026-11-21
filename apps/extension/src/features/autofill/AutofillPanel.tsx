@@ -11,9 +11,18 @@ import { NewQuestions } from "./NewQuestions";
 import { computeNewQuestions } from "./new-questions";
 import { AiError, classifiableFields, classifyUnknownFields, mappingsToCandidates, requestDraft } from "./ai";
 import type { NewQuestion } from "./new-questions";
+import { ApplicationsSummary, JobCard, SentWatch, StepBar, type PageJob, type StepState } from "../application/Journey";
+import { jobFit } from "../application/jobFit";
+import { loadApplications, markSubmitted, removeApplication, saveApplications, upsertApplication, type ApplicationRecord } from "../application/tracker";
 import "../../autofill.css";
 
-interface AutofillPanelProps { profile: ResumeProfile; /** Job description pasted in the Tailor tab; used (trimmed) only for AI drafts the user asks for. */ jobDescription?: string }
+interface AutofillPanelProps {
+  profile: ResumeProfile;
+  /** Job description pasted in the Tailor tab; used (trimmed) only for AI drafts the user asks for. */
+  jobDescription?: string;
+  /** "Use for tailoring": hand the job read from the page to the Tailor tab. */
+  onUseJob?(job: { title: string; description: string }): void;
+}
 type PanelStatus = "idle" | "scanning" | "thinking" | "filling" | "undoing";
 type Skipped = { fieldId: string; reason: string };
 type FillState = "pending" | "active" | "ok" | "failed";
@@ -71,7 +80,7 @@ function needsYouReason(reason: string): { group: "sensitive" | "missing" | "cho
   return { group: "manual", text: "No matching profile detail or saved answer. Answer it, then use “Remember my answers”." };
 }
 
-export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelProps) {
+export function AutofillPanel({ profile, jobDescription = "", onUseJob }: AutofillPanelProps) {
   const [status, setStatus] = useState<PanelStatus>("idle");
   const [fields, setFields] = useState<ScannedField[]>([]);
   const [candidates, setCandidates] = useState<AutofillCandidate[]>([]);
@@ -94,17 +103,52 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
   const [fileTarget, setFileTarget] = useState("");
   const [attaching, setAttaching] = useState(false);
   const [attachOutcome, setAttachOutcome] = useState<AttachOutcome | undefined>();
+  const [pageJob, setPageJob] = useState<PageJob | undefined>();
+  const [applications, setApplications] = useState<ApplicationRecord[]>([]);
+  const [watch, setWatch] = useState<"idle" | "watching" | "sent">("idle");
+  const [watchUrl, setWatchUrl] = useState("");
+  const fit = useMemo(() => (pageJob ? jobFit(profile, pageJob.description) : undefined), [pageJob, profile]);
 
   useEffect(() => {
     void loadAnswers().then(setAnswers);
     void loadSettings().then(setSettings);
+    void loadApplications().then(setApplications);
     const runtime = (globalThis as typeof globalThis & { chrome?: { runtime?: { onMessage?: { addListener(l: (m: Record<string, unknown>) => void): void; removeListener(l: (m: Record<string, unknown>) => void): void } } } }).chrome?.runtime;
     const listener = (message: Record<string, unknown>) => {
       if (message.type === "RJF_FORM_DETECTED") setDetected(typeof message.count === "number" ? message.count : 0);
+      if (message.type === "RJF_STOP_REQUESTED") stopRef.current = true; // "Stop" on the page's status pill
     };
     runtime?.onMessage?.addListener(listener);
     return () => runtime?.onMessage?.removeListener(listener);
   }, []);
+
+  // After a fill, watch for the confirmation the site shows once the USER submits. Polls the page (local check only).
+  useEffect(() => {
+    if (watch !== "watching" || !watchUrl) return;
+    let host = "";
+    try { host = new URL(watchUrl).hostname; } catch { return; }
+    let baseline: boolean | undefined;
+    let cancelled = false;
+    const started = Date.now();
+    const timer = window.setInterval(async () => {
+      if (cancelled) return;
+      if (Date.now() - started > 20 * 60_000) { setWatch("idle"); return; }
+      try {
+        const r = await send({ type: "RJF_SUBMISSION_ACTIVE_TAB" });
+        if (r.host !== host) return; // another site is in front; keep waiting
+        if (baseline === undefined) { baseline = r.confirmed === true; return; }
+        // A confirmation counts if it appeared after we started watching, or follows a submit the user clicked.
+        if (r.confirmed === true && (!baseline || r.submitSeen === true)) {
+          setWatch("sent");
+          setApplications((list) => { const next = markSubmitted(list, watchUrl); void saveApplications(next); return next; });
+          pageStatus({ text: "Application sent ✓", tone: "ok" });
+          setNotice("The site confirmed your application. It’s logged under Applications.");
+        }
+      } catch { /* page is navigating; try again */ }
+    }, 3000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watch, watchUrl]);
 
   const busy = status !== "idle";
   const selected = candidates.filter((c) => c.selected && c.value.trim());
@@ -161,6 +205,31 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
     }
   }
 
+  /** Reads title/company/description of the job on the active page (local only). */
+  async function readJob() {
+    try {
+      const result = await send({ type: "RJF_JOB_INFO_ACTIVE_TAB" });
+      const job = result.job as PageJob | undefined;
+      if (job && (job.title || job.description)) setPageJob(job);
+      else setNotice("No job details found on this page. Paste the description in the Tailor tab instead.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not read this page."); }
+  }
+
+  const pageStatus = (payload: Record<string, unknown>) => void send({ type: "RJF_PAGE_STATUS_ACTIVE_TAB", ...payload }).catch(() => undefined);
+
+  function track(filled: number) {
+    const job = pageJob;
+    void send({ type: "RJF_JOB_INFO_ACTIVE_TAB" }).catch(() => ({})).then((r) => {
+      const info = (r as { job?: PageJob }).job ?? job;
+      if (!info?.url) return;
+      setApplications((list) => {
+        const next = upsertApplication(list, { url: info.url, title: info.title, company: info.company, resumeVersionId: resume?.id, resumeName: resume?.name, filledCount: filled });
+        void saveApplications(next);
+        return next;
+      });
+      setWatchUrl(info.url);
+    });
+  }
   async function scan(reveal = true) {
     if (reveal) await ensureSiteAccess(); // must be the first await after the click
     setStatus("scanning"); setFinished(false); setProgress({}); setFailures({}); setCaptured([]);
@@ -192,7 +261,7 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
 
   // Auto-detected application: read the page (without scrolling it) so suggestions are ready.
   useEffect(() => {
-    if (detected > 0 && status === "idle" && !fields.length && settings.autoDetect) void scan(false);
+    if (detected > 0 && status === "idle" && !fields.length && settings.autoDetect) { void scan(false); if (!pageJob) void readJob(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detected]);
 
@@ -206,14 +275,16 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
     setStatus("filling"); setFinished(false); setFailures({});
     setProgress(Object.fromEntries(queue.map((c) => [c.fieldId, "pending" as FillState])));
     let ok = 0;
+    const doneOk = new Set<string>();
     for (const candidate of queue) {
       if (stopRef.current) break;
       setProgress((p) => ({ ...p, [candidate.fieldId]: "active" }));
       setNotice(`Filling ${ok + 1} of ${queue.length}: ${candidate.label.slice(0, 60)}`);
+      pageStatus({ text: `Filling ${ok + 1} of ${queue.length}`, done: ok, total: queue.length, stoppable: true, tone: "work" });
       try {
         const result = await send({ type: "RJF_FILL_ACTIVE_TAB", fields: [{ fieldId: candidate.fieldId, value: candidate.value, key: candidate.factKey }], final: false });
         const outcome = (Array.isArray(result.results) ? result.results[0] : undefined) as { ok?: boolean; reason?: string } | undefined;
-        if (outcome?.ok) { ok += 1; setProgress((p) => ({ ...p, [candidate.fieldId]: "ok" })); }
+        if (outcome?.ok) { ok += 1; doneOk.add(candidate.fieldId); setProgress((p) => ({ ...p, [candidate.fieldId]: "ok" })); }
         else { setProgress((p) => ({ ...p, [candidate.fieldId]: "failed" })); setFailures((f) => ({ ...f, [candidate.fieldId]: outcome?.reason ?? "Could not fill." })); }
       } catch (error) {
         setProgress((p) => ({ ...p, [candidate.fieldId]: "failed" }));
@@ -228,6 +299,12 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
       setAnswers(updated); void saveAnswers(updated);
     }
     setFilledCount(ok); setFinished(true); setStatus("idle");
+    // Hand over: badges on the page, a "your turn" pill, and (once something was filled) watch for the user's own submit.
+    const failedIds = queue.filter((c) => !doneOk.has(c.fieldId)).map((c) => c.fieldId);
+    const needIds = [...new Set([...failedIds, ...skipped.filter((x) => !/excluded|already contains/.test(x.reason)).map((x) => x.fieldId)])];
+    void send({ type: "RJF_MARK_ACTIVE_TAB", fields: [...[...doneOk].map((fieldId) => ({ fieldId, kind: "filled" })), ...needIds.map((fieldId) => ({ fieldId, kind: "needs" }))] }).catch(() => undefined);
+    pageStatus(needIds.length ? { text: `Your turn: ${needIds.length} left — then submit it yourself`, tone: "you" } : { text: "Filled. Review it, then submit it yourself", tone: "ok" });
+    if (ok > 0) { track(ok); setWatch("watching"); }
     setNotice(`${stopRef.current ? "Stopped. " : ""}${ok} of ${queue.length} filled and checked.${next ? ` Next required: “${next}”.` : ""} Review the page and submit it yourself.`);
   }
 
@@ -238,6 +315,7 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
       const reverted = (Array.isArray(result.results) ? result.results as Array<{ ok?: boolean }> : []).filter((r) => r.ok).length;
       setNotice(`${reverted} field${reverted === 1 ? "" : "s"} restored.`);
       setFilledCount(0); setProgress({}); setFinished(false); setAttachOutcome(undefined);
+      setWatch("idle"); pageStatus({ hide: true });
     } catch (error) { setNotice(error instanceof Error ? error.message : "Undo was unavailable."); }
     finally { setStatus("idle"); }
   }
@@ -318,6 +396,15 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
   ], [failures, skipped, candidates, progress]);
 
   const label = (fieldId: string) => { const f = fields.find((x) => x.id === fieldId); return f ? fieldLabel(f).split(" · ")[0].replace(/\s*\*$/, "") : "Field"; };
+  const attached = Boolean(attachOutcome?.ok);
+  const step = (done: boolean, now: boolean): StepState => (done ? "done" : now ? "now" : "todo");
+  const journeySteps = [
+    { id: "job", label: "Job", state: step(Boolean(pageJob), !pageJob) },
+    { id: "resume", label: "Résumé", state: step(attached, Boolean(pageJob) && !attached) },
+    { id: "fill", label: "Fill", state: step(finished && filledCount > 0, fields.length > 0 && !finished) },
+    { id: "you", label: "Your turn", state: step(watch === "sent", finished && watch !== "sent") },
+    { id: "sent", label: "Sent", state: step(watch === "sent", false) },
+  ];
   const doneCount = Object.values(progress).filter((s) => s === "ok" || s === "failed").length;
   const total = Object.keys(progress).length;
 
@@ -330,6 +417,13 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
           <p className="autofill-intro">Uses your saved profile and answers. You review everything; the application is never submitted for you.</p>
         </div>
       </div>
+
+      <ApplicationsSummary list={applications} onRemove={(id) => setApplications((list) => { const next = removeApplication(list, id); void saveApplications(next); return next; })} />
+
+      <StepBar steps={journeySteps} />
+
+      <JobCard job={pageJob} fit={fit} busy={busy} onRead={() => void readJob()}
+        onUseForTailoring={pageJob && onUseJob ? () => { onUseJob({ title: pageJob.title, description: pageJob.description }); setNotice("Job sent to the Tailor tab and the résumé chooser."); } : undefined} />
 
       {detected > 0 && !fields.length && (
         <div className="autofill-detected" role="status">
@@ -346,6 +440,7 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
       </div>
 
       <p className="autofill-notice" role="status" aria-live="polite">{notice}</p>
+      <SentWatch state={watch} onStop={() => { setWatch("idle"); pageStatus({ hide: true }); }} />
       {aiNote && fields.length > 0 && (
         <p className="autofill-reason" role="status" aria-live="polite">
           {aiNote.text}{" "}
@@ -411,7 +506,7 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
 
       <section className="autofill-resume" aria-labelledby="autofill-resume-heading">
         <h3 id="autofill-resume-heading">Resume to attach</h3>
-        <ResumeChooser profile={profile} jobDescription={jobDescription} selectedId={resume?.id}
+        <ResumeChooser profile={profile} jobDescription={jobDescription || pageJob?.description || ""} selectedId={resume?.id}
           onSelect={(version) => { setResume(version); setAttachOutcome(undefined); }} />
         <ResumeAttach
           scanned={fields.length > 0 || fileFields.length > 0} fileFields={fileFields} target={fileTarget} resume={resume}

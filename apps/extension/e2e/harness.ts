@@ -191,6 +191,21 @@ function describe(r: any): string {
     });
   }
 
+  // Journey messages (job card, page pill, badges, submission watch). Results land on window.__rjfJourney for checks.
+  if (expected.journey) {
+    const j: any = {};
+    j.job = (await call({ type: "RJF_JOB_INFO" })).job;
+    const first = scan.fields[0]?.id;
+    await call({ type: "RJF_MARK_FIELDS", fields: first ? [{ fieldId: first, kind: "filled" }, { fieldId: "rjf-missing", kind: "needs" }] : [] });
+    await call({ type: "RJF_PAGE_STATUS", text: "Filling 1 of 2", done: 1, total: 2, stoppable: true });
+    j.before = await call({ type: "RJF_CHECK_SUBMISSION" });
+    if (expected.journey.confirmAfterSubmit) {
+      (document.querySelector(expected.journey.confirmAfterSubmit) as HTMLElement | null)?.removeAttribute("hidden");
+      j.after = await call({ type: "RJF_CHECK_SUBMISSION" });
+    }
+    (window as any).__rjfJourney = j;
+  }
+
   // Arbitrary page assertions (JS expressions that must be truthy), checked before undo.
   for (const [name, js] of Object.entries((expected.checks ?? {}) as Record<string, string>)) {
     let got: unknown;

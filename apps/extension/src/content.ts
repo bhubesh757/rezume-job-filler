@@ -987,6 +987,157 @@ function highlight(items: Array<{ fieldId: string; confidence: number; selected:
   }
 }
 
+// ---------- application journey: job details, on-page status, field badges, confirmation ----------
+
+/** Title, company and description of the job on this page. Read only when the panel asks (user action or opt-in detection). */
+function jobInfo() {
+  const meta = (sel: string) => document.querySelector<HTMLMetaElement>(sel)?.content?.trim() ?? "";
+  let posting: Record<string, unknown> | undefined;
+  for (const s of Array.from(document.querySelectorAll('script[type="application/ld+json"]'))) {
+    try {
+      const data = JSON.parse(s.textContent ?? "") as unknown;
+      const list = (Array.isArray(data) ? data : [data]) as Array<Record<string, unknown>>;
+      posting = list.flatMap((d) => (Array.isArray(d["@graph"]) ? d["@graph"] as Array<Record<string, unknown>> : [d])).find((d) => d["@type"] === "JobPosting");
+      if (posting) break;
+    } catch { /* not JSON */ }
+  }
+  const org = posting?.hiringOrganization as Record<string, unknown> | undefined;
+  const heading = squash(document.querySelector("h1")?.textContent);
+  const title = squash(String(posting?.title ?? "")) || heading || meta('meta[property="og:title"]') || document.title;
+  const host = location.hostname.replace(/^(www|careers|jobs|apply|boards)\./, "").split(".")[0] ?? "";
+  const company = squash(String(org?.name ?? "")) || meta('meta[property="og:site_name"]') || (host ? host[0].toUpperCase() + host.slice(1) : "");
+  // The job text: the block that looks most like a posting, else the page body.
+  const JOB_WORDS = /responsibilit|qualification|requirement|what you('|’)ll do|about the role|experience with|nice to have|you will/gi;
+  let best: { el: Element; score: number } | undefined;
+  for (const el of Array.from(document.querySelectorAll("main, article, section, [class*=description i], [id*=description i], [class*=job i]"))) {
+    const text = (el as HTMLElement).innerText ?? "";
+    if (text.length < 400) continue;
+    const score = (text.match(JOB_WORDS)?.length ?? 0) * 1000 - Math.abs(text.length - 6000) / 10;
+    if (!best || score > best.score) best = { el, score };
+  }
+  const fromLd = posting?.description ? squash(String(posting.description).replace(/<[^>]+>/g, " ")) : "";
+  const description = (fromLd || squash((best?.el as HTMLElement | undefined)?.innerText ?? document.body?.innerText ?? "")).slice(0, 8000);
+  return { title: title.slice(0, 160), company: company.slice(0, 120), url: location.href.split("#")[0], description };
+}
+
+let pill: HTMLDivElement | undefined;
+/** A small status pill at the bottom of the page while the extension works. "Stop" asks the panel to stop filling. */
+function showStatus(text: string, opts: { done?: number; total?: number; stoppable?: boolean; tone?: "work" | "you" | "ok" }) {
+  if (window !== window.top) return;
+  if (!pill?.isConnected) {
+    pill = document.createElement("div");
+    pill.dataset.rjfPill = "true";
+    pill.setAttribute("role", "status");
+    Object.assign(pill.style, {
+      position: "fixed", left: "50%", bottom: "18px", transform: "translateX(-50%)", zIndex: "2147483646",
+      display: "flex", alignItems: "center", gap: "10px", padding: "7px 8px 7px 14px", borderRadius: "999px",
+      font: "600 12.5px/1.2 system-ui, -apple-system, sans-serif", color: "#fff", boxShadow: "0 8px 24px rgba(0,0,0,.22)",
+    } satisfies Partial<CSSStyleDeclaration>);
+    document.documentElement.appendChild(pill);
+  }
+  pill.style.background = opts.tone === "you" ? "#9a5b14" : opts.tone === "ok" ? "#1e6e4f" : "#173f36";
+  pill.textContent = "";
+  const label = document.createElement("span"); label.textContent = text; pill.appendChild(label);
+  if (opts.total) {
+    const bar = document.createElement("span");
+    Object.assign(bar.style, { width: "64px", height: "5px", borderRadius: "3px", background: "rgba(255,255,255,.25)", overflow: "hidden", display: "inline-block" });
+    const fillBar = document.createElement("i");
+    Object.assign(fillBar.style, { display: "block", height: "100%", width: `${Math.round(((opts.done ?? 0) / opts.total) * 100)}%`, background: "#7ee0b5" });
+    bar.appendChild(fillBar); pill.appendChild(bar);
+  }
+  if (opts.stoppable) {
+    const stop = document.createElement("button");
+    stop.type = "button"; stop.textContent = "Stop";
+    Object.assign(stop.style, { font: "inherit", color: "#173f36", background: "#fff", border: "0", borderRadius: "999px", padding: "4px 10px", cursor: "pointer" });
+    stop.addEventListener("click", (event) => {
+      event.preventDefault(); event.stopPropagation();
+      void (chromeApi?.runtime as { sendMessage?(m: Record<string, unknown>): Promise<unknown> } | undefined)?.sendMessage?.({ type: "RJF_STOP_REQUESTED" })?.catch(() => undefined);
+      label.textContent = "Stopping…";
+    });
+    pill.appendChild(stop);
+  } else {
+    const close = document.createElement("button");
+    close.type = "button"; close.textContent = "×"; close.setAttribute("aria-label", "Hide");
+    Object.assign(close.style, { font: "inherit", color: "#fff", background: "transparent", border: "0", cursor: "pointer", padding: "0 6px" });
+    close.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); hideStatus(); });
+    pill.appendChild(close);
+  }
+}
+function hideStatus() { pill?.remove(); pill = undefined; }
+
+// Badges: small tags beside fields ("Filled for you" / "Needs you"), drawn in an overlay so the site's DOM is untouched.
+type Badge = { fieldId: string; kind: "filled" | "needs"; tag: HTMLSpanElement };
+let badges: Badge[] = [];
+let badgeLayer: HTMLDivElement | undefined;
+let badgeFrame = 0;
+function anchorOf(fieldId: string): HTMLElement | undefined {
+  const field = state.fields.get(fieldId);
+  if (!field) return undefined;
+  const el = (field.kind === "radio" ? field.group![0].closest("fieldset, [role=radiogroup], div") : field.element) as HTMLElement | null;
+  return el && el.isConnected ? (isVisible(el) ? el : containerOf(el) as HTMLElement) : undefined;
+}
+function placeBadges() {
+  badgeFrame = 0;
+  for (const b of badges) {
+    const el = anchorOf(b.fieldId);
+    if (!el || el.ownerDocument !== document) { b.tag.style.display = "none"; continue; }
+    const r = el.getBoundingClientRect();
+    b.tag.style.display = r.width ? "block" : "none";
+    b.tag.style.transform = `translate(${Math.max(2, r.right - b.tag.offsetWidth)}px, ${Math.max(2, r.top - 11)}px)`;
+  }
+}
+const schedulePlace = () => { if (!badgeFrame) badgeFrame = window.requestAnimationFrame(placeBadges); };
+function markFields(items: Array<{ fieldId: string; kind: "filled" | "needs" }>) {
+  clearMarks();
+  if (!items.length) return;
+  badgeLayer = document.createElement("div");
+  badgeLayer.dataset.rjfBadges = "true";
+  badgeLayer.setAttribute("aria-hidden", "true");
+  Object.assign(badgeLayer.style, { position: "fixed", inset: "0", pointerEvents: "none", zIndex: "2147483645" } satisfies Partial<CSSStyleDeclaration>);
+  document.documentElement.appendChild(badgeLayer);
+  for (const item of items) {
+    if (!state.fields.has(item.fieldId)) continue; // stale or unknown id: nothing to point at
+    const tag = document.createElement("span");
+    tag.textContent = item.kind === "filled" ? "✓ Filled for you" : "● Needs you";
+    Object.assign(tag.style, {
+      position: "absolute", left: "0", top: "0", padding: "2px 8px", borderRadius: "999px", whiteSpace: "nowrap",
+      font: "600 10.5px/1.4 system-ui, -apple-system, sans-serif",
+      color: item.kind === "filled" ? "#145c43" : "#8a4b0f", background: item.kind === "filled" ? "#dff5ea" : "#fdebd3",
+      border: `1px solid ${item.kind === "filled" ? "#9fd8bd" : "#efc48d"}`,
+    } satisfies Partial<CSSStyleDeclaration>);
+    badgeLayer.appendChild(tag);
+    badges.push({ ...item, tag });
+  }
+  placeBadges();
+  window.addEventListener("scroll", schedulePlace, true);
+  window.addEventListener("resize", schedulePlace);
+}
+function clearMarks() {
+  window.removeEventListener("scroll", schedulePlace, true);
+  window.removeEventListener("resize", schedulePlace);
+  badgeLayer?.remove(); badgeLayer = undefined; badges = [];
+}
+
+// Submission: the user submits; we only notice it. A trusted submit/click on a submit control sets a flag on the
+// page, and a confirmation message ("thank you for applying") on this or the next page counts as confirmed.
+const CONFIRMED = /thank(s| you) for (applying|your (application|interest|submission)|submitting)|application (has been |was )?(received|submitted|sent|complete)|we('ve| have) received your application|successfully (applied|submitted)|your application is (in|on its way)/i;
+let submitSeen = false;
+function watchSubmission() {
+  if ((window as Window & { __rjfWatching?: boolean }).__rjfWatching) return;
+  (window as Window & { __rjfWatching?: boolean }).__rjfWatching = true;
+  document.addEventListener("submit", (event) => { if (event.isTrusted) submitSeen = true; }, true);
+  document.addEventListener("click", (event) => {
+    if (!event.isTrusted) return;
+    const target = (event.target as Element | null)?.closest("button, input[type=submit], [role=button]");
+    if (target && /submit|apply|send/i.test(`${target.textContent ?? ""} ${(target as HTMLInputElement).value ?? ""} ${target.getAttribute("aria-label") ?? ""}`)) submitSeen = true;
+  }, true);
+}
+function submissionState() {
+  const text = squash(document.body?.innerText ?? "").slice(0, 20000);
+  const match = text.match(CONFIRMED);
+  return { submitSeen, confirmed: Boolean(match), evidence: match ? match[0].slice(0, 80) : "", host: location.hostname };
+}
+
 // ---------- messaging ----------
 
 if (!state.installed && chromeApi?.runtime?.onMessage) {
@@ -1005,7 +1156,7 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
       respond({ ok: true });
       return false;
     }
-    if (type === "RJF_CLEAR_HIGHLIGHTS") { clearHighlights(); respond({ ok: true }); return false; }
+    if (type === "RJF_CLEAR_HIGHLIGHTS") { clearHighlights(); clearMarks(); respond({ ok: true }); return false; }
     if (type === "RJF_FILL_FIELDS") {
       const fields = Array.isArray(message.fields) ? message.fields as Array<{ fieldId: string; value: string; key?: string }> : [];
       void fill(fields, message.final !== false).then((response) => respond({ ok: true, ...response }), () => respond({ ok: false, error: "Filling stopped unexpectedly." }));
@@ -1019,8 +1170,21 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
         .then(respond, () => respond({ ok: false, manual: true, reason: "Attaching stopped unexpectedly. Attach the file yourself." }));
       return true;
     }
-    if (type === "RJF_UNDO_FIELDS") { void undo().then((results) => respond({ ok: true, results })); return true; }
+    if (type === "RJF_UNDO_FIELDS") { clearMarks(); void undo().then((results) => respond({ ok: true, results })); return true; }
     if (type === "RJF_CAPTURE_ANSWERS") { respond({ ok: true, answers: capture() }); return false; }
+    if (type === "RJF_JOB_INFO") { respond(window === window.top ? { ok: true, job: jobInfo() } : { ok: true }); return false; }
+    if (type === "RJF_PAGE_STATUS") {
+      if (message.hide) hideStatus();
+      else showStatus(String(message.text ?? "").slice(0, 120), { done: Number(message.done) || 0, total: Number(message.total) || 0, stoppable: message.stoppable === true, tone: message.tone as "work" | "you" | "ok" | undefined });
+      respond({ ok: true });
+      return false;
+    }
+    if (type === "RJF_MARK_FIELDS") {
+      markFields((Array.isArray(message.fields) ? message.fields as Array<{ fieldId: string; kind: "filled" | "needs" }> : []).filter((f) => f.kind === "filled" || f.kind === "needs"));
+      respond({ ok: true });
+      return false;
+    }
+    if (type === "RJF_CHECK_SUBMISSION") { watchSubmission(); respond({ ok: true, ...submissionState() }); return false; }
     if (type === "RJF_PAGE_TEXT") {
       // Only requested after the user clicks "Draft with AI": visible page text as job context.
       const text = window === window.top ? squash(document.body?.innerText ?? "").slice(0, 4000) : "";

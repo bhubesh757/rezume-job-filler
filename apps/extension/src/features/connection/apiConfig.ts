@@ -87,7 +87,19 @@ export async function checkHealth(connection: ApiConnection): Promise<HealthResu
       if (verify.status === 401) return { ok: false, message: "Connected, but the access token is incorrect." };
       if (!verify.ok) return { ok: false, message: `Token check failed with status ${verify.status}.` };
     }
-    return { ok: true, message: `Connected. AI provider: ${body.provider ?? "unknown"}${body.aiReady === false ? " (not configured)" : ""}.` };
+    let ai = "";
+    if (body.provider && body.provider !== "mock") {
+      // Live model check: one tiny synthetic prompt on the server (no resume data).
+      try {
+        const check = await fetch(`${connection.baseUrl}/api/ai/check`, { headers: connection.accessToken ? { [ACCESS_HEADER]: connection.accessToken } : {}, signal: AbortSignal.timeout(30000) });
+        const r = await check.json() as { ok?: boolean; model?: string; latencyMs?: number; message?: string };
+        ai = r.ok ? ` Live AI check passed: ${r.model} answered in ${r.latencyMs} ms.` : ` Live AI check failed (${r.model ?? "unknown model"}): ${r.message ?? "no details"}`;
+        if (!r.ok) return { ok: false, message: `Connected, but the AI model is not working.${ai}` };
+      } catch {
+        ai = " Live AI check timed out; the model may be waking up — try again.";
+      }
+    }
+    return { ok: true, message: `Connected. AI provider: ${body.provider ?? "unknown"}${body.aiReady === false ? " (not configured)" : ""}.${ai}` };
   } catch {
     return { ok: false, message: "Could not reach the API. Check the address, or wait a minute if it is waking up." };
   }

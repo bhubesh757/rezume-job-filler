@@ -101,3 +101,20 @@ test("classify: textareas map only to summary/skills; at most 40 fields", () => 
   assert.deepEqual(sanitizeMappings({ mappings: [{ id: "t", key: "email", confidence: 0.8 }, { id: "u", key: "skills", confidence: 0.8 }] }, req), [{ id: "u", key: "skills", confidence: 0.8 }]);
   assert.equal(classifyRequestSchema.safeParse({ fields: Array.from({ length: 41 }, (_, i) => ({ id: `f${i}`, question: "q", kind: "text" })) }).success, false);
 });
+
+test("live check reports model and success without exposing the key", async () => {
+  const { checkGemini } = await import("../src/autofill/gemini.ts");
+  const real = globalThis.fetch; const prev = { p: process.env.AI_PROVIDER, k: process.env.GEMINI_API_KEY, m: process.env.AI_MODEL };
+  process.env.AI_PROVIDER = "gemini"; process.env.GEMINI_API_KEY = "test-placeholder"; delete process.env.AI_MODEL;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }] }), { status: 200 })) as typeof fetch;
+  try {
+    const r = await checkGemini();
+    assert.equal(r.ok, true); assert.equal(r.model, "gemini-flash-lite-latest"); assert.ok(!JSON.stringify(r).includes("test-placeholder"));
+    globalThis.fetch = (async () => new Response("{}", { status: 403 })) as typeof fetch;
+    const bad = await checkGemini();
+    assert.equal(bad.ok, false); assert.match(bad.message, /403/);
+  } finally {
+    globalThis.fetch = real;
+    for (const [k, v] of [["AI_PROVIDER", prev.p], ["GEMINI_API_KEY", prev.k], ["AI_MODEL", prev.m]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});

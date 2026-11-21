@@ -5,6 +5,7 @@ import { scoreResume } from "@rezume/analysis";
 import type { AtsReport, TailoringRequest } from "@rezume/contracts";
 import { atsRequestSchema, tailoringRequestSchema } from "./validation.js";
 import { tailorResume } from "./tailoring/service.js";
+import { checkGemini, geminiModel } from "./autofill/gemini.js";
 import { classifyFields, classifyRequestSchema, MAX_CLASSIFY_FIELDS } from "./autofill/classify.js";
 import { DraftDisabledError, draftAnswer, draftRequestSchema } from "./autofill/draft.js";
 import { aiProvider } from "./autofill/gemini.js";
@@ -50,7 +51,7 @@ function hasValidAccess(provided: unknown): boolean {
 }
 
 // Only data routes are gated; health, unknown paths (404) and CORS preflights are not.
-const PROTECTED_ROUTES = new Set(["/api/tailor", "/api/ats", "/api/verify", "/api/autofill/classify", "/api/autofill/draft"]);
+const PROTECTED_ROUTES = new Set(["/api/tailor", "/api/ats", "/api/verify", "/api/autofill/classify", "/api/autofill/draft", "/api/ai/check"]);
 
 app.get("/", async () => ({ service: "rezume-job-filler-api", status: "ok", health: "/api/health" }));
 
@@ -70,7 +71,11 @@ app.get("/api/health", async () => ({
     || (configuredProvider === "openai" && Boolean(process.env.OPENAI_API_KEY))
     || (configuredProvider === "gemini" && Boolean(process.env.GEMINI_API_KEY)),
   accessRequired: Boolean(accessToken),
+  model: configuredProvider === "gemini" ? geminiModel() : configuredProvider === "openai" ? (process.env.AI_MODEL?.trim() || "gpt-4o-mini") : "mock",
 }));
+
+// Protected: makes one tiny synthetic Gemini call (no user data) to prove the configured model works.
+app.get("/api/ai/check", async () => checkGemini());
 
 // Protected by the onRequest hook; lets the extension confirm its access token without sending resume data.
 app.get("/api/verify", async () => ({ status: "ok" }));

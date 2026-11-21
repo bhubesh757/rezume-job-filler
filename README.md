@@ -24,12 +24,13 @@ The app should help the user:
 | Resume data | A synthetic first-run profile is saved in `chrome.storage.local`. The editor has a browser `localStorage` fallback for web preview. Import supports PDF, DOCX, and text locally; extracted content is a draft for review. |
 | Builder/export | Three original preview templates, section reordering, structured profile editing, PDF and DOCX export. |
 | Tailored copy | Accepted suggestions are applied to a separate local version linked to the source profile and job description. The original profile stays unchanged; tailored copies can be exported separately. |
-| API | Fastify with `/api/health`, `/api/verify`, `/api/tailor`, `/api/ats`, and `/api/autofill/*`. Local on `127.0.0.1:8787`, or hosted (Render blueprint in `render.yaml`) with `HOST=0.0.0.0` and a required `API_ACCESS_TOKEN` sent as `x-rezume-access`. No database or user accounts. |
+| API | Fastify with `/api/health`, `/api/verify`, `/api/tailor`, `/api/ats`, and `/api/autofill/*`. Local on `127.0.0.1:8787`, or hosted (Render blueprint in `render.yaml`) with `HOST=0.0.0.0` and a required `API_ACCESS_TOKEN` sent as `x-rezume-access`. From v0.10 it also hosts accounts (Postgres) and the web app; see "Hosted web app". |
 | AI | `AI_PROVIDER=mock` (default, no key), `gemini` (default model `gemini-flash-lite-latest`, key in `GEMINI_API_KEY`), or `openai`. Keys live only in the API process. Tailoring output is validated against source facts and blocks invented degrees, certifications, leadership, tenure, awards, numbers and job-description keywords. |
 | ATS-style report | Deterministic phrase and small synonym matching with component scores, evidence, confidence, and caveats. No semantic score or employer ATS integration. |
 | Autofill | Scans the whole page (lazy sections, open shadow roots, same-origin and permitted cross-origin frames), maps fields to profile facts with scored rules, matches dropdown/radio/combobox options, reuses saved answers (matched by question intent), lists new questions so answers can be added and remembered, and can ask the API's AI to classify unmatched questions (question text only). Fills field by field with verification, a visual guide, progress, undo and "Go to field". Optional local form detection badges the toolbar icon. Excludes sensitive/legal/consent/CAPTCHA fields and checkboxes; never submits. |
 | Resume library | Every imported résumé file is kept byte-for-byte. Autofill offers three choices: **(1) tailor for this job**, where tailoring is optional and is followed by an ATS check, a name and a new draft linked to the source and the job; **(2) use an uploaded résumé as-is**; **(3) use a version tailored or edited in this app**. Originals and approved versions are never overwritten. Drafts must be approved before they can be attached. |
 | Résumé attach | Finds the résumé upload field on the page (not the cover letter, transcript or ID fields), attaches exactly the selected version, and verifies it. If the site refuses the file, the user is asked to attach it manually. Undo removes only a file the extension added. |
+| Hosted web app (v0.10) | `apps/web` (React + Vite), served by the API on the same origin. Sign in (emailed code, owner access token, or GitHub/Google/LinkedIn when configured; only `ALLOWED_EMAILS`), then manage résumés (versioned, 409 on stale saves), tailor copies (server-validated suggestions only), saved answers, applications with outcomes, and a job feed from company job boards (Greenhouse, Lever, Ashby public APIs) ranked by your résumé. Import the extension's JSON backup; export or delete everything. No billing. |
 | Application journey | Steps: Job → Résumé → Fill → Your turn → Sent. Shows a job card with the title, the company and a local skill-fit score (*N of M skills the post names*). While filling, a status pill on the page has a Stop button, and badges mark fields as *Filled for you* or *Needs you*. After the **user** submits, the extension watches for the site's confirmation and logs the application. The applications list shows what is in progress and what has been sent. |
 
 The implementation is a starting point for the user-visible workflows, not a production multi-user service. Product safeguards below remain requirements; see known gaps for features that are currently limited.
@@ -353,7 +354,25 @@ The API address and access token are entered in the extension (Tailor/ATS → **
 
 ## Deployment boundary
 
-Supported configurations: a personal extension with a local API, or the API on Render (`render.yaml`) with a generated `API_ACCESS_TOKEN`; the server refuses to start on a public host without a token. There is no account system or per-user isolation. Remote deployment and multi-user support require a reviewed bind/proxy setup, HTTPS, authentication or a private access gate, quotas, rate limits, data deletion and retention controls, and a privacy/security review. No cloud host or database is selected or provisioned.
+Supported configurations: a personal extension with a local API, or the service on Render (`render.yaml`) with a generated `API_ACCESS_TOKEN`; the server refuses to start on a public host without a token. The extension keeps using the access token; it does not sign in to accounts.
+
+## Hosted web app
+
+The same Render service serves the web app at `/` and its account API under `/api/account/*` and `/api/me/*`. There is no billing, plan, quota purchase or payment provider.
+
+**Turn it on (Render):**
+1. Sync the Blueprint (it adds the `rezume-db` Postgres database and wires `DATABASE_URL`; `SESSION_SECRET` is generated).
+2. In the service's Environment, set `PUBLIC_URL` to the service's `https://….onrender.com` address and `ALLOWED_EMAILS` to your email (the first address is the owner).
+3. Redeploy, open `PUBLIC_URL`, expand *Owner: sign in with the API access token*, and paste `API_ACCESS_TOKEN` (shown in the Render dashboard). `/api/health` reports `"accounts": true, "webApp": true` when everything is wired.
+4. Optional: `RESEND_API_KEY` + `MAIL_FROM` for emailed sign-in codes; `GITHUB_*`, `GOOGLE_*`, `LINKEDIN_*` client id/secret for OAuth (callback `<PUBLIC_URL>/api/account/oauth/<provider>/callback`).
+
+Render's free Postgres is time-limited. To keep your data, either upgrade that database or point `DATABASE_URL` at another Postgres (for example a free Neon database) and remove the `fromDatabase` link; use *Settings → Download my data* before switching.
+
+**Security model:** only `ALLOWED_EMAILS` can sign in (sign-in code requests answer the same for every address). Sign-in codes are 6 digits, expire in 10 minutes, lock after 5 wrong tries and are stored as HMACs; sessions are random 256-bit tokens in an `HttpOnly; SameSite=Lax` cookie (`Secure` on https), stored hashed, 30 days. Mutating requests need the `x-rezume-client: web` header (which other origins cannot send without passing CORS) and a matching `Origin`. Every query is scoped by the signed-in user, so other users' ids return 404. Tailored copies are built only from suggestions the server stored and validated; blocked suggestions are refused. The web app is served with a strict Content-Security-Policy. Deleting the account cascades to every table.
+
+**Job feed:** follow a company's public job board by name or link (`boards.greenhouse.io/<name>`, `jobs.lever.co/<name>`, `jobs.ashbyhq.com/<name>`). Postings are cached for an hour. Ranking (deterministic, documented in `apps/api/src/jobs/score.ts`): +3 per résumé skill named in the posting (max 8), +6 for a target role in the title, +3 location match, +2 remote when accepted, up to +3 for recency.
+
+**Local:** `pnpm dev:api` (with `ALLOWED_EMAILS=you@example.test` in `apps/api/.env`; without `DATABASE_URL` it uses PGlite in `.data/pglite` and prints sign-in codes to the console) and `pnpm dev:web` (Vite on :5174, proxies `/api`). Or `pnpm build:service` and open the API's address.
 
 ## Known limitations
 

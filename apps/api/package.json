@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "esbuild src/server.ts --bundle --platform=node --format=esm --external:fastify --external:@fastify/cors --external:dotenv --external:zod --outfile=dist/server.js",
+    "build": "esbuild src/server.ts --bundle --platform=node --format=esm --external:fastify --external:@fastify/cors --external:dotenv --external:zod --external:pg --external:@electric-sql/pglite --outfile=dist/server.js",
     "start": "node dist/server.js",
     "lint": "tsc -p tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -17,10 +17,13 @@
     "@rezume/contracts": "workspace:*",
     "dotenv": "^16.6.1",
     "fastify": "^5.6.1",
+    "pg": "^8.23.1",
     "zod": "^4.1.12"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16",
     "@types/node": "^24.10.0",
+    "@types/pg": "^8.23.1",
     "esbuild": "^0.25.12",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3"

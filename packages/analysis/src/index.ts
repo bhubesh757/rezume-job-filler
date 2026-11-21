@@ -186,3 +186,4 @@ export function findUnsupportedClaims(proposedText: string, sourceTexts: string[
   if (unsupportedNames.length) issues.push(`Proposed text contains proper-name-like term(s) absent from the source facts: ${unsupportedNames.join(", ")}.`);
   return issues;
 }
+export { applyTailoringSuggestion } from "./apply.js";

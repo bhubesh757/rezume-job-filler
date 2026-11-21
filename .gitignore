@@ -12,3 +12,6 @@ coverage/
 # Local screenshots may contain personal data
 Screenshot*.png
 Screencapture/
+
+# Local development database (PGlite)
+.data/

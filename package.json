@@ -6,12 +6,14 @@
   "scripts": {
     "dev": "pnpm --filter @rezume/extension dev",
     "dev:api": "pnpm --filter @rezume/api dev",
-    "build": "pnpm --filter @rezume/extension build && pnpm --filter @rezume/api build",
+    "build": "pnpm --filter @rezume/extension build && pnpm --filter @rezume/web build && pnpm --filter @rezume/api build",
+    "build:service": "pnpm --filter @rezume/web build && pnpm --filter @rezume/api build",
+    "dev:web": "pnpm --filter @rezume/web dev",
     "build:extension": "pnpm --filter @rezume/extension build",
     "package:extension": "pnpm --filter @rezume/extension package",
-    "lint": "pnpm --filter @rezume/extension lint && pnpm --filter @rezume/api lint",
-    "typecheck": "pnpm --filter @rezume/extension typecheck && pnpm --filter @rezume/api typecheck",
-    "test": "pnpm --filter @rezume/extension test && pnpm --filter @rezume/api test",
+    "lint": "pnpm --filter @rezume/extension lint && pnpm --filter @rezume/web lint && pnpm --filter @rezume/api lint",
+    "typecheck": "pnpm --filter @rezume/extension typecheck && pnpm --filter @rezume/web typecheck && pnpm --filter @rezume/api typecheck",
+    "test": "pnpm --filter @rezume/extension test && pnpm --filter @rezume/web test && pnpm --filter @rezume/api test",
     "security:bundle": "node scripts/scan-extension-bundle.mjs",
     "e2e": "pnpm --filter @rezume/extension e2e"
   },

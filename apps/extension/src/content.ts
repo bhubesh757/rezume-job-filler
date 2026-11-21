@@ -538,7 +538,23 @@ async function chooseFromMenu(fieldId: string, start: HTMLElement, value: string
     try {
       if (el.isConnected) {
         if (typed) typeInto(el as HTMLInputElement, typedBefore);
-        if (menuOpen(el, before)) press(el, "Escape");
+        // We typed into a searchable input and are giving up: leave it the way a person would, so a pending
+        // search can't reopen the menu after we return.
+        // (A page without system focus — background tab, headless — gets no native blur events, so send them too.)
+        if (typed && isInput(el)) {
+          const view = viewOf(el) as Realm;
+          el.blur();
+          el.dispatchEvent(new view.FocusEvent("blur"));
+          el.dispatchEvent(new view.FocusEvent("focusout", { bubbles: true, composed: true }));
+          await pause(80);
+        }
+        if (menuOpen(el, before)) { press(el, "Escape"); await pause(80); }
+        // Not every widget honours Escape: a searchable input closes on blur, a click-toggled control on a second click.
+        if (menuOpen(el, before)) {
+          if (isInput(el)) el.blur();
+          else if (!isSubmitLike(el)) el.click();
+          await pause(80);
+        }
       }
     } catch { /* best effort */ }
     throw error;

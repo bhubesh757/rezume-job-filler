@@ -13,10 +13,10 @@ import { AiError, classifiableFields, classifyUnknownFields, mappingsToCandidate
 import type { NewQuestion } from "./new-questions";
 import { ApplicationsSummary, JobCard, SentWatch, StepBar, type PageJob, type StepState } from "../application/Journey";
 import { jobFit } from "../application/jobFit";
-import { loadApplications, markSubmitted, removeApplication, saveApplications, setNotes, setOutcome, upsertApplication, type ApplicationRecord } from "../application/tracker";
+import { loadApplications, markSubmitted, postingKey, removeApplication, saveApplications, setNotes, setOutcome, upsertApplication, type ApplicationRecord } from "../application/tracker";
 import { friendlyConnectionError, isStaleBuild, PANEL_BUILD } from "./connection";
 import { isSensitiveQuestion, markWrong, recordCorrection } from "./corrections";
-import type { AnswerSource, ContinueResult, UserEdit } from "./contracts";
+import type { AnswerSource, ContinueResult, OpenApplicationResult, UserEdit } from "./contracts";
 import "../../autofill.css";
 
 interface AutofillPanelProps {
@@ -44,6 +44,17 @@ async function continueOnPage(): Promise<ContinueResult> {
     const raw = (await runtime.sendMessage({ type: "RJF_CONTINUE_ACTIVE_TAB" })) as Record<string, unknown> | undefined;
     if (raw?.ok === true) return { ok: true, clicked: typeof raw.clicked === "string" ? raw.clicked : undefined };
     return { ok: false, reason: typeof raw?.reason === "string" ? raw.reason : typeof raw?.error === "string" ? raw.error : "The page did not move on. Click Next yourself." };
+  } catch (error) { return { ok: false, reason: friendlyConnectionError(error) }; }
+}
+
+/** Asks the page to press the posting's Apply control (to open the form only). Never throws. */
+async function openOnPage(): Promise<OpenApplicationResult> {
+  const runtime = extensionRuntime();
+  if (!runtime) return { ok: false, reason: "Open this panel from the installed Chrome extension." };
+  try {
+    const raw = (await runtime.sendMessage({ type: "RJF_OPEN_APPLICATION_ACTIVE_TAB" })) as Record<string, unknown> | undefined;
+    if (raw?.ok === true) return { ok: true, clicked: typeof raw.clicked === "string" ? raw.clicked : undefined, navigating: raw.navigating === true };
+    return { ok: false, alreadyOpen: raw?.alreadyOpen === true, reason: typeof raw?.reason === "string" ? raw.reason : typeof raw?.error === "string" ? raw.error : "Could not open the application. Press Apply yourself." };
   } catch (error) { return { ok: false, reason: friendlyConnectionError(error) }; }
 }
 
@@ -121,6 +132,10 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
   const [finished, setFinished] = useState(false);
   const [captured, setCaptured] = useState<Array<{ fieldId: string; question: string; value: string; keep: boolean }>>([]);
   const stopRef = useRef(false);
+  const detectedRef = useRef(0);
+  const [postingCheck, setPostingCheck] = useState(0);
+  /** Postings where Apply was already pressed (or refused) in this panel session, so it is never repeated. */
+  const openTried = useRef(new Set<string>());
   const [aiNote, setAiNote] = useState<{ state: "thinking" | "unavailable"; text: string } | undefined>();
   const scanGen = useRef(0);
   const [fileFields, setFileFields] = useState<FileFieldDescriptor[]>([]);
@@ -142,7 +157,12 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
     void loadApplications().then(setApplications);
     const runtime = (globalThis as typeof globalThis & { chrome?: { runtime?: { onMessage?: { addListener(l: (m: Record<string, unknown>) => void): void; removeListener(l: (m: Record<string, unknown>) => void): void } } } }).chrome?.runtime;
     const listener = (message: Record<string, unknown>) => {
-      if (message.type === "RJF_FORM_DETECTED") setDetected(typeof message.count === "number" ? message.count : 0);
+      if (message.type === "RJF_FORM_DETECTED") {
+        const count = typeof message.count === "number" ? message.count : 0;
+        setDetected(count); detectedRef.current = count;
+        // A page in the active tab with no form yet: maybe a job posting whose Apply button opens the form.
+        if (count === 0 && message.active === true) setPostingCheck((n) => n + 1);
+      }
       if (message.type === "RJF_STOP_REQUESTED") stopRef.current = true; // "Stop" on the page's status pill
     };
     runtime?.onMessage?.addListener(listener);
@@ -300,6 +320,37 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
     if (detected > 0 && status === "idle" && !fields.length && settings.autoDetect) { void scan(false); if (!pageJob) void readJob(true); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detected]);
+
+  // Job posting without a form: press its Apply button (opt-out setting), then the form is scanned when it appears.
+  useEffect(() => {
+    if (!postingCheck || !settings.autoDetect || !settings.autoOpenApply || status !== "idle" || fields.length) return;
+    void autoOpenApplication();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [postingCheck]);
+
+  async function autoOpenApplication() {
+    let job: PageJob | undefined;
+    try { job = (await send({ type: "RJF_JOB_INFO_ACTIVE_TAB" })).job as PageJob | undefined; } catch { return; }
+    // Only on a page that reads like one job posting, and only once per posting.
+    if (!job?.url || (job.description ?? "").length < 300) return;
+    const key = postingKey(job.url);
+    if (openTried.current.has(key)) return;
+    openTried.current.add(key);
+    if (job.title || job.description) setPageJob(job);
+    const result = await openOnPage();
+    if (!result.ok) {
+      if (!result.alreadyOpen && result.reason) setNotice(result.reason);
+      return;
+    }
+    setNotice(`Pressed “${result.clicked ?? "Apply"}” to open the application. I’ll read the form as soon as it appears; nothing is filled until you choose Fill, and you submit it yourself.`);
+    pageStatus({ text: "Opening the application…", tone: "work" });
+    if (result.navigating) return; // the new page is checked when it finishes loading
+    for (let i = 0; i < 8 && detectedRef.current === 0; i++) {
+      await wait(1000);
+      await extensionRuntime()?.sendMessage({ type: "RJF_DETECT_ACTIVE_TAB" }).catch(() => undefined);
+    }
+    if (detectedRef.current === 0) setNotice(`Pressed “${result.clicked ?? "Apply"}”, but no application form appeared yet. If the site asks you to sign in or choose an option, do that, then press Scan.`);
+  }
 
   function update(fieldId: string, patch: Partial<AutofillCandidate>) {
     setCandidates((current) => current.map((c) => (c.fieldId === fieldId ? { ...c, ...patch } : c)));
@@ -725,6 +776,7 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
       <details className="autofill-settings">
         <summary>Autofill settings</summary>
         <label><input type="checkbox" checked={settings.autoDetect} onChange={(e) => void changeSettings({ autoDetect: e.currentTarget.checked })} /> Spot application forms automatically (checked on this device; shows a badge on the icon)</label>
+        <label><input type="checkbox" checked={settings.autoOpenApply} disabled={!settings.autoDetect} onChange={(e) => void changeSettings({ autoOpenApply: e.currentTarget.checked })} /> Open the application automatically: on a job posting, press its Apply button and scan the form that opens (once per posting). Never presses one-click apply, “Apply with LinkedIn”-style buttons, or anything that sends the form.</label>
         <label><input type="checkbox" checked={settings.autoContinue} onChange={(e) => void changeSettings({ autoContinue: e.currentTarget.checked })} /> Continue to the next page automatically: after every field on a page is filled and checked, press its Next / Continue button (up to {MAX_PAGES} pages). Never presses Submit, Apply, Send or Finish.</label>
         <label><input type="checkbox" checked={settings.useAi} onChange={(e) => void changeSettings({ useAi: e.currentTarget.checked })} /> Use AI: match questions the rules can’t place (sends question text only) and offer “Draft with AI” on open questions (sends only profile facts related to that question and the Tailor job description — never your name, email, phone, address or links)</label>
       </details>
@@ -732,7 +784,7 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
       <ul className="autofill-safety">
         <li>Passwords, IDs, payment, demographic, legal and consent questions are never filled or saved.</li>
         <li>Existing values are left alone unless you choose to replace them.</li>
-        <li>You submit the application yourself. Submit, Apply, Send and Finish buttons are never pressed.</li>
+        <li>You submit the application yourself. Submit, Send and Finish buttons, and any Apply button on a form you’re filling, are never pressed.</li>
       </ul>
     </section>
   );

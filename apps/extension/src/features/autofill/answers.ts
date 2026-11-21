@@ -10,8 +10,10 @@ export interface AutofillSettings extends AutofillSettingsV08 {
   autoDetect: boolean;
   /** Ask the configured API (question text only, never your values) about fields the rules could not match. */
   useAi: boolean;
+  /** On a job posting, press its Apply button to open the form, then scan it (needs autoDetect). Never submits. */
+  autoOpenApply: boolean;
 }
-export const DEFAULT_SETTINGS: AutofillSettings = { autoDetect: true, useAi: true, autoContinue: DEFAULT_AUTO_CONTINUE };
+export const DEFAULT_SETTINGS: AutofillSettings = { autoDetect: true, useAi: true, autoContinue: DEFAULT_AUTO_CONTINUE, autoOpenApply: true };
 
 type StorageArea = { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> };
 function area(): StorageArea | undefined {

@@ -47,6 +47,7 @@ const FORWARDED: Record<string, string> = {
   RJF_MARK_ACTIVE_TAB: "RJF_MARK_FIELDS",
   RJF_SUBMISSION_ACTIVE_TAB: "RJF_CHECK_SUBMISSION",
   RJF_CONTINUE_ACTIVE_TAB: "RJF_CONTINUE_PAGE",
+  RJF_OPEN_APPLICATION_ACTIVE_TAB: "RJF_OPEN_APPLICATION",
   RJF_USER_EDITS_ACTIVE_TAB: "RJF_USER_EDITS",
 };
 /** Page-level actions answered by the top frame only. */
@@ -159,6 +160,10 @@ async function routeToPage(message: Record<string, unknown>) {
   const prefix = (frameId: number, list: unknown) =>
     Array.isArray(list) ? (list as Array<Record<string, unknown>>).map((r) => ({ ...r, fieldId: `${frameId}${SEP}${String(r.fieldId)}` })) : [];
 
+  if (action === "RJF_OPEN_APPLICATION") {
+    // Top frame only; the page engine decides (one Apply control, never one that sends or one-click applies).
+    return (await send(tabId, 0, { type: action })) ?? { ok: false, reason: "The page did not respond. Press Apply yourself." };
+  }
   if (action === "RJF_CONTINUE_PAGE") {
     // Top frame only; the page engine decides (one visible Next/Continue, never submit-like, fields verified).
     return (await send(tabId, 0, { type: action })) ?? { ok: false, reason: "The page did not respond. Click Next yourself." };
@@ -199,6 +204,11 @@ api?.runtime.onMessage.addListener((message, _sender, respond) => {
   const type = String(message.type);
   // The panel checks it is talking to the background from the same build (a stale worker keeps old code).
   if (type === "RJF_PING_BACKGROUND") { respond({ ok: true, build: BUILD }); return false; }
+  // The panel asks for a fresh form check on the active tab (e.g. after pressing Apply opened the form in-page).
+  if (type === "RJF_DETECT_ACTIVE_TAB") {
+    void api?.tabs.query({ active: true, lastFocusedWindow: true }).then(([tab]) => (tab?.id !== undefined ? detect(tab.id, tab.url, true) : undefined)).finally(() => respond({ ok: true }));
+    return true;
+  }
   if (!Object.hasOwn(FORWARDED, type)) {
     // A newer panel asking an older background: answer instead of leaving Chrome's "Receiving end does not exist".
     if (/^RJF_[A-Z_]+_ACTIVE_TAB$/.test(type)) { respond({ ok: false, stale: true, error: STALE_MESSAGE }); return false; }
@@ -225,7 +235,7 @@ function detectApplicationForm() {
   return { count: controls.length, isApplication: signals && contact && controls.length >= 3 };
 }
 
-async function detect(tabId: number, url?: string) {
+async function detect(tabId: number, url?: string, active?: boolean) {
   if (!api?.action?.setBadgeText || (url && BLOCKED_URL.test(url))) return;
   try {
     const settings = (await api.storage?.local?.get("rezume.autofill.settings.v1"))?.["rezume.autofill.settings.v1"] as { autoDetect?: boolean } | undefined;
@@ -235,11 +245,12 @@ async function detect(tabId: number, url?: string) {
     const count = found.reduce((n, r) => n + (r?.count ?? 0), 0);
     await api.action.setBadgeText({ tabId, text: found.length ? String(Math.min(count, 99)) : "" });
     if (found.length) await api.action.setBadgeBackgroundColor?.({ tabId, color: "#176b57" });
-    await api.runtime.sendMessage?.({ type: "RJF_FORM_DETECTED", tabId, count: found.length ? count : 0 }).catch(() => undefined);
+    const isActive = active === true;
+    await api.runtime.sendMessage?.({ type: "RJF_FORM_DETECTED", tabId, active: isActive, url: url ?? "", count: found.length ? count : 0 }).catch(() => undefined);
   } catch {
     // No site access yet (the user has not allowed it) or a restricted page: stay silent.
   }
 }
 
-api?.tabs.onUpdated?.addListener((tabId, info, tab) => { if (info.status === "complete") void detect(tabId, tab.url); });
-api?.tabs.onActivated?.addListener(({ tabId }) => { void detect(tabId); });
+api?.tabs.onUpdated?.addListener((tabId, info, tab) => { if (info.status === "complete") void detect(tabId, tab.url, tab.active); });
+api?.tabs.onActivated?.addListener(({ tabId }) => { void detect(tabId, undefined, true); });

@@ -1,12 +1,13 @@
 // Rezume Job Filler — page engine (content script).
 // Injected only when the user scans, fills or undoes from the side panel. It never submits forms, never clicks
-// submit-like buttons, presses Next/Continue only when the user turned that on (RJF_CONTINUE_PAGE), and never
+// submit-like buttons, presses Next/Continue only when the user turned that on (RJF_CONTINUE_PAGE), presses a job
+// posting's Apply control only to OPEN the form when the user turned that on (RJF_OPEN_APPLICATION), and never
 // sends page values anywhere except back to the panel.
 // Bundled on its own as content.js (a classic script): import only modules no other entry imports.
 import type { AttachResumeRequest, AttachResumeResult, FileFieldDescriptor } from "./features/library/types";
 import { inferChoiceKey, norm as normChoice, pickOption, searchTerms, type ChoiceKey } from "./features/autofill/option-pick";
-import { classifyNavButton } from "./features/autofill/page-nav";
-import type { ContinueResult, UserEdit } from "./features/autofill/contracts";
+import { classifyNavButton, pickApplyEntry, type ApplyControl } from "./features/autofill/page-nav";
+import type { ContinueResult, OpenApplicationResult, UserEdit } from "./features/autofill/contracts";
 
 type FieldKind = "text" | "textarea" | "select" | "radio" | "checkbox" | "combobox";
 
@@ -1193,6 +1194,63 @@ function continuePage(): ContinueResult {
   return { ok: true, clicked: text };
 }
 
+/** True when the page already shows an application form (3+ visible fields including a contact field). */
+function applicationFormVisible(): boolean {
+  let count = 0; let contact = false;
+  for (const root of roots()) {
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>("input, select, textarea"))) {
+      const type = (el as HTMLInputElement).type?.toLowerCase();
+      if (["hidden", "submit", "button", "reset", "image", "search"].includes(type) || !isVisible(el) || el.closest("[data-rjf-pill], [data-rjf-guide], [data-rjf-badges]")) continue;
+      count += 1;
+      if (/e-?mail|first.?name|last.?name|full.?name|phone/i.test(`${el.getAttribute("name")} ${el.id} ${el.getAttribute("autocomplete")} ${el.getAttribute("aria-label")} ${el.getAttribute("placeholder")} ${(el as HTMLInputElement).type}`)) contact = true;
+    }
+  }
+  return count >= 3 && contact;
+}
+
+/**
+ * On a job posting, presses the single Apply control that opens the application form. Never presses a control
+ * that would send a form, apply in one click, or share a profile from another site; refuses when unsure.
+ * A link to another page is followed in this tab (no pop-ups); in-page buttons are clicked.
+ */
+function openApplication(): OpenApplicationResult {
+  if (applicationFormVisible()) return { ok: false, alreadyOpen: true, reason: "The application form is already open." };
+  const els: HTMLElement[] = [];
+  const controls: ApplyControl[] = [];
+  for (const root of roots()) {
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>("a[href], button, input[type=button], input[type=submit], [role=button], [role=link]"))) {
+      if (el.closest("[data-rjf-pill], [data-rjf-guide], [data-rjf-badges]") || !isVisible(el)) continue;
+      if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") continue;
+      let href: string | undefined;
+      if (tag(el) === "A") {
+        const raw = el.getAttribute("href") ?? "";
+        if (/^\s*(javascript:|mailto:|tel:)/i.test(raw)) continue;
+        if (!/^\s*#/.test(raw)) {
+          try { const url = new URL(raw, location.href); if (!/^https?:$/.test(url.protocol)) continue; href = url.href; } catch { continue; }
+        }
+      }
+      const form = (el as HTMLButtonElement).form ?? el.closest("form");
+      const submitType = tag(el) === "INPUT" ? (el as HTMLInputElement).type === "submit" : tag(el) === "BUTTON" ? (el as HTMLButtonElement).type === "submit" : false;
+      const formHasInputs = Boolean(form && Array.from(form.querySelectorAll<HTMLElement>("input, select, textarea")).some((f) => !["hidden", "submit", "button", "reset", "image"].includes((f as HTMLInputElement).type?.toLowerCase()) && isVisible(f)));
+      els.push(el);
+      controls.push({ text: controlText(el), href, submitsForm: submitType && formHasInputs });
+    }
+  }
+  const pick = pickApplyEntry(controls);
+  if (!pick.ok) return { ok: false, reason: pick.reason };
+  const el = els[pick.index];
+  const text = controls[pick.index].text;
+  const href = controls[pick.index].href;
+  if (href && href.replace(/#.*$/, "") !== location.href.replace(/#.*$/, "")) {
+    // Follow the link in this tab: a new tab would leave the panel on the old page, and pop-ups get blocked.
+    location.assign(href);
+    return { ok: true, clicked: text, navigating: true };
+  }
+  el.scrollIntoView({ block: "center", behavior: "auto" });
+  el.click();
+  return { ok: true, clicked: text, navigating: false };
+}
+
 /** Answers the user typed on this page (non-sensitive, scanned fields only), for "Remember answers". */
 function capture() {
   return [...state.fields.entries()]
@@ -1420,6 +1478,13 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
       let result: ContinueResult;
       try { result = window === window.top ? continuePage() : { ok: false, reason: "Only the main page can move to the next step." }; }
       catch { result = { ok: false, reason: "Could not move to the next page. Click Next yourself." }; }
+      respond(result);
+      return false;
+    }
+    if (type === "RJF_OPEN_APPLICATION") {
+      let result: OpenApplicationResult;
+      try { result = window === window.top ? openApplication() : { ok: false, reason: "Only the main page can open the application." }; }
+      catch { result = { ok: false, reason: "Could not open the application. Press Apply yourself." }; }
       respond(result);
       return false;
     }

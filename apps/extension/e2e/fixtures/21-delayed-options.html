@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Tidewater Health</title>
+<style>body{font:15px Georgia,serif;margin:2rem auto;max-width:520px}.cb{position:relative}.cb [role=combobox]{border:1px solid #888;padding:.5rem;cursor:pointer;background:#fff;min-height:1.2em}
+.list{display:none;position:absolute;left:0;right:0;border:1px solid #888;background:#fff;margin:0;padding:0;list-style:none;z-index:2}.list.open{display:block}
+.list li{padding:.4rem .6rem}.list .loading{color:#777;font-style:italic}[role=option][aria-selected=true]{background:#def}input{width:100%;padding:.5rem;box-sizing:border-box}</style></head>
+<body><h2>Clinical Systems Engineer</h2><form id="f">
+<label for="dl-email">Email</label><input id="dl-email" type="email">
+<div id="country-lbl" style="margin-top:1rem">Country</div>
+<div class="cb"><div role="combobox" id="country-cb" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-controls="country-list" aria-labelledby="country-lbl"></div>
+<ul role="listbox" id="country-list" class="list" aria-labelledby="country-lbl"></ul></div>
+<p><button type="submit">Submit</button></p></form>
+<script>
+// Options are fetched lazily: opening shows "Loading…" (not an option) and the real options arrive ~800ms later.
+var cb=document.getElementById("country-cb"),ls=document.getElementById("country-list"),loaded=false,timer=null;
+var NAMES=["Brazil","Canada","India","Mexico","United States of America"];
+function open(o){ls.classList.toggle("open",o);cb.setAttribute("aria-expanded",o);
+  if(o&&!loaded){ls.innerHTML='<li class="loading">Loading…</li>';clearTimeout(timer);timer=setTimeout(function(){
+    ls.innerHTML=NAMES.map(function(n,i){return '<li role="option" id="dl-o'+i+'">'+n+'</li>';}).join("");loaded=true;},800);}}
+cb.addEventListener("click",function(){open(!ls.classList.contains("open"));});
+cb.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "||e.key==="ArrowDown"){e.preventDefault();open(true);}});
+ls.addEventListener("click",function(e){var o=e.target.closest("[role=option]");if(!o)return;
+ [].forEach.call(ls.querySelectorAll("[role=option]"),function(x){x.removeAttribute("aria-selected");});
+ o.setAttribute("aria-selected","true");cb.textContent=o.textContent;open(false);});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#dl-email":"email","#country-cb":"country"},"expectedValues":{"#country-cb":"United States of America"},"notes":"ARIA div combobox whose options load ~800ms after it is opened (a 'Loading…' row without role=option shows meanwhile). The engine must wait for options rather than give up after a fixed short pause."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

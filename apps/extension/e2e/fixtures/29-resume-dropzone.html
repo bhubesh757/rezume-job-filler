@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Ember &amp; Vale Design</title>
+<style>body{font:15px system-ui,sans-serif;margin:2rem auto;max-width:540px}.q{font-weight:600;margin:1.2rem 0 .4rem}input[type=email]{width:100%;padding:.5rem;box-sizing:border-box}
+.dropzone{display:block;border:2px dashed #8a94a6;border-radius:10px;padding:1.4rem;text-align:center;color:#334;cursor:pointer;background:#f7f9fc}
+.dropzone.drag{background:#e8f0ff;border-color:#3a6fd8}.dropzone .picked{display:block;margin-top:.5rem;font-weight:600;color:#1d6b3a}</style></head>
+<body><h2>Product Designer</h2><form id="f">
+<label class="q" for="dz-email" style="display:block">Email</label><input id="dz-email" type="email">
+<div class="q" id="resume-q">Resume</div>
+<label class="dropzone" id="resume-dz" for="resume-file" aria-describedby="resume-q">
+  <strong>Drop your résumé here</strong> or <u>browse</u><br><small>PDF or DOCX, up to 5 MB</small>
+  <span class="picked" id="resume-picked"></span>
+  <input type="file" id="resume-file" name="resume" accept="application/pdf,.pdf,.docx" style="display:none">
+</label>
+<div class="q" id="cover-q">Cover letter (optional)</div>
+<div class="dropzone" id="cover-dz" role="button" tabindex="0" aria-labelledby="cover-q">
+  <strong>Drop a cover letter</strong> or <u>browse</u><span class="picked" id="cover-picked"></span>
+  <input type="file" id="cover-file" name="cover_letter" accept=".pdf,.docx" hidden>
+</div>
+<p><button type="submit">Submit application</button></p></form>
+<script>
+// Styled dropzones that hide the real <input type=file>. The résumé zone is a <label for>, the cover-letter zone
+// is a div that forwards clicks. Both accept drag-and-drop and show the picked file name.
+function zone(dz,input,out){
+  dz.addEventListener("click",function(e){if(dz.tagName!=="LABEL"&&e.target!==input)input.click();});
+  dz.addEventListener("dragover",function(e){e.preventDefault();dz.classList.add("drag");});
+  dz.addEventListener("dragleave",function(){dz.classList.remove("drag");});
+  dz.addEventListener("drop",function(e){e.preventDefault();dz.classList.remove("drag");if(e.dataTransfer&&e.dataTransfer.files.length){input.files=e.dataTransfer.files;input.dispatchEvent(new Event("change",{bubbles:true}));}});
+  input.addEventListener("change",function(){var f=input.files&&input.files[0];out.textContent=f?f.name:"";});
+}
+zone(document.getElementById("resume-dz"),document.getElementById("resume-file"),document.getElementById("resume-picked"));
+zone(document.getElementById("cover-dz"),document.getElementById("cover-file"),document.getElementById("cover-picked"));
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#dz-email":"email"},"fileFields":{"#resume-file":true,"#cover-file":false},"attach":{"selector":"#resume-file","fileName":"Jordan_Avery_Resume.docx","untouched":["#cover-file"],"replaceBeforeUndo":"My_Own_Upload.pdf"},"checks":{"dropzone shows the attached filename":"document.getElementById('resume-picked').textContent === 'Jordan_Avery_Resume.docx'","cover letter dropzone untouched":"document.getElementById('cover-picked').textContent === ''"},"notes":"The résumé input is display:none inside a visible <label for> dropzone and must still be found (looksLikeResume=true) and attached. The cover-letter dropzone may or may not be reported but must not look like a résumé and must stay empty. Before undo the harness replaces the file with the user's own (My_Own_Upload.pdf); undo must leave the user's file alone."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

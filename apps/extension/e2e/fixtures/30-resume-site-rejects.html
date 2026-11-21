@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Granite Peak Insurance</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:540px}label{display:block;margin:1rem 0 .3rem;font-weight:600}input[type=email]{width:100%;padding:.5rem;box-sizing:border-box}.err{color:#b00020;font-size:13px;min-height:1.2em}.ok{color:#1d6b3a;font-size:13px}</style></head>
+<body><h2>Actuarial Developer</h2><form id="f">
+<label for="rj-email">Email</label><input id="rj-email" type="email">
+<label for="resume">Upload your resume (PDF only, max 1 MB) *</label><input type="file" id="resume" name="resume" accept=".pdf" required>
+<div id="resume-msg" class="err" role="alert"></div>
+<label for="cover">Cover letter</label><input type="file" id="cover" name="cover" accept=".pdf">
+<p><button type="submit">Submit application</button></p></form>
+<script>
+// Strict site-side validation: wrong type or oversize files are rejected and the input is cleared.
+var resume=document.getElementById("resume"),msg=document.getElementById("resume-msg");
+resume.addEventListener("change",function(){
+  var f=resume.files&&resume.files[0];if(!f){msg.textContent="";return;}
+  if(!/\.pdf$/i.test(f.name)||f.type!=="application/pdf"){msg.className="err";msg.textContent="Only PDF files are accepted.";resume.value="";return;}
+  if(f.size>1048576){msg.className="err";msg.textContent="File is too large (max 1 MB).";resume.value="";return;}
+  msg.className="ok";msg.textContent="Uploaded "+f.name;
+});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#rj-email":"email"},"fileFields":{"#resume":true,"#cover":false},"attach":[{"selector":"#resume","fileName":"Jordan_Avery_Resume.txt","mimeType":"text/plain","expect":"manual","untouched":["#cover"]},{"selector":"#resume","fileName":"Jordan_Avery_Resume.pdf","sizeBytes":1572864,"expect":"manual","untouched":["#cover"]}],"checks":{"resume input empty after rejections":"document.getElementById('resume').files.length === 0"},"notes":"The site clears the input for a non-PDF and for a file over 1 MB. Each attach must come back ok:false, manual:true with a readable reason (refusing up front because of accept=.pdf is also fine) — never a false success. Cover letter stays empty."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

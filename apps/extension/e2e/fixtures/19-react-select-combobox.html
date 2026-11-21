@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Quillfeather Analytics</title>
+<style>body{font:15px system-ui,sans-serif;margin:2rem auto;max-width:540px}label{display:block;margin:1rem 0 .3rem}input[type=email]{width:100%;padding:.5rem;box-sizing:border-box}
+.rs{position:relative}.rs-control{display:flex;align-items:center;min-height:38px;border:1px solid #ccc;border-radius:4px;padding:0 8px;cursor:text;background:#fff}
+.rs-vc{position:relative;flex:1;display:grid}.rs-vc>*{grid-area:1/1}.rs-ph{color:#888}.rs-sv{color:#222}
+.rs-input{border:0;outline:0;padding:0;margin:0;font:inherit;background:transparent;min-width:2px;width:100%}
+.rs-menu{position:absolute;top:100%;left:0;right:0;margin-top:4px;background:#fff;border:1px solid #ccc;border-radius:4px;box-shadow:0 4px 11px rgba(0,0,0,.1);z-index:5;max-height:220px;overflow:auto}
+.rs-option{padding:8px 12px;cursor:default}.rs-option:hover{background:#deebff}.rs-none{padding:8px 12px;color:#999;text-align:center}</style></head>
+<body><h2>Data Platform Engineer</h2><form id="f">
+<label for="rs-email">Email address</label><input id="rs-email" type="email" name="email">
+<label id="country-label" for="country-input">Country *</label>
+<div class="rs" id="country-select">
+  <div class="rs-control" id="country-control">
+    <div class="rs-vc">
+      <div class="rs-ph" id="country-placeholder">Select...</div>
+      <div class="rs-sv" id="country-value"></div>
+      <input class="rs-input" id="country-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-labelledby="country-label" autocomplete="off" spellcheck="false">
+    </div>
+  </div>
+  <input type="hidden" name="country" value="">
+</div>
+<p><button type="submit">Submit application</button></p></form>
+<script>
+// Mimics react-select: the menu only exists while open, renders ~120ms after typing / ArrowDown,
+// is destroyed on blur (which also clears the typed text), and the chosen value lives in a sibling div.
+var OPTIONS=["Canada","India","United Kingdom","United States Minor Outlying Islands","United States of America"];
+var input=document.getElementById("country-input"),sv=document.getElementById("country-value"),ph=document.getElementById("country-placeholder"),
+    box=document.getElementById("country-select"),hidden=document.querySelector("input[name=country]"),menu=null,timer=null;
+function close(){clearTimeout(timer);if(menu){menu.remove();menu=null;}input.setAttribute("aria-expanded","false");input.removeAttribute("aria-controls");}
+function render(){
+  if(menu){menu.remove();menu=null;}
+  var q=input.value.trim().toLowerCase();
+  var list=OPTIONS.filter(function(o){return o.toLowerCase().indexOf(q)!==-1;});
+  menu=document.createElement("div");menu.className="rs-menu";menu.id="country-listbox";menu.setAttribute("role","listbox");
+  if(!list.length){var n=document.createElement("div");n.className="rs-none";n.textContent="No options";menu.appendChild(n);}
+  list.forEach(function(o,i){var d=document.createElement("div");d.className="rs-option";d.setAttribute("role","option");d.id="country-option-"+i;d.textContent=o;
+    d.addEventListener("mousedown",function(e){e.preventDefault();});d.addEventListener("click",function(){choose(o);});menu.appendChild(d);});
+  box.appendChild(menu);input.setAttribute("aria-expanded","true");input.setAttribute("aria-controls","country-listbox");
+  ph.hidden=Boolean(input.value||sv.textContent);sv.hidden=Boolean(input.value);
+}
+function schedule(){clearTimeout(timer);timer=setTimeout(function(){if(document.activeElement===input)render();},120);}
+function choose(o){sv.textContent=o;sv.hidden=false;ph.hidden=true;hidden.value=o;input.value="";close();}
+input.addEventListener("input",function(){ph.hidden=true;sv.hidden=Boolean(input.value);schedule();});
+input.addEventListener("keydown",function(e){
+  if(e.key==="ArrowDown"&&!menu){e.preventDefault();schedule();}
+  else if(e.key==="Enter"&&menu){var f=menu.querySelector("[role=option]");e.preventDefault();if(f)f.click();}
+  else if(e.key==="Escape")close();});
+input.addEventListener("blur",function(){close();input.value="";sv.hidden=false;ph.hidden=Boolean(sv.textContent);});
+document.getElementById("country-control").addEventListener("mousedown",function(e){if(e.target!==input)e.preventDefault();input.focus();schedule();});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#rs-email":"email","#country-value":"country"},"expectedValues":{"#country-value":"United States of America"},"checks":{"hidden form value carries the chosen country":"document.querySelector('input[name=country]').value === 'United States of America'","no wrong US territory chosen":"!document.getElementById('country-value').textContent.includes('Minor Outlying')"},"notes":"react-select style searchable input[role=combobox]. Menu exists only while open (aria-controls appears then), renders ~120ms after typing or ArrowDown, closes and clears typed text on blur. Chosen value shows in the sibling #country-value div and the input is emptied, so verification must read the sibling. Profile country 'United States' must resolve to 'United States of America', not 'United States Minor Outlying Islands' (which sorts first)."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

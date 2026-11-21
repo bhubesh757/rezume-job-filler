@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Fjordline Maritime</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:540px}label,.lbl{display:block;margin:1rem 0 .3rem}.cb{position:relative}.cb [role=combobox]{border:1px solid #888;padding:.5rem;cursor:pointer;background:#fff;min-height:1.2em}
+.cb [role=listbox]{display:none;position:absolute;left:0;right:0;border:1px solid #888;background:#fff;margin:0;padding:0;list-style:none;z-index:2}.cb [role=listbox].open{display:block}[role=option]{padding:.4rem .6rem}
+input[type=email]{width:100%;padding:.5rem;box-sizing:border-box}
+.rs{position:relative}.rs-control{display:flex;min-height:36px;border:1px solid #ccc;border-radius:4px;padding:0 8px;align-items:center}.rs-vc{display:grid;flex:1}.rs-vc>*{grid-area:1/1}.rs-ph{color:#888}
+.rs-input{border:0;outline:0;font:inherit;width:100%;background:transparent}.rs-menu{position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #ccc;z-index:5}.rs-option,.rs-none{padding:8px 12px}.rs-none{color:#999;text-align:center}</style></head>
+<body><h2>Deck Systems Technician (Nordics only)</h2><form id="f">
+<label for="nm-email">Email</label><input id="nm-email" type="email">
+<div class="lbl" id="country-lbl">Country</div>
+<div class="cb"><div role="combobox" id="country-cb" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-controls="country-list" aria-labelledby="country-lbl"></div>
+<ul role="listbox" id="country-list" aria-labelledby="country-lbl"><li role="option">Denmark</li><li role="option">Finland</li><li role="option">Norway</li><li role="option">Sweden</li></ul></div>
+<label id="res-label" for="res-input">Country of residence</label>
+<div class="rs" id="res-select"><div class="rs-control" id="res-control"><div class="rs-vc"><div class="rs-ph" id="res-ph">Select...</div><div id="res-value"></div>
+<input class="rs-input" id="res-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-labelledby="res-label" autocomplete="off"></div></div></div>
+<p><button type="submit">Submit</button></p></form>
+<script>
+var cb=document.getElementById("country-cb"),ls=document.getElementById("country-list");
+function open(o){ls.classList.toggle("open",o);cb.setAttribute("aria-expanded",o);}
+cb.addEventListener("click",function(){open(!ls.classList.contains("open"));});
+cb.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "||e.key==="ArrowDown"){e.preventDefault();open(true);}});
+ls.addEventListener("click",function(e){var o=e.target.closest("[role=option]");if(!o)return;cb.textContent=o.textContent;open(false);});
+// react-select style search showing "No options" when nothing matches.
+var OPTIONS=["Denmark","Finland","Iceland","Norway","Sweden"];
+var input=document.getElementById("res-input"),sv=document.getElementById("res-value"),ph=document.getElementById("res-ph"),box=document.getElementById("res-select"),menu=null,timer=null;
+function close(){clearTimeout(timer);if(menu){menu.remove();menu=null;}input.setAttribute("aria-expanded","false");input.removeAttribute("aria-controls");}
+function render(){if(menu)menu.remove();var q=input.value.trim().toLowerCase();var list=OPTIONS.filter(function(o){return o.toLowerCase().indexOf(q)!==-1;});
+  menu=document.createElement("div");menu.className="rs-menu";menu.id="res-listbox";menu.setAttribute("role","listbox");
+  if(!list.length){var n=document.createElement("div");n.className="rs-none";n.textContent="No options";menu.appendChild(n);}
+  list.forEach(function(o){var d=document.createElement("div");d.className="rs-option";d.setAttribute("role","option");d.textContent=o;d.addEventListener("mousedown",function(e){e.preventDefault();});
+    d.addEventListener("click",function(){sv.textContent=o;ph.hidden=true;input.value="";close();});menu.appendChild(d);});
+  box.appendChild(menu);input.setAttribute("aria-expanded","true");input.setAttribute("aria-controls","res-listbox");}
+function schedule(){clearTimeout(timer);timer=setTimeout(function(){if(document.activeElement===input)render();},120);}
+input.addEventListener("input",function(){ph.hidden=true;schedule();});
+input.addEventListener("keydown",function(e){if(e.key==="ArrowDown"&&!menu){e.preventDefault();schedule();}else if(e.key==="Enter"&&menu){var f=menu.querySelector("[role=option]");e.preventDefault();if(f)f.click();}});
+input.addEventListener("blur",function(){close();input.value="";ph.hidden=Boolean(sv.textContent);});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#nm-email":"email","#country-cb":"country","#res-input":"country"},"expectFailures":["#country-cb","#res-input"],"checks":{"div combobox still empty":"document.getElementById('country-cb').textContent === ''","react-select value still empty":"document.getElementById('res-value').textContent === ''","react-select menu closed":"!document.getElementById('res-listbox')","div combobox list closed after the failed attempt":"document.getElementById('country-cb').getAttribute('aria-expanded') !== 'true'"},"notes":"Neither list has the profile country. Both controls must stay empty and each fill must report ok:false with a reason (never a false success, never 'Enter' on the first suggestion). The harness forces a fill with the profile country if the matcher does not suggest one."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

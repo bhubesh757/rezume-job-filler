@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Bramblewood Software</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:520px}.cb{position:relative}.cb [role=combobox]{border:1px solid #888;padding:.5rem;cursor:pointer;background:#fff;min-height:1.2em}
+[role=listbox]{display:none;position:absolute;left:0;right:0;border:1px solid #888;background:#fff;margin:0;padding:0;list-style:none;z-index:2;max-height:260px;overflow:auto}[role=listbox].open{display:block}
+[role=group]>div{font-size:12px;color:#666;padding:.3rem .6rem;text-transform:uppercase}[role=option]{padding:.4rem .6rem}[role=option][aria-selected=true]{background:#def}input{width:100%;padding:.5rem;box-sizing:border-box}</style></head>
+<body><h2>QA Engineer</h2><form id="f">
+<label for="du-email">Email</label><input id="du-email" type="email">
+<div id="country-lbl" style="margin-top:1rem">Country</div>
+<div class="cb"><div role="combobox" id="country-cb" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-controls="country-list" aria-labelledby="country-lbl"></div>
+<div role="listbox" id="country-list" aria-labelledby="country-lbl">
+ <div role="group" aria-label="Suggested"><div>Suggested</div><div role="option" id="du-us-top">United States of America</div><div role="option" id="du-in-top">India</div></div>
+ <div role="group" aria-label="All countries"><div>All countries</div><div role="option" id="du-ca">Canada</div><div role="option" id="du-in">India</div><div role="option" id="du-us">United States of America</div></div>
+</div></div>
+<p><button type="submit">Submit</button></p></form>
+<script>
+var cb=document.getElementById("country-cb"),ls=document.getElementById("country-list");
+function open(o){ls.classList.toggle("open",o);cb.setAttribute("aria-expanded",o);}
+cb.addEventListener("click",function(){open(!ls.classList.contains("open"));});
+cb.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "||e.key==="ArrowDown"){e.preventDefault();open(true);}});
+ls.addEventListener("click",function(e){var o=e.target.closest("[role=option]");if(!o)return;
+ [].forEach.call(ls.querySelectorAll("[role=option]"),function(x){x.removeAttribute("aria-selected");});
+ o.setAttribute("aria-selected","true");cb.textContent=o.textContent;open(false);});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#du-email":"email","#country-cb":"country"},"expectedValues":{"#country-cb":"United States of America"},"checks":{"exactly one option selected":"document.querySelectorAll('#country-list [aria-selected=true]').length === 1"},"notes":"The same label appears twice (a 'Suggested' group and 'All countries'). Either copy is acceptable; exactly one must end up selected and the fill must not report failure because of the duplicate."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

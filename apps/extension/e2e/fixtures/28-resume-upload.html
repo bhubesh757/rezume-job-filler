@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Pinecrest Media</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:540px}label{display:block;margin:1rem 0 .3rem;font-weight:600}input[type=text],input[type=email]{width:100%;padding:.5rem;box-sizing:border-box}.file-name{font-size:13px;color:#555;margin-top:.2rem}</style></head>
+<body><h2>Frontend Engineer</h2><form id="f">
+<label for="up-name">Full name</label><input id="up-name" type="text">
+<label for="up-email">Email</label><input id="up-email" type="email">
+<label for="resume">Resume/CV *</label><input type="file" id="resume" name="resume" accept=".pdf,.docx" required>
+<div class="file-name" id="resume-name">No file chosen</div>
+<label for="cover-letter">Cover letter</label><input type="file" id="cover-letter" name="cover_letter" accept=".pdf,.docx">
+<div class="file-name" id="cover-name">No file chosen</div>
+<label for="transcript">Academic transcript (optional)</label><input type="file" id="transcript" name="transcript" accept=".pdf">
+<p><button type="submit">Submit application</button></p></form>
+<script>
+function show(input,out){input.addEventListener("change",function(){var f=input.files&&input.files[0];out.textContent=f?("Attached: "+f.name+" ("+f.size+" bytes)"):"No file chosen";});}
+show(document.getElementById("resume"),document.getElementById("resume-name"));
+show(document.getElementById("cover-letter"),document.getElementById("cover-name"));
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#up-name":"fullName","#up-email":"email"},"fileFields":{"#resume":true,"#cover-letter":false,"#transcript":false},"attach":{"selector":"#resume","fileName":"Jordan_Avery_Resume.pdf","untouched":["#cover-letter","#transcript"]},"checks":{"site shows the attached filename":"document.getElementById('resume-name').textContent.indexOf('Jordan_Avery_Resume.pdf') !== -1","cover letter still empty":"document.getElementById('cover-name').textContent === 'No file chosen'"},"notes":"Plain visible file inputs. Only #resume looks like a résumé; the cover letter and transcript must never receive the résumé. The site reads input.files on change. Undo must clear the attached résumé."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

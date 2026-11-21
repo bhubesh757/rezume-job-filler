@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // End-to-end autofill tests: real page engine + matcher against every fixture in headless Chrome.
-// Usage: node apps/extension/e2e/run.mjs [filter]   (CHROME_PATH to override the browser)
+// Usage: node apps/extension/e2e/run.mjs [filter | 01-18]   (CHROME_PATH to override the browser)
 import { createServer } from "node:http";
 import { readFileSync, readdirSync, existsSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -20,8 +20,11 @@ const bundle = await build({
 const harnessJs = bundle.outputFiles[0].text;
 
 const fixturesDir = join(here, "fixtures");
+// Filter: a substring of the file name, or a numeric range of fixture numbers such as "01-18" or "19-30".
 const filter = process.argv[2] ?? "";
-const fixtures = readdirSync(fixturesDir).filter((f) => f.endsWith(".html") && f.includes(filter)).sort();
+const range = /^(\d+)-(\d+)$/.exec(filter);
+const inRange = (f) => { const n = Number.parseInt(f, 10); return Number.isFinite(n) && n >= Number(range[1]) && n <= Number(range[2]); };
+const fixtures = readdirSync(fixturesDir).filter((f) => f.endsWith(".html") && (range ? inRange(f) : f.includes(filter))).sort();
 
 const server = createServer((req, res) => {
   const path = decodeURIComponent((req.url ?? "/").split("?")[0]);

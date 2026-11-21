@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Harborline Logistics</title>
+<style>body{font:14px Arial,sans-serif;margin:2rem auto;max-width:560px;background:#f6f7f8}.wd{margin:1rem 0}.wd label{display:block;font-weight:bold;margin-bottom:.3rem}
+.wd button[aria-haspopup]{width:100%;text-align:left;padding:.55rem .7rem;border:1px solid #7b8794;border-radius:6px;background:#fff;font:inherit;cursor:pointer}
+input[type=email]{width:100%;padding:.55rem;box-sizing:border-box;border:1px solid #7b8794;border-radius:6px}
+.wd-popup{position:absolute;background:#fff;border:1px solid #7b8794;border-radius:6px;box-shadow:0 8px 20px rgba(0,0,0,.18);z-index:50;max-height:240px;overflow:auto;padding:4px 0}
+.wd-popup [role=option]{padding:.5rem .8rem;cursor:pointer}.wd-popup [role=option]:hover{background:#e6f0fb}</style></head>
+<body><h2>Operations Analyst</h2><form id="f">
+<div class="wd"><label for="wd-email">Email Address</label><input id="wd-email" type="email"></div>
+<div class="wd"><label id="country-lbl">Country<abbr title="required">*</abbr></label>
+<button type="button" id="country-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="country-lbl" aria-required="true" data-options="Australia|Canada|India|United Kingdom|United States of America">Select One</button></div>
+<div class="wd"><label id="source-lbl">How did you hear about us?</label>
+<button type="button" id="source-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="source-lbl" data-options="Company careers page|Job board|Employee referral|Recruiter">Select One</button></div>
+<div class="wd"><label id="style-lbl">Preferred working style</label>
+<button type="button" id="style-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="style-lbl" data-options="Remote|Hybrid|On-site">Select One</button></div>
+<p><button type="submit">Submit</button></p></form>
+<script>
+// Workday-style: a button with aria-haspopup=listbox. ~250ms after the click a listbox is rendered as a
+// portal at the end of <body> (outside the form, no aria-controls link). Picking an option updates the button text.
+var popup=null,owner=null,seq=0;
+function closePopup(){if(popup){popup.remove();popup=null;}if(owner){owner.setAttribute("aria-expanded","false");owner=null;}}
+document.querySelectorAll("button[aria-haspopup=listbox]").forEach(function(btn){
+  btn.addEventListener("click",function(){
+    if(owner===btn){closePopup();return;}
+    closePopup();owner=btn;btn.setAttribute("aria-expanded","true");
+    setTimeout(function(){
+      if(owner!==btn)return;
+      popup=document.createElement("div");popup.className="wd-popup";popup.setAttribute("role","listbox");popup.id="wd-popup-"+(++seq);
+      var r=btn.getBoundingClientRect();popup.style.left=(r.left+scrollX)+"px";popup.style.top=(r.bottom+scrollY+2)+"px";popup.style.width=r.width+"px";
+      btn.getAttribute("data-options").split("|").forEach(function(text){
+        var o=document.createElement("div");o.setAttribute("role","option");o.setAttribute("aria-selected",String(btn.textContent.trim()===text));o.textContent=text;
+        o.addEventListener("click",function(){btn.textContent=text;closePopup();btn.focus();});popup.appendChild(o);});
+      document.body.appendChild(popup);
+    },250);
+  });
+});
+document.addEventListener("mousedown",function(e){if(popup&&!popup.contains(e.target)&&e.target!==owner)closePopup();});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closePopup();});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#wd-email":"email","#country-btn":"country","#source-btn":"answer:heard_about","#style-btn":"skip"},"expectedValues":{"#country-btn":"United States of America","#source-btn":"Company careers page"},"checks":{"popup closed after filling":"!document.querySelector('.wd-popup')"},"notes":"Workday-style button[aria-haspopup=listbox]; the option list appears ~250ms after the click as a portal listbox appended to <body> (no aria-controls). The button's text is the visible value (starts as 'Select One'). Working style has no profile value and must stay 'Select One'."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

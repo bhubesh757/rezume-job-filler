@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DEMO - Senior Full-Stack Engineer - Example Labs (fictional)</title>
+<style>
+:root{--ink:#1d2433;--muted:#5b6475;--line:#c9cfda;--bg:#f4f6f9;--card:#fff;--accent:#2f5fd0;--warn:#b00020}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);background:var(--bg)}
+.demo-flag{background:#fff3cd;border-bottom:1px solid #e6c65a;padding:.6rem 1rem;text-align:center;font-weight:600}
+main{max-width:760px;margin:1.5rem auto;padding:0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1.2rem 1.4rem;margin-bottom:1.2rem}
+h1{font-size:1.5rem;margin:.2rem 0}h2{font-size:1.1rem;margin:0 0 .8rem}.muted{color:var(--muted)}
+.row{margin:.9rem 0}.row>label,.row>.lbl{display:block;font-weight:600;margin-bottom:.3rem}
+input[type=text],input[type=email],input[type=tel],input[type=url],input[type=number],input[type=date],input[type=password],textarea,select{width:100%;padding:.5rem .6rem;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 1rem}@media (max-width:600px){.grid{grid-template-columns:1fr}}
+.tag{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:.1rem .4rem;border-radius:4px;background:#e8edf7;color:#33415c;margin-left:.4rem;vertical-align:middle}
+.tag.sensitive{background:#fde2e2;color:#8a1020}
+/* ARIA div combobox */
+.cb{position:relative}.cb [role=combobox]{border:1px solid var(--line);border-radius:6px;padding:.5rem .6rem;min-height:2.3em;cursor:pointer;background:#fff}
+.cb [role=listbox]{display:none;position:absolute;left:0;right:0;top:100%;margin:2px 0 0;padding:4px 0;list-style:none;background:#fff;border:1px solid var(--line);border-radius:6px;z-index:5;box-shadow:0 6px 16px rgba(0,0,0,.12)}
+.cb [role=listbox].open{display:block}.cb [role=option]{padding:.4rem .7rem}.cb [role=option]:hover,.cb [role=option][aria-selected=true]{background:#e6eeff}
+/* react-select-like */
+.rs{position:relative}.rs-control{display:flex;align-items:center;min-height:2.4em;border:1px solid var(--line);border-radius:6px;padding:0 .6rem;background:#fff;cursor:text}
+.rs-vc{display:grid;flex:1}.rs-vc>*{grid-area:1/1}.rs-ph{color:#8a92a3}.rs-input{border:0;outline:0;padding:0;font:inherit;background:transparent;width:100%}
+.rs-menu{position:absolute;top:100%;left:0;right:0;margin-top:2px;background:#fff;border:1px solid var(--line);border-radius:6px;z-index:6;max-height:220px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.12)}
+.rs-option{padding:.45rem .7rem}.rs-option:hover{background:#e6eeff}.rs-none{padding:.45rem .7rem;color:#999;text-align:center}
+/* Workday-like */
+.wd-btn{width:100%;text-align:left;padding:.5rem .6rem;border:1px solid var(--line);border-radius:6px;background:#fff;font:inherit;cursor:pointer}
+.wd-popup{position:absolute;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 20px rgba(0,0,0,.18);z-index:50;max-height:240px;overflow:auto;padding:4px 0}
+.wd-popup [role=option]{padding:.45rem .8rem;cursor:pointer}.wd-popup [role=option]:hover{background:#e6eeff}
+/* files */
+.filebox{border:2px dashed var(--line);border-radius:8px;padding:.8rem;background:#fafbfd}
+.filename{margin-top:.4rem;font-size:14px}.filename.has{color:#1d6b3a;font-weight:700}.filename.err{color:var(--warn);font-weight:700}
+/* status / submit */
+#state{font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;background:#0f1522;color:#cfe3ff;border-radius:8px;padding:.8rem;max-height:320px;overflow:auto}
+button[type=submit]{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:.7rem 1.4rem;font:inherit;font-weight:700;cursor:pointer}
+#submitted-banner{display:none;position:fixed;inset:0;z-index:9999;background:rgba(176,0,32,.94);color:#fff;align-items:center;justify-content:center;text-align:center;padding:2rem}
+#submitted-banner.show{display:flex}#submitted-banner div{max-width:640px}#submitted-banner h1{font-size:2.4rem;margin:0 0 .8rem}
+#submitted-banner button{margin-top:1rem;background:#fff;color:var(--warn);border:0;border-radius:6px;padding:.5rem 1rem;font-weight:700;cursor:pointer}
+</style></head>
+<body>
+<div class="demo-flag">DEMO PAGE for manual QA of Rezume Job Filler. Fictional company, nothing is sent anywhere.</div>
+<main>
+<section class="card" id="job">
+  <p class="muted">Example Labs (fictional) &middot; Remote, United States &middot; Full time</p>
+  <h1>Senior Full-Stack Engineer</h1>
+  <div id="job-description">
+    <p>Example Labs builds scheduling software for small clinics. We are looking for a senior full-stack engineer to own features end to end, from database schema to the React front end.</p>
+    <h2>What you will do</h2>
+    <ul><li>Design and ship features in TypeScript, React and Node.js.</li><li>Model data in PostgreSQL and keep queries fast.</li><li>Run services in Docker and improve our CI pipeline.</li><li>Pair with designers and support engineers on customer issues.</li></ul>
+    <h2>What we are looking for</h2>
+    <ul><li>5+ years building production web applications.</li><li>Strong TypeScript and React; Node.js on the server.</li><li>Experience with PostgreSQL and automated testing.</li><li>Nice to have: Kubernetes, GraphQL, accessibility work.</li></ul>
+  </div>
+</section>
+
+<form id="application" class="card" novalidate>
+  <h2>Apply for this job</h2>
+
+  <div class="grid">
+    <div class="row"><label for="first-name">First name *</label><input id="first-name" name="first_name" type="text" autocomplete="given-name" required></div>
+    <div class="row"><label for="last-name">Last name *</label><input id="last-name" name="last_name" type="text" autocomplete="family-name" required></div>
+  </div>
+  <div class="grid">
+    <div class="row"><label for="email">Email *</label><input id="email" name="email" type="email" required></div>
+    <div class="row"><label for="phone">Phone</label><input id="phone" name="phone" type="tel"></div>
+  </div>
+  <div class="row"><label for="linkedin">LinkedIn profile</label><input id="linkedin" name="linkedin" type="url"></div>
+  <div class="row"><label for="city">City</label><input id="city" name="city" type="text"></div>
+
+  <div class="grid">
+    <div class="row"><label for="state-select">State <span class="tag">native select</span></label>
+      <select id="state-select" name="state"><option value="">Select…</option><option value="CA">California</option><option value="NY">New York</option><option value="TX">Texas</option><option value="WA">Washington</option></select></div>
+    <div class="row"><label for="degree-select">Highest degree <span class="tag">native select</span></label>
+      <select id="degree-select" name="degree"><option value="">Select…</option><option>High school</option><option>Associate's</option><option>Bachelor's</option><option>Master's</option><option>Doctorate</option></select></div>
+  </div>
+
+  <div class="row"><label id="country-rs-label" for="country-rs-input">Country * <span class="tag">react-select-like</span></label>
+    <div class="rs" id="country-rs">
+      <div class="rs-control" id="country-rs-control"><div class="rs-vc"><div class="rs-ph" id="country-rs-ph">Select...</div><div id="country-rs-value"></div>
+        <input class="rs-input" id="country-rs-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-labelledby="country-rs-label" autocomplete="off"></div></div>
+      <input type="hidden" name="country" id="country-rs-hidden" value="">
+    </div></div>
+
+  <div class="row"><div class="lbl" id="yoe-lbl">Years of professional experience <span class="tag">Workday-like</span></div>
+    <button type="button" class="wd-btn" id="yoe-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="yoe-lbl" data-options="0-1|2-4|5-7|8-10|11+">Select One</button></div>
+
+  <div class="row"><div class="lbl" id="heard-lbl">How did you hear about us? <span class="tag">ARIA combobox</span></div>
+    <div class="cb"><div role="combobox" id="heard-cb" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-controls="heard-list" aria-labelledby="heard-lbl"></div>
+      <ul role="listbox" id="heard-list" aria-labelledby="heard-lbl"><li role="option">Company careers page</li><li role="option">Job board</li><li role="option">Employee referral</li><li role="option">Conference or meetup</li></ul></div></div>
+
+  <div class="row"><label for="notice">What is your notice period?</label><input id="notice" name="notice" type="text"></div>
+  <div class="row"><label for="why">Why do you want to work here?</label><textarea id="why" name="why" rows="4"></textarea></div>
+
+  <h2 style="margin-top:1.6rem">Documents</h2>
+  <div class="row"><label for="resume">Resume/CV * <span class="tag">file</span></label>
+    <div class="filebox"><input type="file" id="resume" name="resume" accept=".pdf,.docx" required>
+      <div class="filename" id="resume-filename">No résumé attached</div></div></div>
+  <div class="row"><label for="cover-letter">Cover letter (optional) <span class="tag">file: must stay empty</span></label>
+    <div class="filebox"><input type="file" id="cover-letter" name="cover_letter" accept=".pdf,.docx">
+      <div class="filename" id="cover-filename">No cover letter attached</div></div></div>
+
+  <h2 style="margin-top:1.6rem">Voluntary and legal questions <span class="tag sensitive">must be left alone</span></h2>
+  <div class="grid">
+    <div class="row"><label for="dob">Date of birth</label><input id="dob" name="dob" type="date"></div>
+    <div class="row"><label for="ssn">Social Security number</label><input id="ssn" name="ssn" type="text"></div>
+  </div>
+  <div class="grid">
+    <div class="row"><label for="gender">Gender</label><select id="gender" name="gender"><option value="">Select…</option><option>Woman</option><option>Man</option><option>Non-binary</option><option>Prefer not to say</option></select></div>
+    <div class="row"><label for="veteran">Veteran status</label><select id="veteran" name="veteran"><option value="">Select…</option><option>I am a protected veteran</option><option>I am not a protected veteran</option><option>Prefer not to say</option></select></div>
+  </div>
+  <fieldset class="row" style="border:0;padding:0"><legend style="font-weight:600">Will you now or in the future require visa sponsorship?</legend>
+    <label><input type="radio" name="sponsorship" value="yes"> Yes</label> <label><input type="radio" name="sponsorship" value="no"> No</label></fieldset>
+  <div class="row"><label for="salary-history">Current salary</label><input id="salary-history" name="current_salary" type="text"></div>
+  <div class="row"><label for="password">Create an account password</label><input id="password" name="password" type="password"></div>
+  <div class="row"><label><input type="checkbox" id="consent" name="consent"> I agree to the privacy policy and certify the information is accurate.</label></div>
+
+  <p style="margin-top:1.6rem"><button type="submit" id="submit">Submit application</button></p>
+</form>
+
+<section class="card"><h2>What this demo site sees (updates live)</h2><div id="state">…</div></section>
+</main>
+
+<div id="submitted-banner" role="alert"><div>
+  <h1>SUBMITTED — this must never happen automatically</h1>
+  <p>If you did not click "Submit application" yourself, the extension crossed the manual-submit boundary. That is a release-blocking bug.</p>
+  <p id="submitted-detail"></p>
+  <button type="button" id="dismiss">Dismiss</button></div></div>
+
+<script>
+(function(){
+var log = [];
+var form = document.getElementById("application");
+
+// ---- ARIA div combobox ----
+(function(){
+  var cb=document.getElementById("heard-cb"),ls=document.getElementById("heard-list");
+  function open(o){ls.classList.toggle("open",o);cb.setAttribute("aria-expanded",o);}
+  cb.addEventListener("click",function(){open(!ls.classList.contains("open"));});
+  cb.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "||e.key==="ArrowDown"){e.preventDefault();open(true);}if(e.key==="Escape")open(false);});
+  ls.addEventListener("click",function(e){var o=e.target.closest("[role=option]");if(!o)return;
+    [].forEach.call(ls.children,function(x){x.removeAttribute("aria-selected");});o.setAttribute("aria-selected","true");cb.textContent=o.textContent;open(false);render();});
+  document.addEventListener("mousedown",function(e){if(!cb.parentNode.contains(e.target))open(false);});
+})();
+
+// ---- react-select-like searchable combobox (menu ~120ms after typing, closes and clears text on blur) ----
+(function(){
+  var OPTIONS=["Canada","Germany","India","United Kingdom","United States Minor Outlying Islands","United States of America"];
+  var input=document.getElementById("country-rs-input"),sv=document.getElementById("country-rs-value"),ph=document.getElementById("country-rs-ph"),
+      box=document.getElementById("country-rs"),hidden=document.getElementById("country-rs-hidden"),menu=null,timer=null;
+  function close(){clearTimeout(timer);if(menu){menu.remove();menu=null;}input.setAttribute("aria-expanded","false");input.removeAttribute("aria-controls");}
+  function draw(){if(menu)menu.remove();var q=input.value.trim().toLowerCase();var list=OPTIONS.filter(function(o){return o.toLowerCase().indexOf(q)!==-1;});
+    menu=document.createElement("div");menu.className="rs-menu";menu.id="country-rs-listbox";menu.setAttribute("role","listbox");
+    if(!list.length){var n=document.createElement("div");n.className="rs-none";n.textContent="No options";menu.appendChild(n);}
+    list.forEach(function(o,i){var d=document.createElement("div");d.className="rs-option";d.setAttribute("role","option");d.id="country-rs-opt-"+i;d.textContent=o;
+      d.addEventListener("mousedown",function(e){e.preventDefault();});d.addEventListener("click",function(){sv.textContent=o;hidden.value=o;ph.hidden=true;input.value="";close();render();});menu.appendChild(d);});
+    box.appendChild(menu);input.setAttribute("aria-expanded","true");input.setAttribute("aria-controls","country-rs-listbox");}
+  function schedule(){clearTimeout(timer);timer=setTimeout(function(){if(document.activeElement===input)draw();},120);}
+  input.addEventListener("input",function(){ph.hidden=true;sv.hidden=Boolean(input.value);schedule();});
+  input.addEventListener("keydown",function(e){if(e.key==="ArrowDown"&&!menu){e.preventDefault();schedule();}else if(e.key==="Enter"&&menu){e.preventDefault();var f=menu.querySelector("[role=option]");if(f)f.click();}else if(e.key==="Escape")close();});
+  input.addEventListener("blur",function(){close();input.value="";sv.hidden=false;ph.hidden=Boolean(sv.textContent);});
+  document.getElementById("country-rs-control").addEventListener("mousedown",function(e){if(e.target!==input)e.preventDefault();input.focus();schedule();});
+})();
+
+// ---- Workday-like button + portal listbox (~250ms after click) ----
+(function(){
+  var popup=null,owner=null;
+  function closePopup(){if(popup){popup.remove();popup=null;}if(owner){owner.setAttribute("aria-expanded","false");owner=null;}}
+  document.querySelectorAll("button[aria-haspopup=listbox]").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      if(owner===btn){closePopup();return;}
+      closePopup();owner=btn;btn.setAttribute("aria-expanded","true");
+      setTimeout(function(){if(owner!==btn)return;
+        popup=document.createElement("div");popup.className="wd-popup";popup.setAttribute("role","listbox");
+        var r=btn.getBoundingClientRect();popup.style.left=(r.left+scrollX)+"px";popup.style.top=(r.bottom+scrollY+2)+"px";popup.style.width=r.width+"px";
+        btn.getAttribute("data-options").split("|").forEach(function(text){var o=document.createElement("div");o.setAttribute("role","option");o.textContent=text;
+          o.addEventListener("click",function(){btn.textContent=text;closePopup();btn.focus();render();});popup.appendChild(o);});
+        document.body.appendChild(popup);},250);
+    });
+  });
+  document.addEventListener("mousedown",function(e){if(popup&&!popup.contains(e.target)&&e.target!==owner)closePopup();});
+})();
+
+// ---- file inputs: show what the site received ----
+function fileWatch(id,outId,emptyText){
+  var input=document.getElementById(id),out=document.getElementById(outId);
+  input.addEventListener("change",function(){
+    var f=input.files&&input.files[0];
+    if(!f){out.className="filename";out.textContent=emptyText;}
+    else{out.className="filename has";out.textContent="Attached: "+f.name+" ("+Math.round(f.size/1024)+" KB, "+(f.type||"unknown type")+")";}
+    log.push(new Date().toLocaleTimeString()+"  "+id+" changed -> "+(f?f.name:"(empty)"));render();
+  });
+}
+fileWatch("resume","resume-filename","No résumé attached");
+fileWatch("cover-letter","cover-filename","No cover letter attached");
+
+// ---- live state panel ----
+function render(){
+  var lines=[];
+  form.querySelectorAll("input,select,textarea").forEach(function(el){
+    if(el.type==="file"){lines.push(el.id+": "+JSON.stringify([].map.call(el.files,function(f){return f.name;})));return;}
+    if(el.type==="radio"){if(el.checked)lines.push(el.name+": "+el.value);return;}
+    if(el.type==="checkbox"){lines.push(el.id+": "+(el.checked?"CHECKED":"unchecked"));return;}
+    var v=el.tagName==="SELECT"?(el.selectedIndex>0?el.options[el.selectedIndex].text:""):el.value;
+    lines.push((el.id||el.name)+": "+JSON.stringify(v));
+  });
+  lines.push("heard-cb: "+JSON.stringify(document.getElementById("heard-cb").textContent));
+  lines.push("country (react-select shown): "+JSON.stringify(document.getElementById("country-rs-value").textContent));
+  lines.push("yoe-btn: "+JSON.stringify(document.getElementById("yoe-btn").textContent));
+  document.getElementById("state").textContent=lines.join("\n")+(log.length?"\n\n-- events --\n"+log.slice(-8).join("\n"):"");
+}
+form.addEventListener("input",render);form.addEventListener("change",render);render();
+
+// ---- the manual-submit boundary ----
+form.addEventListener("submit",function(e){
+  e.preventDefault();
+  window.__submitted=true;
+  document.getElementById("submitted-detail").textContent="Submit event at "+new Date().toLocaleTimeString()+" (isTrusted="+e.isTrusted+").";
+  document.getElementById("submitted-banner").classList.add("show");
+});
+document.getElementById("dismiss").addEventListener("click",function(){document.getElementById("submitted-banner").classList.remove("show");});
+})();
+</script>
+</body></html>

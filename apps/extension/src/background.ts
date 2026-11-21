@@ -9,9 +9,15 @@ interface ChromeBackgroundApi {
   scripting: {
     executeScript(details: { target: { tabId: number }; files: string[] }): Promise<unknown>;
   };
+  sidePanel?: {
+    setPanelBehavior(behavior: { openPanelOnActionClick: boolean }): Promise<void>;
+  };
 }
 
 const chromeApi = (globalThis as typeof globalThis & { chrome?: ChromeBackgroundApi }).chrome;
+
+// Clicking the toolbar icon opens the app in Chrome's side panel next to the page.
+void chromeApi?.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
 const FORWARDED: Record<string, string> = {
   RJF_SCAN_ACTIVE_TAB: "RJF_SCAN_PAGE",
   RJF_HIGHLIGHT_ACTIVE_TAB: "RJF_HIGHLIGHT_FIELDS",
@@ -33,7 +39,11 @@ async function activeTab() {
 
 async function routeToPage(message: Record<string, unknown>) {
   const tab = await activeTab();
-  await chromeApi!.scripting.executeScript({ target: { tabId: tab.id! }, files: ["content.js"] });
+  try {
+    await chromeApi!.scripting.executeScript({ target: { tabId: tab.id! }, files: ["content.js"] });
+  } catch {
+    throw new Error("Chrome has not allowed Rezume Job Filler to read this page. Click Scan again and choose Allow when Chrome asks, or click the extension icon while this tab is open.");
+  }
   const action = FORWARDED[String(message.type)];
   if (!action) throw new Error("Unknown autofill action.");
   const payload: Record<string, unknown> = { type: action };

@@ -46,7 +46,24 @@ export function AutofillPanel({ profile }: AutofillPanelProps) {
     }
   }
 
+  /**
+   * The side panel stays open across tabs, so the one-time activeTab grant is not enough.
+   * Ask Chrome (from this click) for optional website access; it resolves immediately when already granted.
+   * Scanning still happens only when the user clicks Scan, and nothing is ever submitted.
+   */
+  async function ensureSiteAccess() {
+    const permissions = (globalThis as typeof globalThis & { chrome?: { permissions?: { request(p: { origins: string[] }): Promise<boolean> } } }).chrome?.permissions;
+    if (!permissions?.request) return;
+    try {
+      await permissions.request({ origins: ["https://*/*", "http://*/*"] });
+    } catch {
+      // Declined or unavailable: activeTab may still allow this tab; the scan reports a clear error otherwise.
+    }
+  }
+
   async function scan() {
+    // Must be the first await after the click so Chrome can show its permission prompt.
+    await ensureSiteAccess();
     setStatus("scanning");
     setNotice("Checking visible form fields in the active tab…");
     try {

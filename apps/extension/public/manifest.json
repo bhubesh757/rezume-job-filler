@@ -6,22 +6,26 @@
   "permissions": [
     "activeTab",
     "scripting",
-    "storage"
+    "storage",
+    "sidePanel"
   ],
   "host_permissions": [
     "http://localhost:8787/*",
     "http://127.0.0.1:8787/*"
   ],
   "optional_host_permissions": [
-    "https://*.onrender.com/*"
+    "https://*/*",
+    "http://*/*"
   ],
   "background": {
     "service_worker": "assets/background.js",
     "type": "module"
   },
   "action": {
-    "default_title": "Open Rezume Job Filler",
-    "default_popup": "index.html"
+    "default_title": "Open Rezume Job Filler"
+  },
+  "side_panel": {
+    "default_path": "index.html"
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'"

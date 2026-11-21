@@ -5,3 +5,25 @@
 .inline-add{display:flex;gap:5px;flex-wrap:wrap}
 .suggestion-matches{margin-top:5px;color:#47765f}
 .suggestion-edit{display:block;width:100%;min-height:90px;margin-top:6px;padding:9px;border:1px solid #dfe7e2;border-radius:5px;background:#fbfdfb;color:#33443a;font:11px/1.5 var(--sans);resize:vertical}.edit-caveat{font-size:9px;line-height:1.4;color:#8a7656;margin:9px 0 0}
+
+/* Side panel / narrow layout (Claude): Chrome's side panel is ~320–500px wide.
+   Show all four sections as a top tab bar instead of hiding inactive tabs, and move data controls below the content. */
+body{min-width:0}
+@media(max-width:820px){
+  .app-layout{display:flex;flex-direction:column;min-height:0}
+  .sidebar{display:contents}
+  .side-label{display:none}
+  .main-nav{order:0;position:sticky;top:64px;z-index:4;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px 8px;background:#fff;border-bottom:1px solid var(--line)}
+  .nav-item,.nav-item:not(.active){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:48px;padding:0 2px;font-size:11px;line-height:1.2;text-align:center}
+  .nav-item.active{font-size:11px}
+  .nav-index{font-size:9px}
+  .nav-dot{display:none}
+  .content-area{order:1;min-width:0}
+  .sidebar-bottom{order:2;display:block;margin:0;padding:0 14px 20px}
+  .side-foot{display:none}
+}
+@media(max-width:400px){
+  .topbar{height:56px}
+  .main-nav{top:56px}
+  .page-head h1{font-size:21px}
+}

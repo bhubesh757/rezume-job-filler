@@ -15,6 +15,13 @@ const secretPatterns = [
   /AIza[0-9A-Za-z_-]{30,}/,
   /-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/,
 ];
+// Test-only data (e2e fixtures/profile, regression-test sentinels, the harness's synthetic résumé) must never ship.
+// The bundle's own synthetic sample profile ("Riley Chen") is intentional and not listed here.
+const testDataStrings = ["RJF-SENTINEL", "RJF-SYNTHETIC-RESUME", "Quorra Vexley-Sentinel", "zebra-lattice ledger"];
+try {
+  const profile = JSON.parse(fs.readFileSync(path.join(root, "apps/extension/e2e/profile.json"), "utf8"));
+  testDataStrings.push(...[profile.contact?.fullName, profile.contact?.email, profile.contact?.phone].filter((v) => typeof v === "string" && v.length >= 8));
+} catch { /* e2e profile absent: keep the fixed list */ }
 const hits = [];
 const files = [];
 function walk(dir) {
@@ -28,10 +35,13 @@ walk(target);
 for (const file of files) {
   if (/^\.env(?:\.|$)/i.test(path.basename(file))) hits.push({ file, reason: "environment file included" });
   const content = fs.readFileSync(file);
-  if (secretPatterns.some((pattern) => pattern.test(content.toString("utf8")))) hits.push({ file, reason: "credential-like value detected" });
+  const text = content.toString("utf8");
+  if (secretPatterns.some((pattern) => pattern.test(text))) hits.push({ file, reason: "credential-like value detected" });
+  const leaked = testDataStrings.find((value) => text.includes(value));
+  if (leaked) hits.push({ file, reason: `test/sample data detected ("${leaked.slice(0, 40)}")` });
 }
 if (hits.length) {
   for (const hit of hits) console.error(`${path.relative(root, hit.file)}: ${hit.reason}`);
   process.exit(1);
 }
-console.log(`Scanned ${files.length} extension files; no environment files or credential-like values found.`);
+console.log(`Scanned ${files.length} extension files; no environment files, credential-like values or test data found.`);

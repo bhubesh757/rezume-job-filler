@@ -10,6 +10,11 @@ import ImportReviewList from "./features/profile/ImportReviewList";
 import DeleteDataPanel from "./features/data/DeleteDataPanel";
 import ConnectionSettings from "./features/connection/ConnectionSettings";
 import { apiPost, DEFAULT_BASE_URL, loadConnection } from "./features/connection/apiConfig";
+import { applySuggestion } from "./features/tailoring/applySuggestion";
+import LibraryPanel from "./features/library/LibraryPanel";
+import { encodeFile } from "./features/library/files";
+import { addUploadedVersion, emptyLibrary } from "./features/library/library";
+import { loadLibrary, notifyLibraryChanged, saveLibrary } from "./features/library/persist";
 
 type Tab = "resume" | "tailor" | "ats" | "autofill";
 type Template = "clear" | "editorial" | "compact";
@@ -69,7 +74,16 @@ export default function App() {
       const draft = profileDraftFromText(text);
       setProfile(draft);
       setImportPreview(text);
-      setNotice("Imported draft created locally. Review every field before treating it as a confirmed fact.");
+      // Keep the original file, byte for byte, as an "uploaded" library version (no duplicates).
+      let stored = "";
+      try {
+        const added = addUploadedVersion(await loadLibrary(), { name: file.name.replace(/\.[^.]+$/, ""), file: await encodeFile(file), profile: draft });
+        if (!added.duplicate) await saveLibrary(added.library);
+        stored = added.duplicate ? " This file was already in your résumé library." : " The original file was saved to your résumé library.";
+      } catch (error) {
+        stored = ` ${error instanceof Error ? error.message : "The original file could not be saved to the library."}`;
+      }
+      setNotice(`Imported draft created locally. Review every field before treating it as a confirmed fact.${stored}`);
       setTab("resume");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "That file could not be read.");
@@ -111,29 +125,7 @@ export default function App() {
     setTailoring((current) => current && ({ ...current, suggestions: current.suggestions.map((item) => item.id === suggestion.id ? { ...item, status } : item) }));
     if (status !== "accepted") return;
     if (!tailoredVersion) return;
-    if (suggestion.section === "skills") {
-      const names = suggestion.proposedText.split(",").map((name) => name.trim().toLowerCase());
-      const ranks = new Map(names.map((name, index) => [name, index]));
-      setTailoredVersion((version) => version && ({ ...version, profile: { ...version.profile, skills: version.profile.skills.map((skill, index) => ({ skill, rank: ranks.get(skill.name.toLowerCase()) ?? names.length + index })).sort((a, b) => a.rank - b.rank).map(({ skill }) => skill) } }));
-      return;
-    }
-    const markGenerated = (text: string) => ({
-      id: crypto.randomUUID(), text, sourceType: "generated" as const, sourceLabel: "User accepted source-linked suggestion",
-      confidence: suggestion.confidence, sourceFactIds: suggestion.sourceFactIds,
-    });
-    if (suggestion.section === "summary") setTailoredVersion((v) => v && ({ ...v, profile: { ...v.profile, summary: markGenerated(suggestion.proposedText) } }));
-    if (suggestion.section === "headline") setTailoredVersion((v) => v && ({ ...v, profile: { ...v.profile, headline: suggestion.proposedText } }));
-    if (suggestion.section === "experience") {
-      setTailoredVersion((v) => v && ({ ...v, profile: { ...v.profile, experience: v.profile.experience.map((exp) => {
-        const containsSource = exp.bullets.some((bullet) => suggestion.sourceFactIds.includes(bullet.id));
-        if (exp.id !== suggestion.targetId && !containsSource) return exp;
-        return { ...exp, bullets: exp.bullets.map((bullet) =>
-          (suggestion.sourceFactIds.includes(bullet.id) || bullet.id === suggestion.targetId) && bullet.text === suggestion.originalText
-            ? { ...markGenerated(suggestion.proposedText), id: bullet.id }
-            : bullet,
-        ) };
-      }) } }));
-    }
+    setTailoredVersion((v) => v && ({ ...v, profile: applySuggestion(v.profile, suggestion) }));
   }
 
   function addExperience() {
@@ -193,7 +185,7 @@ export default function App() {
         </nav>
         <div className="sidebar-bottom">
           <div className="data-card"><div className="data-icon">◌</div><strong>Your data stays yours</strong><p>Resume edits stay in this browser. AI requests are sent only after you choose to run them.</p></div>
-          <DeleteDataPanel onDeleted={() => { setProfile(createEmptyProfile()); setTailoredVersion(undefined); setImportPreview(""); setPendingExport(undefined); setNotice("Local data deleted. Add only facts you can verify."); }} />
+          <DeleteDataPanel onDeleted={() => { setProfile(createEmptyProfile()); setTailoredVersion(undefined); setImportPreview(""); setPendingExport(undefined); notifyLibraryChanged(emptyLibrary()); setNotice("Local data deleted. Add only facts you can verify."); }} />
           <div className="side-foot">PERSONAL EDITION <span>v0.4</span></div>
         </div>
       </aside>
@@ -215,6 +207,7 @@ export default function App() {
                 if (format === "pdf") { void exportPdf(profile, template, sectionOrder); setNotice("PDF exported. Check page breaks before sending it."); }
                 else { void exportDocx(profile, template, sectionOrder); setNotice("DOCX exported. Open it once to check the layout before sending it."); }
               }} />}
+            <LibraryPanel profile={profile} onNotice={setNotice} />
             <ImportReviewList profile={profile} onChange={setProfile} onEdit={focusEditor} />
             <div className="section-heading"><div><h2>Profile details</h2><p>These are the facts your drafts are built from.</p></div><button className="text-button" onClick={() => { setProfile(createEmptyProfile()); setImportPreview(""); setTailoredVersion(undefined); void saveTailoredResume(undefined); setNotice("Blank profile created. Add only facts you can verify."); }}>Start fresh</button></div>
             <div className="form-card">
@@ -295,7 +288,7 @@ export default function App() {
           {report && <div className="ats-report"><div className="ats-overview"><div className="score-ring"><strong>{report.overallScore ?? "—"}</strong><small>/100</small></div><div><div className="eyebrow">ESTIMATED READINESS</div><h2>{report.overallScore == null ? "Score withheld" : report.overallScore >= 75 ? "Strong document signals" : report.overallScore >= 50 ? "A few areas to refine" : "More evidence needed"}</h2><p>{report.caveats.join(" ") || `Confidence: ${report.confidence}. Scores are based on visible evidence.`}</p></div></div><div className="component-scores">{report.components.map((component) => <article className="component-card" key={component.id}><div className="component-title"><strong>{component.label}</strong><span>{component.score}/{component.maxScore}</span></div><div className="meter"><i style={{ width: `${component.maxScore ? Math.min(100, (component.score / component.maxScore) * 100) : 0}%` }} /></div><p>{component.explanation}</p><div className="evidence-chips">{component.evidence.map((line, index) => <span key={index}>{line}</span>)}</div>{component.fixes.length > 0 && <ul>{component.fixes.map((line, index) => <li key={index}>{line}</li>)}</ul>}</article>)}</div><div className="requirements-grid"><div><h3>Matched requirements</h3>{report.matchedRequirements.map((item) => <p className="requirement matched" key={item.phrase}>✓ {item.phrase} <small>{item.matchType}</small></p>)}</div><div><h3>Not found</h3>{report.missingRequirements.map((item) => <p className="requirement missing" key={item}>+ {item}</p>)}</div></div></div>}
         </section>}
 
-        {tab === "autofill" && <div className="autofill-wrap"><AutofillPanel profile={profile} jobDescription={jobDescription} /></div>}
+        {tab === "autofill" && <div className="autofill-wrap"><AutofillPanel profile={profile} jobDescription={jobDescription} onUseJob={(job) => { setJobDescription(job.description); if (job.title) setJobTitle(job.title); }} /></div>}
 
         <footer className="page-footer"><span>Built around your verified experience.</span><span>Resume data stays in this browser unless you choose an API action.</span></footer>
       </section>

@@ -1,20 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ResumeProfile } from "@rezume/contracts";
 import {
-  extensionRuntime, fieldLabel, flattenProfile, isScanResponse, mapFields, MISSING_PREFIX,
+  extensionRuntime, fieldLabel, flattenProfile, isScanResponse, mapFields, MISSING_PREFIX, scannedFileFields,
   type AutofillCandidate, type SavedAnswer, type ScannedField,
 } from "./chrome-api";
+import { ResumeChooser } from "../library/ResumeChooser";
+import type { AttachResumeResult, FileFieldDescriptor, ResumeVersion, StoredResumeFile } from "../library/types";
 import { DEFAULT_SETTINGS, loadAnswers, loadSettings, saveAnswers, saveSettings, upsertAnswers, type AutofillSettings } from "./answers";
 import { NewQuestions } from "./NewQuestions";
 import { computeNewQuestions } from "./new-questions";
 import { AiError, classifiableFields, classifyUnknownFields, mappingsToCandidates, requestDraft } from "./ai";
 import type { NewQuestion } from "./new-questions";
+import { ApplicationsSummary, JobCard, SentWatch, StepBar, type PageJob, type StepState } from "../application/Journey";
+import { jobFit } from "../application/jobFit";
+import { loadApplications, markSubmitted, removeApplication, saveApplications, upsertApplication, type ApplicationRecord } from "../application/tracker";
 import "../../autofill.css";
 
-interface AutofillPanelProps { profile: ResumeProfile; /** Job description pasted in the Tailor tab; used (trimmed) only for AI drafts the user asks for. */ jobDescription?: string }
+interface AutofillPanelProps {
+  profile: ResumeProfile;
+  /** Job description pasted in the Tailor tab; used (trimmed) only for AI drafts the user asks for. */
+  jobDescription?: string;
+  /** "Use for tailoring": hand the job read from the page to the Tailor tab. */
+  onUseJob?(job: { title: string; description: string }): void;
+}
 type PanelStatus = "idle" | "scanning" | "thinking" | "filling" | "undoing";
 type Skipped = { fieldId: string; reason: string };
 type FillState = "pending" | "active" | "ok" | "failed";
+type AttachOutcome = AttachResumeResult & { fileName: string; fieldLabel: string; fieldId: string };
 
 const SOURCE_LABEL: Record<AutofillCandidate["source"], string> = { profile: "Profile", answer: "Saved answer", ai: "AI" };
 
@@ -27,6 +39,31 @@ function send(message: Record<string, unknown>): Promise<Record<string, unknown>
     if (record.ok === false) throw new Error(typeof record.error === "string" ? record.error : "The page could not be reached.");
     return record;
   });
+}
+
+/** Sends the exact stored résumé bytes to the chosen upload field. Never throws; failures come back as manual fallbacks. */
+async function attachToPage(fieldId: string, file: StoredResumeFile): Promise<AttachResumeResult> {
+  const runtime = extensionRuntime();
+  if (!runtime) return { ok: false, manual: true, reason: "Open this panel from the installed Chrome extension to attach files." };
+  try {
+    const raw = await runtime.sendMessage({ type: "RJF_ATTACH_RESUME_ACTIVE_TAB", fieldId, file: { fileName: file.fileName, mimeType: file.mimeType, dataBase64: file.dataBase64 } });
+    const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    if (r.ok === true) return { ok: true, attachedName: typeof r.attachedName === "string" ? r.attachedName : file.fileName, reason: typeof r.reason === "string" ? r.reason : undefined };
+    const reason = typeof r.reason === "string" ? r.reason : typeof r.error === "string" ? r.error : "The page did not confirm the file.";
+    return { ok: false, manual: true, reason };
+  } catch (error) {
+    return { ok: false, manual: true, reason: error instanceof Error ? error.message : "The page could not be reached." };
+  }
+}
+
+/** Lets the user save the exact selected file, to attach it themselves when the site blocks automatic attachment. */
+function saveCopy(file: StoredResumeFile) {
+  const binary = atob(file.dataBase64);
+  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: file.mimeType }));
+  const link = document.createElement("a");
+  link.href = url; link.download = file.fileName; link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 /** Ask Chrome (from a click) for optional website access; resolves immediately once granted. */
@@ -43,7 +80,7 @@ function needsYouReason(reason: string): { group: "sensitive" | "missing" | "cho
   return { group: "manual", text: "No matching profile detail or saved answer. Answer it, then use “Remember my answers”." };
 }
 
-export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelProps) {
+export function AutofillPanel({ profile, jobDescription = "", onUseJob }: AutofillPanelProps) {
   const [status, setStatus] = useState<PanelStatus>("idle");
   const [fields, setFields] = useState<ScannedField[]>([]);
   const [candidates, setCandidates] = useState<AutofillCandidate[]>([]);
@@ -61,17 +98,57 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
   const stopRef = useRef(false);
   const [aiNote, setAiNote] = useState<{ state: "thinking" | "unavailable"; text: string } | undefined>();
   const scanGen = useRef(0);
+  const [fileFields, setFileFields] = useState<FileFieldDescriptor[]>([]);
+  const [resume, setResume] = useState<ResumeVersion | undefined>();
+  const [fileTarget, setFileTarget] = useState("");
+  const [attaching, setAttaching] = useState(false);
+  const [attachOutcome, setAttachOutcome] = useState<AttachOutcome | undefined>();
+  const [pageJob, setPageJob] = useState<PageJob | undefined>();
+  const [applications, setApplications] = useState<ApplicationRecord[]>([]);
+  const [watch, setWatch] = useState<"idle" | "watching" | "sent">("idle");
+  const [watchUrl, setWatchUrl] = useState("");
+  const fit = useMemo(() => (pageJob ? jobFit(profile, pageJob.description) : undefined), [pageJob, profile]);
 
   useEffect(() => {
     void loadAnswers().then(setAnswers);
     void loadSettings().then(setSettings);
+    void loadApplications().then(setApplications);
     const runtime = (globalThis as typeof globalThis & { chrome?: { runtime?: { onMessage?: { addListener(l: (m: Record<string, unknown>) => void): void; removeListener(l: (m: Record<string, unknown>) => void): void } } } }).chrome?.runtime;
     const listener = (message: Record<string, unknown>) => {
       if (message.type === "RJF_FORM_DETECTED") setDetected(typeof message.count === "number" ? message.count : 0);
+      if (message.type === "RJF_STOP_REQUESTED") stopRef.current = true; // "Stop" on the page's status pill
     };
     runtime?.onMessage?.addListener(listener);
     return () => runtime?.onMessage?.removeListener(listener);
   }, []);
+
+  // After a fill, watch for the confirmation the site shows once the USER submits. Polls the page (local check only).
+  useEffect(() => {
+    if (watch !== "watching" || !watchUrl) return;
+    let host = "";
+    try { host = new URL(watchUrl).hostname; } catch { return; }
+    let baseline: boolean | undefined;
+    let cancelled = false;
+    const started = Date.now();
+    const timer = window.setInterval(async () => {
+      if (cancelled) return;
+      if (Date.now() - started > 20 * 60_000) { setWatch("idle"); return; }
+      try {
+        const r = await send({ type: "RJF_SUBMISSION_ACTIVE_TAB" });
+        if (r.host !== host) return; // another site is in front; keep waiting
+        if (baseline === undefined) { baseline = r.confirmed === true; return; }
+        // A confirmation counts if it appeared after we started watching, or follows a submit the user clicked.
+        if (r.confirmed === true && (!baseline || r.submitSeen === true)) {
+          setWatch("sent");
+          setApplications((list) => { const next = markSubmitted(list, watchUrl); void saveApplications(next); return next; });
+          pageStatus({ text: "Application sent ✓", tone: "ok" });
+          setNotice("The site confirmed your application. It’s logged under Applications.");
+        }
+      } catch { /* page is navigating; try again */ }
+    }, 3000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watch, watchUrl]);
 
   const busy = status !== "idle";
   const selected = candidates.filter((c) => c.selected && c.value.trim());
@@ -128,6 +205,31 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
     }
   }
 
+  /** Reads title/company/description of the job on the active page (local only). */
+  async function readJob() {
+    try {
+      const result = await send({ type: "RJF_JOB_INFO_ACTIVE_TAB" });
+      const job = result.job as PageJob | undefined;
+      if (job && (job.title || job.description)) setPageJob(job);
+      else setNotice("No job details found on this page. Paste the description in the Tailor tab instead.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not read this page."); }
+  }
+
+  const pageStatus = (payload: Record<string, unknown>) => void send({ type: "RJF_PAGE_STATUS_ACTIVE_TAB", ...payload }).catch(() => undefined);
+
+  function track(filled: number) {
+    const job = pageJob;
+    void send({ type: "RJF_JOB_INFO_ACTIVE_TAB" }).catch(() => ({})).then((r) => {
+      const info = (r as { job?: PageJob }).job ?? job;
+      if (!info?.url) return;
+      setApplications((list) => {
+        const next = upsertApplication(list, { url: info.url, title: info.title, company: info.company, resumeVersionId: resume?.id, resumeName: resume?.name, filledCount: filled });
+        void saveApplications(next);
+        return next;
+      });
+      setWatchUrl(info.url);
+    });
+  }
   async function scan(reveal = true) {
     if (reveal) await ensureSiteAccess(); // must be the first await after the click
     setStatus("scanning"); setFinished(false); setProgress({}); setFailures({}); setCaptured([]);
@@ -136,6 +238,9 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
       const result = await send({ type: "RJF_SCAN_ACTIVE_TAB", reveal });
       if (!isScanResponse(result)) throw new Error("This page does not expose a supported form.");
       setFields(result.fields);
+      const files = scannedFileFields(result);
+      setFileFields(files); setAttachOutcome(undefined);
+      setFileTarget(files.find((f) => f.looksLikeResume)?.id ?? (files.length === 1 ? files[0].id : ""));
       setPageTitle(typeof result.pageTitle === "string" ? result.pageTitle : "Current page");
       const mapping = mapFields(result.fields, profile, answers);
       const all = mapping.candidates;
@@ -149,13 +254,14 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
         : "No profile details or saved answers match this page yet. Fill it yourself, then use “Remember my answers”.");
     } catch (error) {
       setFields([]); setCandidates([]); setSkipped([]); setAiNote(undefined); scanGen.current += 1;
+      setFileFields([]); setFileTarget(""); setAttachOutcome(undefined);
       setNotice(error instanceof Error ? error.message : "Could not scan this page.");
     } finally { setStatus("idle"); }
   }
 
   // Auto-detected application: read the page (without scrolling it) so suggestions are ready.
   useEffect(() => {
-    if (detected > 0 && status === "idle" && !fields.length && settings.autoDetect) void scan(false);
+    if (detected > 0 && status === "idle" && !fields.length && settings.autoDetect) { void scan(false); if (!pageJob) void readJob(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detected]);
 
@@ -169,14 +275,16 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
     setStatus("filling"); setFinished(false); setFailures({});
     setProgress(Object.fromEntries(queue.map((c) => [c.fieldId, "pending" as FillState])));
     let ok = 0;
+    const doneOk = new Set<string>();
     for (const candidate of queue) {
       if (stopRef.current) break;
       setProgress((p) => ({ ...p, [candidate.fieldId]: "active" }));
       setNotice(`Filling ${ok + 1} of ${queue.length}: ${candidate.label.slice(0, 60)}`);
+      pageStatus({ text: `Filling ${ok + 1} of ${queue.length}`, done: ok, total: queue.length, stoppable: true, tone: "work" });
       try {
-        const result = await send({ type: "RJF_FILL_ACTIVE_TAB", fields: [{ fieldId: candidate.fieldId, value: candidate.value }], final: false });
+        const result = await send({ type: "RJF_FILL_ACTIVE_TAB", fields: [{ fieldId: candidate.fieldId, value: candidate.value, key: candidate.factKey }], final: false });
         const outcome = (Array.isArray(result.results) ? result.results[0] : undefined) as { ok?: boolean; reason?: string } | undefined;
-        if (outcome?.ok) { ok += 1; setProgress((p) => ({ ...p, [candidate.fieldId]: "ok" })); }
+        if (outcome?.ok) { ok += 1; doneOk.add(candidate.fieldId); setProgress((p) => ({ ...p, [candidate.fieldId]: "ok" })); }
         else { setProgress((p) => ({ ...p, [candidate.fieldId]: "failed" })); setFailures((f) => ({ ...f, [candidate.fieldId]: outcome?.reason ?? "Could not fill." })); }
       } catch (error) {
         setProgress((p) => ({ ...p, [candidate.fieldId]: "failed" }));
@@ -191,6 +299,12 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
       setAnswers(updated); void saveAnswers(updated);
     }
     setFilledCount(ok); setFinished(true); setStatus("idle");
+    // Hand over: badges on the page, a "your turn" pill, and (once something was filled) watch for the user's own submit.
+    const failedIds = queue.filter((c) => !doneOk.has(c.fieldId)).map((c) => c.fieldId);
+    const needIds = [...new Set([...failedIds, ...skipped.filter((x) => !/excluded|already contains/.test(x.reason)).map((x) => x.fieldId)])];
+    void send({ type: "RJF_MARK_ACTIVE_TAB", fields: [...[...doneOk].map((fieldId) => ({ fieldId, kind: "filled" })), ...needIds.map((fieldId) => ({ fieldId, kind: "needs" }))] }).catch(() => undefined);
+    pageStatus(needIds.length ? { text: `Your turn: ${needIds.length} left — then submit it yourself`, tone: "you" } : { text: "Filled. Review it, then submit it yourself", tone: "ok" });
+    if (ok > 0) { track(ok); setWatch("watching"); }
     setNotice(`${stopRef.current ? "Stopped. " : ""}${ok} of ${queue.length} filled and checked.${next ? ` Next required: “${next}”.` : ""} Review the page and submit it yourself.`);
   }
 
@@ -200,9 +314,26 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
       const result = await send({ type: "RJF_UNDO_ACTIVE_TAB" });
       const reverted = (Array.isArray(result.results) ? result.results as Array<{ ok?: boolean }> : []).filter((r) => r.ok).length;
       setNotice(`${reverted} field${reverted === 1 ? "" : "s"} restored.`);
-      setFilledCount(0); setProgress({}); setFinished(false);
+      setFilledCount(0); setProgress({}); setFinished(false); setAttachOutcome(undefined);
+      setWatch("idle"); pageStatus({ hide: true });
     } catch (error) { setNotice(error instanceof Error ? error.message : "Undo was unavailable."); }
     finally { setStatus("idle"); }
+  }
+
+  /** Attaches exactly the selected library version to the chosen upload field (explicit click only). */
+  async function attachSelected() {
+    const field = fileFields.find((f) => f.id === fileTarget);
+    if (!resume || !field) return;
+    const base = { fileName: resume.file.fileName, fieldLabel: field.label, fieldId: field.id };
+    if (resume.status === "draft") { setAttachOutcome({ ...base, ok: false, reason: "Approve this draft in the library before attaching it." }); return; }
+    setAttaching(true); setAttachOutcome(undefined);
+    const result = await attachToPage(field.id, resume.file);
+    setAttaching(false);
+    setAttachOutcome({ ...base, ...result });
+    if (result.ok) {
+      setFilledCount((n) => n + 1);
+      setFileFields((list) => list.map((f) => (f.id === field.id ? { ...f, currentFiles: [result.attachedName ?? resume.file.fileName] } : f)));
+    }
   }
 
   async function goTo(fieldId: string) {
@@ -265,6 +396,15 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
   ], [failures, skipped, candidates, progress]);
 
   const label = (fieldId: string) => { const f = fields.find((x) => x.id === fieldId); return f ? fieldLabel(f).split(" · ")[0].replace(/\s*\*$/, "") : "Field"; };
+  const attached = Boolean(attachOutcome?.ok);
+  const step = (done: boolean, now: boolean): StepState => (done ? "done" : now ? "now" : "todo");
+  const journeySteps = [
+    { id: "job", label: "Job", state: step(Boolean(pageJob), !pageJob) },
+    { id: "resume", label: "Résumé", state: step(attached, Boolean(pageJob) && !attached) },
+    { id: "fill", label: "Fill", state: step(finished && filledCount > 0, fields.length > 0 && !finished) },
+    { id: "you", label: "Your turn", state: step(watch === "sent", finished && watch !== "sent") },
+    { id: "sent", label: "Sent", state: step(watch === "sent", false) },
+  ];
   const doneCount = Object.values(progress).filter((s) => s === "ok" || s === "failed").length;
   const total = Object.keys(progress).length;
 
@@ -277,6 +417,13 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
           <p className="autofill-intro">Uses your saved profile and answers. You review everything; the application is never submitted for you.</p>
         </div>
       </div>
+
+      <ApplicationsSummary list={applications} onRemove={(id) => setApplications((list) => { const next = removeApplication(list, id); void saveApplications(next); return next; })} />
+
+      <StepBar steps={journeySteps} />
+
+      <JobCard job={pageJob} fit={fit} busy={busy} onRead={() => void readJob()}
+        onUseForTailoring={pageJob && onUseJob ? () => { onUseJob({ title: pageJob.title, description: pageJob.description }); setNotice("Job sent to the Tailor tab and the résumé chooser."); } : undefined} />
 
       {detected > 0 && !fields.length && (
         <div className="autofill-detected" role="status">
@@ -293,6 +440,7 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
       </div>
 
       <p className="autofill-notice" role="status" aria-live="polite">{notice}</p>
+      <SentWatch state={watch} onStop={() => { setWatch("idle"); pageStatus({ hide: true }); }} />
       {aiNote && fields.length > 0 && (
         <p className="autofill-reason" role="status" aria-live="polite">
           {aiNote.text}{" "}
@@ -356,6 +504,17 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
         </div>
       )}
 
+      <section className="autofill-resume" aria-labelledby="autofill-resume-heading">
+        <h3 id="autofill-resume-heading">Resume to attach</h3>
+        <ResumeChooser profile={profile} jobDescription={jobDescription || pageJob?.description || ""} selectedId={resume?.id}
+          onSelect={(version) => { setResume(version); setAttachOutcome(undefined); }} />
+        <ResumeAttach
+          scanned={fields.length > 0 || fileFields.length > 0} fileFields={fileFields} target={fileTarget} resume={resume}
+          busy={busy || attaching} attaching={attaching} outcome={attachOutcome}
+          onTarget={(id) => { setFileTarget(id); setAttachOutcome(undefined); }}
+          onAttach={() => void attachSelected()} onGoTo={(id) => void goTo(id)} />
+      </section>
+
       {fields.length > 0 && needsYou.length > 0 && (
         <details className="autofill-needs" open={finished}>
           <summary>Needs you <span>{needsYou.length}</span></summary>
@@ -401,6 +560,61 @@ export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelPro
         <li>You submit the application yourself.</li>
       </ul>
     </section>
+  );
+}
+
+interface ResumeAttachProps {
+  scanned: boolean; fileFields: FileFieldDescriptor[]; target: string; resume?: ResumeVersion; busy: boolean; attaching: boolean;
+  outcome?: AttachOutcome; onTarget(id: string): void; onAttach(): void; onGoTo(id: string): void;
+}
+
+function ResumeAttach({ scanned, fileFields, target, resume, busy, attaching, outcome, onTarget, onAttach, onGoTo }: ResumeAttachProps) {
+  const field = fileFields.find((f) => f.id === target);
+  if (!scanned) return <p className="autofill-reason">Scan the page to find its résumé upload field.</p>;
+  return (
+    <>
+      {fileFields.length === 0
+        ? <p className="autofill-reason">No file upload field was found on this page. If the site asks for your résumé on a later step, scan again there.</p>
+        : (
+          <fieldset className="autofill-resume__targets">
+            <legend>Upload field on this page</legend>
+            {fileFields.map((f) => (
+              <label key={f.id} className="autofill-resume__target">
+                <input type="radio" name="autofill-file-target" checked={target === f.id} onChange={() => onTarget(f.id)} disabled={busy} />
+                <span>
+                  <strong>{f.label}</strong>
+                  {f.looksLikeResume && <em className="is-resume">Résumé / CV</em>}
+                  {f.required && <em>Required</em>}
+                  <small>{f.accept ? `Accepts ${f.accept}` : "Any file type"}{f.currentFiles.length ? ` · now holds ${f.currentFiles.join(", ")}` : ""}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+      {field && field.currentFiles.length > 0 && !outcome?.ok && <p className="autofill-reason">This field already holds a file; attaching replaces it (Undo puts it back).</p>}
+      {fileFields.length > 0 && (
+        <div className="autofill-actions">
+          <button type="button" className="autofill-button autofill-button--primary" onClick={onAttach} disabled={busy || !resume || !field}>
+            {attaching ? "Attaching…" : resume ? `Attach ${resume.file.fileName}` : "Choose a résumé above"}
+          </button>
+          {field && <button type="button" className="autofill-link" onClick={() => onGoTo(field.id)}>Go to field</button>}
+        </div>
+      )}
+      {outcome && (
+        <div className={`autofill-resume__result ${outcome.ok ? "is-ok" : "is-failed"}`} role="status" aria-live="polite">
+          {outcome.ok
+            ? <p><strong>Attached {outcome.attachedName ?? outcome.fileName}</strong> to “{outcome.fieldLabel}”. {outcome.reason ?? "The page shows the file."} Check it before you submit.</p>
+            : <p><strong>Couldn’t attach {outcome.fileName}.</strong> {outcome.reason}</p>}
+          {!outcome.ok && outcome.manual && resume && (
+            <p className="autofill-resume__manual">
+              Attach it yourself: use the page’s upload button and pick <strong>{resume.file.fileName}</strong>.{" "}
+              <button type="button" className="autofill-link" onClick={() => saveCopy(resume.file)}>Save a copy</button>{" · "}
+              <button type="button" className="autofill-link" onClick={() => onGoTo(outcome.fieldId)}>Go to field</button>
+            </p>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 

@@ -41,7 +41,14 @@ const FORWARDED: Record<string, string> = {
   RJF_FOCUS_ACTIVE_TAB: "RJF_FOCUS_FIELD",
   RJF_CAPTURE_ACTIVE_TAB: "RJF_CAPTURE_ANSWERS",
   RJF_PAGE_TEXT_ACTIVE_TAB: "RJF_PAGE_TEXT",
+  RJF_ATTACH_RESUME_ACTIVE_TAB: "RJF_ATTACH_RESUME",
+  RJF_JOB_INFO_ACTIVE_TAB: "RJF_JOB_INFO",
+  RJF_PAGE_STATUS_ACTIVE_TAB: "RJF_PAGE_STATUS",
+  RJF_MARK_ACTIVE_TAB: "RJF_MARK_FIELDS",
+  RJF_SUBMISSION_ACTIVE_TAB: "RJF_CHECK_SUBMISSION",
 };
+/** Page-level actions answered by the top frame only. */
+const TOP_FRAME_ONLY = new Set(["RJF_PAGE_TEXT", "RJF_JOB_INFO", "RJF_PAGE_STATUS", "RJF_CHECK_SUBMISSION"]);
 
 type Api = ChromeBackgroundApi & {
   tabs: ChromeBackgroundApi["tabs"] & {
@@ -104,9 +111,19 @@ async function routeToPage(message: Record<string, unknown>) {
     const responses = await Promise.all(frames.map(async (frameId) => ({ frameId, response: await send(tabId, frameId, { type: action, reveal: message.reveal !== false }, 20000) })));
     const fields = responses.flatMap(({ frameId, response }) =>
       Array.isArray(response?.fields) ? (response!.fields as Array<Record<string, unknown>>).map((f) => ({ ...f, id: `${frameId}${SEP}${String(f.id)}` })) : []);
+    const fileFields = responses.flatMap(({ frameId, response }) =>
+      Array.isArray(response?.fileFields) ? (response!.fileFields as Array<Record<string, unknown>>).map((f) => ({ ...f, id: `${frameId}${SEP}${String(f.id)}` })) : []);
     const top = responses.find((r) => r.frameId === 0)?.response;
-    if (!top && !fields.length) throw new Error("The page did not respond. Refresh it and scan again.");
-    return { ok: true, fields, pageTitle: typeof top?.pageTitle === "string" ? top.pageTitle : "", frames: frames.length };
+    if (!top && !fields.length && !fileFields.length) throw new Error("The page did not respond. Refresh it and scan again.");
+    return { ok: true, fields, fileFields, pageTitle: typeof top?.pageTitle === "string" ? top.pageTitle : "", frames: frames.length };
+  }
+
+  if (action === "RJF_ATTACH_RESUME") {
+    // The résumé bytes go only to the frame that owns the chosen upload field; nothing is logged.
+    const { frameId, local } = split(String(message.fieldId));
+    if (!Number.isInteger(frameId) || !frames.includes(frameId)) return { ok: false, manual: true, reason: "That upload field is no longer on the page. Rescan, or attach the file yourself." };
+    const result = await send(tabId, frameId, { type: action, fieldId: local, file: message.file }, 20000);
+    return result ?? { ok: false, manual: true, reason: "The page did not respond. Attach the file yourself." };
   }
 
   // Messages that carry field ids are split by frame.
@@ -118,13 +135,16 @@ async function routeToPage(message: Record<string, unknown>) {
   const prefix = (frameId: number, list: unknown) =>
     Array.isArray(list) ? (list as Array<Record<string, unknown>>).map((r) => ({ ...r, fieldId: `${frameId}${SEP}${String(r.fieldId)}` })) : [];
 
-  if (action === "RJF_PAGE_TEXT") return (await send(tabId, 0, { type: action })) ?? { ok: false, error: "The page text could not be read." };
+  if (TOP_FRAME_ONLY.has(action)) {
+    const { type: _panelType, ...rest } = message;
+    return (await send(tabId, 0, { ...rest, type: action })) ?? { ok: false, error: "The page could not be read." };
+  }
   if (action === "RJF_FOCUS_FIELD") {
     const { frameId, local } = split(String(message.fieldId));
     return (await send(tabId, frameId, { type: action, fieldId: local })) ?? { ok: false };
   }
-  if (action === "RJF_FILL_FIELDS" || action === "RJF_HIGHLIGHT_FIELDS") {
-    const targets = action === "RJF_HIGHLIGHT_FIELDS" ? frames : [...byFrame.keys()];
+  if (action === "RJF_FILL_FIELDS" || action === "RJF_HIGHLIGHT_FIELDS" || action === "RJF_MARK_FIELDS") {
+    const targets = action === "RJF_FILL_FIELDS" ? [...byFrame.keys()] : frames;
     const out = await Promise.all(targets.map(async (frameId) => ({ frameId, r: await send(tabId, frameId, { type: action, fields: byFrame.get(frameId) ?? [], final: message.final }, 60000) })));
     return {
       ok: true,

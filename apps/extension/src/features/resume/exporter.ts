@@ -1,6 +1,10 @@
 import { Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
 import { jsPDF } from "jspdf";
 import type { ResumeProfile } from "@rezume/contracts";
+import { encodeBlob, MIME_BY_EXT, safeFileName } from "../library/files";
+import type { StoredResumeFile } from "../library/types";
+
+export type ResumeTemplate = "clear" | "editorial" | "compact";
 
 export type ResumeSectionKey = "summary" | "experience" | "education" | "skills" | "projects" | "certifications";
 export const DEFAULT_SECTION_ORDER: ResumeSectionKey[] = ["summary", "experience", "education", "skills", "projects", "certifications"];
@@ -20,7 +24,7 @@ function sections(profile: ResumeProfile, order: ResumeSectionKey[] = DEFAULT_SE
   return order.map((key) => byKey[key]);
 }
 
-export async function exportDocx(profile: ResumeProfile, template: "clear" | "editorial" | "compact", order = DEFAULT_SECTION_ORDER): Promise<void> {
+async function docxBlob(profile: ResumeProfile, template: ResumeTemplate, order: ResumeSectionKey[]): Promise<Blob> {
   const body = [
     new Paragraph({ text: profile.contact.fullName || "Resume", heading: HeadingLevel.TITLE }),
     new Paragraph({ text: [profile.contact.email, profile.contact.phone, profile.contact.location, profile.contact.website].filter(Boolean).join(" · ") }),
@@ -30,11 +34,20 @@ export async function exportDocx(profile: ResumeProfile, template: "clear" | "ed
     ]),
   ];
   const doc = new Document({ sections: [{ properties: {}, children: body }] });
-  const blob = await Packer.toBlob(doc);
-  download(blob, `${slug(profile.contact.fullName || "resume")}.docx`);
+  return Packer.toBlob(doc);
 }
 
-export function exportPdf(profile: ResumeProfile, template: "clear" | "editorial" | "compact", order = DEFAULT_SECTION_ORDER): void {
+export async function exportDocx(profile: ResumeProfile, template: ResumeTemplate, order = DEFAULT_SECTION_ORDER): Promise<void> {
+  download(await docxBlob(profile, template, order), `${slug(profile.contact.fullName || "resume")}.docx`);
+}
+
+/** Builds the DOCX and returns it as stored bytes (for the résumé library) instead of downloading it. */
+export async function buildDocxFile(profile: ResumeProfile, template: ResumeTemplate = "clear", order = DEFAULT_SECTION_ORDER, name?: string): Promise<StoredResumeFile> {
+  const fileName = safeFileName(name || profile.contact.fullName || "resume", "docx");
+  return encodeBlob(await docxBlob(profile, template, order), fileName, MIME_BY_EXT.docx);
+}
+
+function buildPdf(profile: ResumeProfile, template: ResumeTemplate, order: ResumeSectionKey[]): jsPDF {
   const pdf = new jsPDF({ unit: "pt", format: "letter" });
   const margin = 48;
   const width = 612 - margin * 2;
@@ -61,7 +74,18 @@ export function exportPdf(profile: ResumeProfile, template: "clear" | "editorial
     section.lines.forEach((line) => add(line, 10, false));
     y += compact ? 5 : 10;
   }
-  pdf.save(`${slug(profile.contact.fullName || "resume")}.pdf`);
+  return pdf;
+}
+
+export function exportPdf(profile: ResumeProfile, template: ResumeTemplate, order = DEFAULT_SECTION_ORDER): void {
+  buildPdf(profile, template, order).save(`${slug(profile.contact.fullName || "resume")}.pdf`);
+}
+
+/** Builds the PDF and returns it as stored bytes (for the résumé library) instead of downloading it. */
+export async function buildPdfFile(profile: ResumeProfile, template: ResumeTemplate = "clear", order = DEFAULT_SECTION_ORDER, name?: string): Promise<StoredResumeFile> {
+  const fileName = safeFileName(name || profile.contact.fullName || "resume", "pdf");
+  const bytes = buildPdf(profile, template, order).output("arraybuffer");
+  return encodeBlob(new Blob([bytes], { type: MIME_BY_EXT.pdf }), fileName, MIME_BY_EXT.pdf);
 }
 
 function slug(value: string): string {

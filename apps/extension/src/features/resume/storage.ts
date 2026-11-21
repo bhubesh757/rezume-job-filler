@@ -1,4 +1,5 @@
 import type { ResumeProfile } from "@rezume/contracts";
+import { LIBRARY_STORAGE_KEY } from "../library/types";
 
 const STORAGE_KEY = "rezume.profile.v1";
 const TAILORED_KEY = "rezume.tailored.v1";
@@ -6,7 +7,8 @@ const TAILORED_KEY = "rezume.tailored.v1";
 /** Every key this extension writes to browser storage. Add new keys here so "Delete my data" covers them. */
 // "rezume.connection.v1" holds the API address and access token (features/connection/apiConfig.ts).
 // "rezume.answers.v1" / "rezume.autofill.settings.v1": saved application answers and autofill settings (features/autofill/answers.ts).
-export const ALL_STORAGE_KEYS: readonly string[] = [STORAGE_KEY, TAILORED_KEY, "rezume.connection.v1", "rezume.answers.v1", "rezume.autofill.settings.v1"];
+// LIBRARY_STORAGE_KEY ("rezume.library.v1"): uploaded résumé files and every saved version (features/library/persist.ts).
+export const ALL_STORAGE_KEYS: readonly string[] = [STORAGE_KEY, TAILORED_KEY, "rezume.connection.v1", "rezume.answers.v1", "rezume.autofill.settings.v1", LIBRARY_STORAGE_KEY, "rezume.applications.v1"];
 
 /** Removes all locally stored extension data. Resolves true when nothing could be left behind. */
 export async function deleteAllLocalData(): Promise<boolean> {

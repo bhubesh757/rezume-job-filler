@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Saltmarsh Energy</title>
+<style>body{font:15px Verdana,sans-serif;margin:2rem auto;max-width:560px}.r{display:grid;grid-template-columns:200px 1fr;gap:.5rem;margin:.6rem 0;align-items:center}select,input{padding:.4rem}</style></head>
+<body><h2>Grid Software Engineer</h2><form id="f">
+<div class="r"><label for="ns-email">Email</label><input id="ns-email" type="email"></div>
+<div class="r"><label for="ns-country">Country</label><select id="ns-country"><option value="">Choose…</option><option value="CA">Canada</option><option value="US" disabled>United States of America</option><option value="IN">India</option></select></div>
+<div class="r"><label for="ns-state">State / Province</label><select id="ns-state"><option value="">Choose…</option>
+ <optgroup label="Popular"><option value="TX">Texas</option><option value="CA">California</option></optgroup>
+ <optgroup label="All"><option value="CA">California</option><option value="NY">New York</option><option value="TX">Texas</option><option value="WA">Washington</option></optgroup></select></div>
+<div class="r"><label for="ns-degree">Highest degree</label><select id="ns-degree"><option value="">Choose…</option><option value="bachelors-legacy" disabled>Bachelor's</option><option value="masters">Master's</option><option value="bachelors">Bachelor's</option><option value="doctorate">Doctorate</option></select></div>
+<div class="r"><label for="ns-src">How did you hear about us?</label><select id="ns-src"><option value="">Choose…</option><option value="careers">Company careers page</option><option value="board">Job board</option><option value="careers-2">Company careers page</option></select></div>
+<button type="submit">Submit</button></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#ns-email":"email","#ns-country":"country","#ns-state":"region","#ns-degree":"degree","#ns-src":"answer:heard_about"},"expectedValues":{"#ns-state":"Texas","#ns-degree":"Bachelor's","#ns-src":"Company careers page"},"expectFailures":{"#ns-country":"United States of America"},"checks":{"country left unselected":"document.getElementById('ns-country').value === ''","state value is TX":"document.getElementById('ns-state').value === 'TX'","degree: the enabled Bachelor's was chosen":"!document.getElementById('ns-degree').selectedOptions[0].disabled && document.getElementById('ns-degree').value === 'bachelors'"},"notes":"Native selects: the country matching the profile is disabled (must not be selected; fill reports ok:false — the harness forces a fill with the exact option text); Texas appears in two optgroups (either is fine); Bachelor's appears twice and the first copy is disabled (the enabled one must be chosen); duplicate enabled answers are fine."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

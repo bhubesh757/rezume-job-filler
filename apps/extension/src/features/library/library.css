@@ -1,0 +1,56 @@
+/* Résumé library + chooser. lib- prefix; uses the :root tokens from styles.css with fallbacks. */
+.lib-chooser{background:var(--paper,#fff);border:1px solid var(--line,#e7ebe9);border-radius:9px;padding:14px;margin:12px 0;color:var(--ink,#19231f)}
+.lib-chooser-head h3{font:700 14px var(--display,inherit);margin:0 0 6px}
+.lib-current{font-size:12px;color:#4f5e57;margin:0 0 6px;overflow-wrap:anywhere}
+.lib-options,.lib-versions{display:grid;gap:8px;margin:8px 0}
+.lib-option,.lib-version{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line,#e7ebe9);border-radius:8px;padding:10px 11px;background:#fbfcfb;cursor:pointer;flex-wrap:wrap}
+.lib-option.selected,.lib-version.selected{border-color:var(--green,#176b57);background:var(--wash,#eef7f3)}
+.lib-option input,.lib-version input{margin-top:3px;flex:none;width:16px;height:16px;accent-color:var(--green,#176b57)}
+.lib-option span{display:grid;gap:3px;min-width:0}
+.lib-option strong,.lib-version strong{font-size:13px}
+.lib-option small,.lib-version small{font-size:11.5px;line-height:1.45;color:#5f6d66;overflow-wrap:anywhere}
+.lib-version-pick{display:flex;align-items:flex-start;gap:10px;flex:1;min-width:0;cursor:pointer}
+.lib-version-main{display:grid;gap:2px;flex:1;min-width:0}
+.lib-version-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;padding-left:26px}
+.lib-status{flex:none;font:600 10px var(--mono,monospace);text-transform:uppercase;letter-spacing:.05em;padding:2px 7px;border-radius:10px;background:#edf2ef;color:#4f5e57}
+.lib-status.draft{background:#fff3e0;color:#8a5a16}
+.lib-status.approved{background:#e5f3ec;color:#1d6a52}
+.lib-flow{display:grid;gap:12px;margin-top:10px}
+.lib-step{border:1px solid var(--line,#e7ebe9);border-radius:8px;padding:12px;margin:0;display:grid;gap:10px;min-width:0}
+.lib-step legend{font:700 12px var(--display,inherit);padding:0 6px}
+.lib-step select,.lib-panel select{display:block;width:100%;margin-top:5px;padding:7px 8px;border:1px solid var(--line,#e7ebe9);border-radius:6px;background:#fff;font:inherit}
+.lib-switch{display:flex;align-items:center;gap:9px;font-weight:600;font-size:13px;cursor:pointer}
+.lib-switch input{width:34px;height:18px;accent-color:var(--green,#176b57)}
+.lib-upload{position:relative;overflow:hidden;justify-self:start}
+.lib-upload input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.lib-fine{font-size:11.5px;line-height:1.5;color:#5f6d66;margin:0}
+.lib-notice{font-size:12px;background:var(--wash,#eef7f3);border-radius:6px;padding:8px 10px;margin:8px 0}
+.lib-facts{margin:0;padding-left:18px;font-size:12px;line-height:1.45;color:#34413b}
+.lib-details summary{cursor:pointer;font-size:12.5px;font-weight:600;padding:4px 0}
+.lib-details[open]{display:grid;gap:8px}
+.lib-docdiff{max-height:360px;overflow:auto;border:1px solid var(--line,#e7ebe9);border-radius:6px;padding:8px 10px;background:#fff;font-size:12px;line-height:1.5}
+.lib-docline{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.lib-docline.changed,.lib-docline.added,.lib-docline.removed{background:#fbf8ef;border-left:3px solid var(--amber,#c47a25);padding-left:6px}
+.lib-docline .rjf-diff{margin:0}
+.lib-ats{border:1px solid var(--line,#e7ebe9);border-radius:8px;padding:10px;display:grid;gap:6px;background:#fff}
+.lib-ats-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.lib-ats-head strong{font:700 18px var(--display,inherit)}
+.lib-ats-head span{font-size:11.5px;color:#5f6d66}
+.lib-ats-components{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:12px}
+.lib-ats-components li{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between}
+.lib-ats-components small{width:100%;color:#5f6d66}
+.lib-ats-line{font-size:12px;margin:0;overflow-wrap:anywhere}
+.lib-saved{border:1px solid var(--line,#e7ebe9);border-radius:8px;padding:10px;display:grid;gap:6px}
+.lib-panel{margin-bottom:16px}
+.lib-tree{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.lib-group{border-bottom:1px solid var(--line,#e7ebe9);padding-bottom:8px}
+.lib-history{padding-left:14px;border-left:2px solid var(--line,#e7ebe9);margin-top:6px}
+.lib-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;padding:6px 0}
+.lib-row-main{display:grid;gap:2px;flex:1;min-width:180px}
+.lib-row-main small{font-size:11.5px;color:#5f6d66;overflow-wrap:anywhere}
+.lib-row-actions{display:flex;flex-wrap:wrap;gap:10px;width:100%}
+.lib-row-actions .danger{color:#9a3a2e}
+.lib-rename{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lib-rename input{flex:1;min-width:140px;padding:6px 8px;border:1px solid var(--line,#e7ebe9);border-radius:6px}
+.lib-edited{display:grid;gap:8px;margin-top:10px}
+.lib-chooser :focus-visible,.lib-panel :focus-visible{outline:2px solid var(--green,#176b57);outline-offset:2px}

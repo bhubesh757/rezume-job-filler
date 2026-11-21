@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { inferChoiceKey, pickOption, searchTerms } from "./option-pick.ts";
+
+const pick = (texts: string[], value: string, key?: Parameters<typeof pickOption>[2]) => {
+  const r = pickOption(texts, value, key);
+  return r && "index" in r ? texts[r.index] : r;
+};
+
+describe("pickOption (fill-time dropdown matching)", () => {
+  it("prefers exact, then known equivalences", () => {
+    expect(pick(["United States Minor Outlying Islands", "United States of America"], "United States", "country")).toBe("United States of America");
+    expect(pick(["USA", "United States of America"], "United States", "country")).toBe("USA");
+    expect(pick(["High School Diploma", "Associate's Degree", "Bachelor's Degree", "Master's Degree", "Doctorate"], "Bachelor of Science", "degree")).toBe("Bachelor's Degree");
+    expect(pick(["Texas", "TX - other"], "TX", "region")).toBe("Texas");
+    expect(pick(["0-1", "2-4", "5-7", "8+"], "7", "yearsExperience")).toBe("5-7");
+    expect(pick(["Yes, I will", "No"], "Yes")).toBe("Yes, I will");
+    expect(pick(["Canada", "Canada"], "Canada")).toBe("Canada");
+  });
+  it("reports ambiguity and refuses loose matches", () => {
+    expect(pickOption(["United Kingdom", "United States of America"], "United")).toEqual({ ambiguous: ["United Kingdom", "United States of America"] });
+    expect(pickOption(["Bachelor of Arts", "Bachelor of Engineering"], "Bachelor of Science", "degree")).toMatchObject({ ambiguous: expect.any(Array) });
+    expect(pickOption(["Option A", "Option B"], "United States", "country")).toBeUndefined();
+    expect(pickOption([], "x")).toBeUndefined();
+  });
+  it("infers the choice kind from a label and offers search terms", () => {
+    expect(inferChoiceKey("Country *")).toBe("country");
+    expect(inferChoiceKey("Country code")).toBeUndefined();
+    expect(inferChoiceKey("Highest degree")).toBe("degree");
+    expect(inferChoiceKey("Degree field / major")).toBeUndefined();
+    expect(searchTerms("Bachelor of Science", "degree")).toEqual(["Bachelor of Science", "Bachelor", ""]);
+    expect(searchTerms("United States", "country")[0]).toBe("United States");
+    expect(searchTerms("United States", "country")).toContain("united states of america");
+    expect(searchTerms("United States", "country").at(-1)).toBe("");
+  });
+});

@@ -58,3 +58,28 @@ export function changeRatio(segments: DiffSegment[]): number {
   const total = segments.filter((s) => s.kind !== "removed").reduce((sum, s) => sum + words(s.text), 0);
   return total ? added / total : 0;
 }
+
+/** Line-level diff for whole documents (word diff is applied per changed line by the UI). */
+export function lineDiff(original: string, proposed: string): DiffSegment[] {
+  const a = original.split("\n");
+  const b = proposed.split("\n");
+  if (a.length * b.length > MAX_CELLS) return [{ kind: "removed", text: original }, { kind: "added", text: proposed }];
+  const cols = b.length + 1;
+  const table = new Uint32Array((a.length + 1) * cols);
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      table[i * cols + j] = a[i] === b[j] ? table[(i + 1) * cols + j + 1] + 1 : Math.max(table[(i + 1) * cols + j], table[i * cols + j + 1]);
+    }
+  }
+  const out: DiffSegment[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { out.push({ kind: "same", text: a[i] }); i++; j++; }
+    else if (table[(i + 1) * cols + j] >= table[i * cols + j + 1]) out.push({ kind: "removed", text: a[i++] });
+    else out.push({ kind: "added", text: b[j++] });
+  }
+  while (i < a.length) out.push({ kind: "removed", text: a[i++] });
+  while (j < b.length) out.push({ kind: "added", text: b[j++] });
+  return out;
+}

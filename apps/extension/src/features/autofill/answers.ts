@@ -1,16 +1,17 @@
 // Saved application answers and autofill settings. Stored only in this browser's extension storage.
 import { questionSimilarity, type SavedAnswer } from "./chrome-api";
+import { DEFAULT_AUTO_CONTINUE, type AutofillSettingsV08 } from "./contracts";
 
 export const ANSWERS_KEY = "rezume.answers.v1";
 export const AUTOFILL_SETTINGS_KEY = "rezume.autofill.settings.v1";
 
-export interface AutofillSettings {
+export interface AutofillSettings extends AutofillSettingsV08 {
   /** Badge the toolbar icon when the open page looks like an application form (checked locally). */
   autoDetect: boolean;
   /** Ask the configured API (question text only, never your values) about fields the rules could not match. */
   useAi: boolean;
 }
-export const DEFAULT_SETTINGS: AutofillSettings = { autoDetect: true, useAi: true };
+export const DEFAULT_SETTINGS: AutofillSettings = { autoDetect: true, useAi: true, autoContinue: DEFAULT_AUTO_CONTINUE };
 
 type StorageArea = { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> };
 function area(): StorageArea | undefined {

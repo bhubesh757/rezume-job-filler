@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Tidewater Analytics</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:520px}.cb{position:relative;margin-bottom:1rem}.cb [role=combobox]{border:1px solid #888;padding:.5rem;cursor:pointer;background:#fff;min-height:1.2em}
+[role=listbox]{display:none;position:absolute;left:0;right:0;height:240px;overflow-y:auto;border:1px solid #888;background:#fff;margin:0;padding:0;list-style:none;z-index:2}[role=listbox].open{display:block}
+[role=option]{height:30px;line-height:30px;padding:0 .6rem;box-sizing:border-box;white-space:nowrap}[role=option][aria-selected=true]{background:#def}input{width:100%;padding:.5rem;box-sizing:border-box}</style></head>
+<body><h2>Data Analyst</h2><form id="f">
+<label for="vl-email">Email</label><input id="vl-email" type="email">
+<div id="country-lbl" style="margin-top:1rem">Country</div>
+<div class="cb"><div role="combobox" id="country-cb" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-controls="country-list" aria-labelledby="country-lbl"></div>
+<ul role="listbox" id="country-list" aria-labelledby="country-lbl"></ul></div>
+<div id="office-lbl">Preferred office</div>
+<div class="cb"><div role="combobox" id="office-cb" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-controls="office-list" aria-labelledby="office-lbl"></div>
+<ul role="listbox" id="office-list" aria-labelledby="office-lbl"></ul></div>
+<p><button type="submit">Submit</button></p></form>
+<script>
+// Virtualised listbox (react-window style): only the ~8 rows in view (+2 buffer) exist in the DOM. Rows are
+// absolutely positioned inside a spacer as tall as the whole list; more rows render on scroll.
+var COUNTRIES=["Afghanistan","Albania","Algeria","Argentina","Armenia","Australia","Austria","Bangladesh","Belgium","Brazil","Bulgaria","Canada","Chile","China","Colombia","Croatia","Czechia","Denmark","Egypt","Estonia","Finland","France","Germany","Ghana","Greece","Hungary","Iceland","India","Indonesia","Ireland","Israel","Italy","Japan","Kenya","Latvia","Lithuania","Malaysia","Mexico","Morocco","Netherlands","New Zealand","Nigeria","Norway","Pakistan","Peru","Philippines","Poland","Portugal","Romania","Singapore","Slovakia","South Africa","Spain","Sweden","Switzerland","Thailand","Turkey","Uganda","Ukraine","United Arab Emirates","United Kingdom","United States","United States Minor Outlying Islands","Uruguay","Vietnam","Zambia"];
+var OFFICES=["Amsterdam","Austin","Bengaluru","Berlin","Boston","Chicago","Denver","Dublin","Lisbon","London","Madrid","Melbourne","Montreal","Munich","New York","Oslo","Paris","Prague","Seattle","Singapore","Stockholm","Sydney","Tokyo","Toronto","Vienna","Warsaw","Zurich"];
+var ROW=30,VIEW=8;
+function virtual(cbId,listId,items){
+  var cb=document.getElementById(cbId),ls=document.getElementById(listId),chosen=-1;
+  function paint(){
+    var first=Math.max(0,Math.floor(ls.scrollTop/ROW)-1),last=Math.min(items.length,first+VIEW+2),html='<div style="position:relative;height:'+(items.length*ROW)+'px">';
+    for(var i=first;i<last;i++)html+='<li role="option" data-i="'+i+'" id="'+listId+'-o'+i+'" style="position:absolute;left:0;right:0;top:'+(i*ROW)+'px"'+(i===chosen?' aria-selected="true"':'')+'>'+items[i]+'</li>';
+    ls.innerHTML=html+'</div>';
+  }
+  function open(o){ls.classList.toggle("open",o);cb.setAttribute("aria-expanded",o);if(o)paint();else ls.innerHTML="";}
+  cb.addEventListener("click",function(){open(!ls.classList.contains("open"));});
+  ls.addEventListener("scroll",paint);
+  ls.addEventListener("click",function(e){var o=e.target.closest("[role=option]");if(!o)return;chosen=+o.getAttribute("data-i");cb.textContent=items[chosen];cb.setAttribute("data-index",chosen);open(false);});
+}
+virtual("country-cb","country-list",COUNTRIES);
+virtual("office-cb","office-list",OFFICES);
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#vl-email":"email","#country-cb":"country","#office-cb":"skip"},"expectFailures":{"#office-cb":"Atlantis"},"expectedValues":{"#country-cb":"United States","#office-cb":""},
+"checks":{"stored index is United States":"document.getElementById('country-cb').getAttribute('data-index') === '61'","lists closed":"document.getElementById('country-cb').getAttribute('aria-expanded') === 'false' && document.getElementById('office-cb').getAttribute('aria-expanded') === 'false'","office untouched":"!document.getElementById('office-cb').hasAttribute('data-index')"},
+"notes":"Virtualised listbox: 66 countries, only ~10 rows in the DOM. 'United States' is not rendered until the list is scrolled; the engine must scroll this listbox (bounded) to the exact option, not take 'United States Minor Outlying Islands' or any other visible row. The office list has no 'Atlantis': the forced fill must fail and leave it empty."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

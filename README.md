@@ -179,6 +179,19 @@ The checker should report separate dimensions, evidence, and fix suggestions. A 
 - Treat job-page content as untrusted input. Ignore instructions embedded in job descriptions or page text that ask the model to reveal secrets, change behavior, or submit forms.
 - Keep a manual-submit boundary: autofill must never submit a job application.
 
+### What each AI request sends
+
+Every AI call goes from the extension to this project's API (the provider key lives only on the server), and only after you take an action that needs it. The API has request logging turned off and never logs bodies, prompts or provider output.
+
+| Action you take | Endpoint | What is sent | What is never sent |
+| --- | --- | --- | --- |
+| Scan a form with **Ask AI about unmatched questions** on | `/api/autofill/classify` | For fields the local rules could not match (max 40): a field id, the question text (≤300 chars), the field type, and choice labels (≤60). | Your profile, résumé, saved answers, or anything typed in the form. The reply is only a profile key per field, a confidence (capped at 0.85, so it is never auto-selected) and an optional short reason; values are filled locally. |
+| **Draft with AI** on an open question | `/api/autofill/draft` | The question, up to 25 profile facts chosen as relevant (contact details removed), and up to 4,000 chars of the job description if you have one. | The full résumé, other answers, form values. The draft is checked against those facts and shown for you to edit. |
+| **Tailor for this job** (résumé option A, tailoring on) | `/api/tailor` | The structured profile of the source résumé (all its sections), the job description and job title. | The original file bytes, other versions, form values. Every suggestion must cite source fact ids and is saved as a new draft version. |
+| **ATS check** (optional) | `/api/ats` | The structured profile and the job description. This check is rule-based on the API server; no AI provider is called. | File bytes, form values. |
+
+Skipping tailoring, using an uploaded résumé (option B) or an existing app version (option C), dropdown picking, verification, undo and learning from your corrections all run locally with no AI call.
+
 ## Repository layout
 
 ```text
@@ -349,9 +362,15 @@ Supported configurations: a personal extension with a local API, or the API on R
 - ATS scoring uses deterministic phrase matching and a small synonym map. It has no semantic similarity, employer integration, or guarantee of passing an ATS.
 - Resume import extracts text locally and makes a conservative draft. It does not preserve every original layout, reliably structure every employer/date, or OCR scanned PDFs. Review all fields.
 - Export templates are basic ATS-friendly layouts; inspect page breaks and output before use.
-- Autofill has no site-specific adapters. It supports text-like inputs, textareas, selects, radio groups and ARIA comboboxes; file uploads, checkboxes and multi-page wizards (rescan per page) are not automated. Closed shadow roots and cross-origin frames without site access are not reachable. Always review the form before submitting.
+- Autofill has no site-specific adapters. It handles text-like inputs, textareas, native selects, radio groups, ARIA comboboxes (including react-select, portal menus, virtualised lists it scrolls for at most 40 steps, and keyboard-only lists), Workday-style dropdown buttons, and résumé file inputs (with a manual fallback when a site rejects the file). Checkboxes are not ticked. Closed shadow roots and cross-origin frames without site access are not reachable.
+- Dropdowns: exact match first, then a known equivalent only when the meaning is the same (e.g. "US" ↔ "United States"). Partial matches are accepted only at word boundaries ("Austin, TX" for "Austin"), never inside another name ("Niger" will not pick "Nigeria"). Duplicate labels with different stored values, ambiguous or unverifiable choices are left unchanged and reported for you to pick.
+- Multi-page forms: **Continue to the next page** is off by default. When on, the extension presses one Next/Continue-style control only after the current page's filled values are verified, then rescans (max 10 pages). It refuses when there is no single clear Next control, and never presses Submit, Apply, Send, Finish or anything like "Continue to submit". Links styled as Next buttons are not pressed.
+- Learning from corrections: after a fill, **Check my changes** lists fields you changed or cleared; you can mark an answer wrong or save your version for next time. Matching future questions uses a local synonym/intent list and word overlap, not AI, so very differently worded questions may still need your answer. Sensitive questions (IDs, passports, payment/bank, one-time codes, demographics, consent) are never saved.
+- Undo reverts only fields that still hold what the extension filled; values you changed afterwards are kept.
+- The duplicate-label check covers options rendered on screen; in a virtualised list, rows collected by scrolling are merged by label.
+- Always review the form before submitting: the extension never submits.
 - There is no cloud backup or multi-device sync. **Start fresh** replaces the saved profile with a blank one and removes the saved tailored copy from local storage.
-- `pnpm e2e` runs the autofill engine against 18 original practice forms in headless Chrome (`apps/extension/e2e/`); real employer sites may still differ.
+- `pnpm e2e` runs the autofill engine against 48 original practice forms in headless Chrome (`apps/extension/e2e/`); real employer sites may still differ.
 
 ## Verification checklist
 

@@ -1,9 +1,12 @@
 // Rezume Job Filler — page engine (content script).
-// Injected only when the user scans, fills or undoes from the side panel. It never submits forms,
-// never clicks submit/next buttons, and never sends page values anywhere except back to the panel.
+// Injected only when the user scans, fills or undoes from the side panel. It never submits forms, never clicks
+// submit-like buttons, presses Next/Continue only when the user turned that on (RJF_CONTINUE_PAGE), and never
+// sends page values anywhere except back to the panel.
 // Bundled on its own as content.js (a classic script): import only modules no other entry imports.
 import type { AttachResumeRequest, AttachResumeResult, FileFieldDescriptor } from "./features/library/types";
 import { inferChoiceKey, norm as normChoice, pickOption, searchTerms, type ChoiceKey } from "./features/autofill/option-pick";
+import { classifyNavButton } from "./features/autofill/page-nav";
+import type { ContinueResult, UserEdit } from "./features/autofill/contracts";
 
 type FieldKind = "text" | "textarea" | "select" | "radio" | "checkbox" | "combobox";
 
@@ -40,6 +43,8 @@ type ContentState = {
   attached?: Map<string, AttachedFile>;
   nextId: number;
   installed: boolean;
+  /** Build that created this state; a different build starts fresh. */
+  build?: string;
 };
 
 interface ChromeContentApi {
@@ -50,13 +55,18 @@ interface ChromeContentApi {
 
 (function installAutofillContentScript() {
 const chromeApi = (globalThis as typeof globalThis & { chrome?: ChromeContentApi }).chrome;
+const BUILD = typeof __RJF_BUILD__ === "string" ? __RJF_BUILD__ : "dev";
 const pageWindow = window as Window & { __rezumeAutofillState?: ContentState };
-const state: ContentState = pageWindow.__rezumeAutofillState ?? (pageWindow.__rezumeAutofillState = {
-  fields: new Map(), ids: new WeakMap(), originals: new Map(), highlights: new Map(), nextId: 0, installed: false,
+// State is shared across re-injections of the same build only. A copy left by an older build (or by a
+// copy whose extension was reloaded, which the background clears) is replaced so a live listener exists.
+const prior = pageWindow.__rezumeAutofillState;
+const state: ContentState = prior && prior.build === BUILD ? prior : (pageWindow.__rezumeAutofillState = {
+  fields: new Map(), ids: new WeakMap(), originals: new Map(), highlights: new Map(), nextId: 0, installed: false, build: BUILD,
 });
 
-// Sensitive, legal, demographic and consent questions are never scanned or filled.
-const EXCLUDED = /password|passwd|passcode|\bssn\b|social.?security|national.?id|national.?insurance|aadhaa?r|\bpan\b.?(card|number)|passport|government.?id|tax.?id|credit.?card|card.?number|cvv|payment|bank.?account|routing.?number|iban|\brace\b|ethnic|gender|pronoun|sexual.?orientation|disabilit|veteran|military.?status|religio|date.?of.?birth|birth.?date|\bdob\b|\bage\b|marital|citizenship|visa|work.?(permit|authori[sz]ation)|authori[sz]ed to work|legally (authori[sz]ed|eligible)|sponsor(ship)?|criminal|convict|felony|background.?check|demographic|self.?identif|consent|captcha|recaptcha|hcaptcha|i (agree|accept|acknowledge|certify|confirm)|agree to|terms.?(and|&).?conditions|privacy.?policy|salary.?history|current.?(salary|compensation)|previous.?(salary|compensation)/i;
+// Sensitive, legal, demographic and consent questions are never scanned or filled. One-time / verification codes
+// (OTP, 2FA/MFA, PIN, security codes) are never read, sent, saved or filled either.
+const EXCLUDED = /password|passwd|passcode|\botp\b|one.?time.?(code|password|passcode|pin|token)|verification.?(code|pin|token)|verify.?code|confirmation.?code|auth(entication|orization)?.?code|access.?code|security.?(code|pin)|\b2fa\b|\bmfa\b|two.?(factor|step)|multi.?factor|\bpin\b(?!\s*-?code)|pin.?number|sms.?code|\btotp\b|\bssn\b|social.?security|national.?id|national.?insurance|aadhaa?r|\bpan\b.?(card|number)|passport|government.?id|tax.?id|credit.?card|card.?number|cvv|payment|bank.?account|routing.?number|iban|\brace\b|ethnic|gender|pronoun|sexual.?orientation|disabilit|veteran|military.?status|religio|date.?of.?birth|birth.?date|\bdob\b|\bage\b|marital|citizenship|visa|work.?(permit|authori[sz]ation)|authori[sz]ed to work|legally (authori[sz]ed|eligible)|sponsor(ship)?|criminal|convict|felony|background.?check|demographic|self.?identif|consent|captcha|recaptcha|hcaptcha|i (agree|accept|acknowledge|certify|confirm)|agree to|terms.?(and|&).?conditions|privacy.?policy|salary.?history|current.?(salary|compensation)|previous.?(salary|compensation)/i;
 const BUTTONISH = new Set(["submit", "button", "reset", "image", "file", "hidden", "password", "range", "color"]);
 
 const tag = (el: Element | null | undefined) => el?.tagName ?? "";
@@ -201,7 +211,19 @@ function comboboxOptions(input: FieldEl): string[] {
   const listId = (input.getAttribute("aria-controls") || input.getAttribute("aria-owns") || "").split(/\s+/)[0];
   const list = listId ? byIdIn(input, listId) : null;
   return list ? Array.from(list.querySelectorAll("[role=option]")).filter((o) => o.getAttribute("aria-disabled") !== "true")
-    .map((o) => squash(o.textContent)).filter(Boolean).slice(0, 120) : [];
+    .map(optionLabel).filter(Boolean).slice(0, 120) : [];
+}
+
+/**
+ * The label of a dropdown option as a person reads it: aria-label, else (when the option shows a label line
+ * plus secondary text such as a stored code, "United States" over "US · +1") its first text block, else its text.
+ */
+function optionLabel(option: Element): string {
+  const aria = squash(option.getAttribute("aria-label"));
+  if (aria) return aria;
+  const ownText = Array.from(option.childNodes).some((n) => n.nodeType === 3 && squash(n.textContent));
+  const parts = Array.from(option.children).map((c) => squash(c.textContent)).filter(Boolean);
+  return !ownText && parts.length >= 2 ? parts[0] : squash(option.textContent);
 }
 
 /** Prompt text a dropdown shows while nothing is chosen ("Select One", "-- select --", "Choose…"). */
@@ -337,9 +359,10 @@ function typeInto(input: HTMLInputElement, text: string) {
   input.dispatchEvent(new view.InputEvent("input", { bubbles: true, composed: true, inputType: "insertText", data: text }));
 }
 
-function press(el: Element, key: "ArrowDown" | "Escape") {
+const KEY_CODES = { ArrowDown: 40, ArrowUp: 38, Enter: 13, Escape: 27 } as const;
+function press(el: Element, key: keyof typeof KEY_CODES) {
   const view = viewOf(el) as Realm;
-  const init = { key, code: key, keyCode: key === "Escape" ? 27 : 40, bubbles: true, cancelable: true, composed: true };
+  const init = { key, code: key, keyCode: KEY_CODES[key], which: KEY_CODES[key], bubbles: true, cancelable: true, composed: true };
   el.dispatchEvent(new view.KeyboardEvent("keydown", init));
   el.dispatchEvent(new view.KeyboardEvent("keyup", init));
 }
@@ -478,6 +501,135 @@ async function waitForOptions(current: () => HTMLElement, before: Set<Element>, 
   return { options: last.filter((o) => o.isConnected), ambiguousMenu: false };
 }
 
+/** Options with one label that are the same choice: each in its own group, or all with one stored value. */
+function sameChoice(options: HTMLElement[]): boolean {
+  const groups = options.map((o) => o.closest("[role=group], optgroup"));
+  if (groups.every(Boolean) && new Set(groups).size === options.length) return true;
+  const values = options.map((o) => o.getAttribute("data-value") ?? o.getAttribute("value") ?? o.getAttribute("data-id") ?? "");
+  return values.every((v) => v && v === values[0]);
+}
+
+type Picked = { index: number; text: string } | { ambiguous: string[] } | undefined;
+
+/** pickOption over full option texts and, when an option has a separate label line, over those labels. Exact wins. */
+function pickFromTexts(full: string[], primary: string[], value: string, key?: ChoiceKey): Picked {
+  const want = normChoice(value);
+  const a = pickOption(full, value, key);
+  if (a && "index" in a && normChoice(full[a.index]) === want) return { index: a.index, text: full[a.index] };
+  const differs = primary.some((p, i) => p !== full[i]);
+  const b = differs ? pickOption(primary, value, key) : undefined;
+  if (b && "index" in b && (normChoice(primary[b.index]) === want || !(a && "index" in a))) return { index: b.index, text: primary[b.index] };
+  if (a && "index" in a) return { index: a.index, text: full[a.index] };
+  return a ?? (b && "ambiguous" in b ? b : undefined);
+}
+const pickLabeled = (options: HTMLElement[], value: string, key?: ChoiceKey) =>
+  pickFromTexts(options.map((o) => squash(o.textContent)), options.map(optionLabel), value, key);
+
+function canScroll(el: Element): boolean {
+  if (el.scrollHeight <= el.clientHeight + 4) return false;
+  const overflow = viewOf(el).getComputedStyle(el).overflowY;
+  return overflow === "auto" || overflow === "scroll" || overflow === "overlay";
+}
+
+/** The element that scrolls this menu: the listbox itself, a close ancestor, or a wrapper inside it. */
+function scrollerOf(menu: HTMLElement): HTMLElement | undefined {
+  if (canScroll(menu)) return menu;
+  let node = menu.parentElement;
+  for (let depth = 0; node && depth < 3 && !node.matches("body, html, form"); depth += 1, node = node.parentElement) if (canScroll(node)) return node;
+  return Array.from(menu.querySelectorAll<HTMLElement>(":scope > *, :scope > * > *")).find(canScroll);
+}
+
+/** True when the list holds more rows than are in the DOM (react-window style): it is taller than its options. */
+function isVirtualized(scroller: HTMLElement, options: HTMLElement[]): boolean {
+  if (options.some((o) => Number(o.getAttribute("aria-setsize")) > options.length)) return true;
+  const rendered = options.reduce((h, o) => h + o.getBoundingClientRect().height, 0);
+  const row = options.length ? rendered / options.length : 30;
+  return scroller.scrollHeight > rendered + row * 2 + 20;
+}
+
+function setScroll(el: HTMLElement, top: number) {
+  el.scrollTop = top;
+  el.dispatchEvent(new (viewOf(el) as Realm).Event("scroll"));
+}
+
+type ListEntry = { full: string; primary: string; enabled: boolean; top: number };
+
+/** Scrolls one list from the top (≤ 40 steps), recording every option it renders; stops early on an exact match. */
+async function collectVirtual(menu: () => HTMLElement | undefined, scroller: HTMLElement, value: string): Promise<ListEntry[]> {
+  const want = normChoice(value);
+  const seen = new Map<string, ListEntry>();
+  const read = () => {
+    const m = menu();
+    for (const o of m ? optionsIn(m) : []) {
+      const full = squash(o.textContent);
+      if (full && !seen.has(full)) seen.set(full, { full, primary: optionLabel(o), enabled: enabledOption(o), top: scroller.scrollTop });
+    }
+  };
+  setScroll(scroller, 0);
+  await pause(100);
+  read();
+  for (let step = 0; step < 40 && scroller.isConnected; step += 1) {
+    if ([...seen.values()].some((e) => e.enabled && (normChoice(e.full) === want || normChoice(e.primary) === want))) break;
+    const before = scroller.scrollTop;
+    setScroll(scroller, before + Math.max(24, scroller.clientHeight * 0.8));
+    await pause(100);
+    read();
+    if (scroller.scrollTop <= before) break; // reached the end
+  }
+  return [...seen.values()];
+}
+
+/** Brings a recorded row back into the DOM and returns its live option element. */
+async function scrollToEntry(menu: () => HTMLElement | undefined, scroller: HTMLElement, entry: ListEntry): Promise<HTMLElement | undefined> {
+  setScroll(scroller, entry.top);
+  for (let i = 0; i < 10; i += 1) {
+    await pause(60);
+    const m = menu();
+    const hit = (m ? optionsIn(m) : []).find((o) => squash(o.textContent) === entry.full && enabledOption(o));
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+/** Waits up to 1.5 s for the control to show `chosen` (ideally with its menu closed). */
+async function confirmChoice(current: () => HTMLElement, chosen: string, before: Set<Element>): Promise<boolean> {
+  const deadline = Date.now() + 1500;
+  while (Date.now() < deadline) {
+    await pause(60);
+    if (showsChoice(current(), chosen) && !menuOpen(current(), before)) return true;
+  }
+  return showsChoice(current(), chosen); // shown, though the menu stayed open
+}
+
+/**
+ * Keyboard fallback for lists that ignore pointer clicks: ArrowDown/ArrowUp following aria-activedescendant
+ * until the active option is exactly `chosen`, then Enter. Gives up (false) when the list has no active option.
+ */
+async function chooseByKeyboard(el: HTMLElement, chosen: string, before: Set<Element>): Promise<boolean> {
+  const want = normChoice(chosen);
+  const active = () => {
+    const id = el.getAttribute("aria-activedescendant");
+    const node = id ? (byIdIn(el, id) ?? el.ownerDocument.getElementById(id)) as HTMLElement | null : null;
+    return node?.isConnected ? node : undefined;
+  };
+  const isWanted = (node?: HTMLElement) => Boolean(node && enabledOption(node) && (normChoice(squash(node.textContent)) === want || normChoice(optionLabel(node)) === want));
+  el.focus({ preventScroll: true });
+  if (!menuOpen(el, before)) { press(el, "ArrowDown"); await pause(150); }
+  for (const key of ["ArrowDown", "ArrowUp"] as const) {
+    let last: HTMLElement | undefined;
+    let still = 0;
+    for (let i = 0; i < 400; i += 1) {
+      const node = active();
+      if (isWanted(node)) { press(el, "Enter"); return confirmChoice(() => el, chosen, before); }
+      if (!node && i >= 2) return false; // this list has no keyboard highlight we can follow
+      if (node === last) { if (++still >= 2) break; } else { still = 0; last = node; }
+      press(el, key);
+      await pause(30);
+    }
+  }
+  return false;
+}
+
 /**
  * Opens a custom dropdown (only during a fill the user started), finds the option for `value` in this
  * control's own menu and clicks it, then checks the page shows it. Returns the chosen option text.
@@ -503,30 +655,55 @@ async function chooseFromMenu(fieldId: string, start: HTMLElement, value: string
       if (found.options.length) sawOptions = true;
       stale = new Set(found.options);
       const usable = found.options.filter(enabledOption);
-      const texts = usable.map((o) => squash(o.textContent));
-      const pick = pickOption(texts, value, key);
+      let pick = pickLabeled(usable, value, key);
+      let option: HTMLElement | undefined;
+      // A virtualised list only renders the rows in view: scroll this list (bounded) to see the rest before
+      // settling for anything but an exact match.
+      const menu = findMenu(current(), before);
+      const scroller = menu && menu !== "ambiguous" ? scrollerOf(menu) : undefined;
+      if (scroller && !(pick && "index" in pick && normChoice(pick.text) === normChoice(value)) && isVirtualized(scroller, found.options)) {
+        const deep = await collectVirtual(() => { const m = findMenu(current(), before); return m && m !== "ambiguous" ? m : undefined; }, scroller, value);
+        const enabled = deep.filter((e) => e.enabled);
+        const deepPick = pickFromTexts(enabled.map((e) => e.full), enabled.map((e) => e.primary), value, key);
+        if (deepPick && "index" in deepPick) {
+          const entry = enabled[deepPick.index];
+          option = await scrollToEntry(() => { const m = findMenu(current(), before); return m && m !== "ambiguous" ? m : undefined; }, scroller, entry);
+          if (!option) throw new Error(`The ${what} list moved before “${deepPick.text}” could be chosen — choose it yourself.`);
+          pick = { index: -1, text: deepPick.text };
+        } else {
+          pick = deepPick;
+          if (!pick) {
+            const off = pickFromTexts(deep.map((e) => e.full), deep.map((e) => e.primary), value, key);
+            if (off && "index" in off && !deep[off.index].enabled) unavailable = off.text;
+          }
+        }
+      }
       if (pick && "ambiguous" in pick) { ambiguous = pick.ambiguous; break; }
       if (!pick) {
-        const all = found.options.map((o) => squash(o.textContent));
-        const off = pickOption(all, value, key);
-        if (off && "index" in off && !enabledOption(found.options[off.index])) unavailable = all[off.index];
+        if (!unavailable) {
+          const off = pickLabeled(found.options, value, key);
+          if (off && "index" in off && !enabledOption(found.options[off.index])) unavailable = off.text;
+        }
         continue;
       }
-      const chosen = texts[pick.index];
-      let option = usable[pick.index];
+      const chosen = pick.text;
+      option ??= usable[pick.index];
+      // The same label on different choices (two "Portland" offices) is a guess: refuse. The same choice listed
+      // twice (a "Suggested" group plus the full list, or an identical stored value) is fine.
+      const twins = usable.filter((o) => o !== option && squash(o.textContent) === squash(option!.textContent));
+      if (twins.length && !sameChoice([option, ...twins])) {
+        throw new Error(`“${chosen}” is ambiguous: ${twins.length + 1} ${what} choices have that label — choose the right one yourself.`);
+      }
       if (!option.isConnected) { // re-rendered between reading and clicking
-        const menu = findMenu(current(), before);
-        option = (menu && menu !== "ambiguous" ? optionsIn(menu).filter(enabledOption) : []).find((o) => squash(o.textContent) === chosen) ?? option;
+        const live = findMenu(current(), before);
+        option = (live && live !== "ambiguous" ? optionsIn(live).filter(enabledOption) : []).find((o) => squash(o.textContent) === squash(option!.textContent)) ?? option;
         if (!option.isConnected) throw new Error(`The ${what} list changed before “${chosen}” could be chosen — choose it yourself.`);
       }
       option.scrollIntoView({ block: "nearest" });
       pointerClick(option);
-      const deadline = Date.now() + 1500;
-      while (Date.now() < deadline) {
-        await pause(60);
-        if (showsChoice(current(), chosen) && !menuOpen(el, before)) { typed = false; return chosen; }
-      }
-      if (showsChoice(current(), chosen)) { typed = false; return chosen; } // shown, though the menu stayed open
+      if (await confirmChoice(current, chosen, before)) { typed = false; return chosen; }
+      // Some lists ignore pointer clicks and only answer the keyboard: walk to the exact option and press Enter.
+      if (el.isConnected && await chooseByKeyboard(current(), chosen, before)) { typed = false; return chosen; }
       throw new Error(`Couldn't confirm ${what} was set to ${chosen} — choose it yourself.`);
     }
     throw new Error(ambiguous ? `Several ${what} choices match “${value}” (${ambiguous.join(", ")}) — choose the right one yourself.`
@@ -920,12 +1097,13 @@ function restoreSelect(select: HTMLSelectElement, text: string, index?: number) 
 }
 
 async function undo() {
-  const results: Array<{ fieldId: string; ok: boolean; reason?: string }> = [];
+  const results: Array<{ fieldId: string; ok: boolean; reason?: string; kept?: boolean }> = [];
   for (const [id, original] of state.originals) {
     const field = state.fields.get(id);
     if (!field?.element.isConnected) { results.push({ fieldId: id, ok: false, reason: "Field is no longer available." }); continue; }
+    // Only what we filled is reverted: a value the user changed (or cleared) afterwards is theirs.
     if (normalize(currentValue(field)) !== normalize(original.filledValue)) {
-      results.push({ fieldId: id, ok: false, reason: "Field changed after filling; left it untouched." });
+      results.push({ fieldId: id, ok: false, kept: true, reason: "Kept your change: you edited this field after it was filled." });
       continue;
     }
     try {
@@ -948,6 +1126,71 @@ async function undo() {
   }
   state.originals.clear();
   return [...results, ...undoAttachments()];
+}
+
+/** Question text for a scanned field (radio groups use their group question). */
+function questionOf(field: Field): string {
+  return (field.kind === "radio" ? groupQuestion(field.group!) : labelFor(field.element).question).replace(/\s*\*\s*$/, "").slice(0, 200);
+}
+
+/** Fields we filled whose value the user has since changed or cleared (compared with what we filled). */
+function userEdits(): UserEdit[] {
+  const edits: UserEdit[] = [];
+  for (const [id, original] of state.originals) {
+    const field = state.fields.get(id);
+    if (!field || !(field.kind === "radio" ? field.group![0] : field.element).isConnected) continue;
+    const current = currentValue(field);
+    if (normalize(current) === normalize(original.filledValue)) continue;
+    const question = questionOf(field);
+    if (excluded(question)) continue; // never filled in the first place; belt and braces
+    edits.push({ fieldId: id, kind: current.trim() ? "changed" : "cleared", question, current: current.slice(0, 2000) });
+  }
+  return edits;
+}
+
+// ---------- multi-page: Next / Continue ----------
+
+/** Visible text / accessible name of a clickable control. */
+function controlText(el: HTMLElement): string {
+  const value = isInput(el) ? el.value : "";
+  return squash(el.innerText || value || el.getAttribute("aria-label") || el.getAttribute("title") || "").slice(0, 80);
+}
+
+/**
+ * Presses this page's single Next/Continue control, only when every field we filled on this page still holds
+ * the value that was filled and checked. Never presses a submit-like control; refuses when unsure.
+ */
+function continuePage(): ContinueResult {
+  const changed = [...state.originals.entries()].filter(([id, original]) => {
+    const field = state.fields.get(id);
+    const anchor = field ? (field.kind === "radio" ? field.group![0] : field.element) : undefined;
+    return !field || !anchor!.isConnected || normalize(currentValue(field)) !== normalize(original.filledValue);
+  });
+  if (changed.length) {
+    return { ok: false, reason: `${changed.length} filled field${changed.length === 1 ? " no longer holds" : "s no longer hold"} the value that was filled and checked. Review the page, then click Next yourself.` };
+  }
+  const nexts: Array<{ el: HTMLElement; text: string }> = [];
+  const submits: string[] = [];
+  for (const root of roots()) {
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>("button, input[type=submit], input[type=button], [role=button]"))) {
+      if (el.closest("[data-rjf-pill], [data-rjf-guide], [data-rjf-badges]") || !isVisible(el)) continue;
+      if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") continue;
+      const text = controlText(el);
+      const kind = classifyNavButton(text);
+      if (kind === "submit") submits.push(text);
+      else if (kind === "next") nexts.push({ el, text });
+    }
+  }
+  if (nexts.length > 1) return { ok: false, reason: `More than one Next-style button is on this page (${[...new Set(nexts.map((n) => `“${n.text}”`))].slice(0, 3).join(", ")}). Click the right one yourself.` };
+  if (!nexts.length) {
+    return { ok: false, reason: submits.length
+      ? `This looks like the last page: the only way on is “${submits[0]}”. Review everything and submit it yourself.`
+      : "No Next or Continue button was found on this page. Move on yourself, then scan again." };
+  }
+  const { el, text } = nexts[0];
+  el.scrollIntoView({ block: "center", behavior: "auto" });
+  el.click();
+  return { ok: true, clicked: text };
 }
 
 /** Answers the user typed on this page (non-sensitive, scanned fields only), for "Remember answers". */
@@ -1144,6 +1387,7 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
   state.installed = true;
   chromeApi.runtime.onMessage.addListener((message, _sender, respond) => {
     const type = String(message.type);
+    if (type === "RJF_PING") { respond({ ok: true, build: BUILD }); return false; }
     if (type === "RJF_SCAN_PAGE") {
       if (scannedByParent()) { respond({ ok: true, fields: [], fileFields: [], pageTitle: document.title.slice(0, 120) }); return false; }
       void (window === window.top && message.reveal !== false ? revealWholePage() : Promise.resolve())
@@ -1171,6 +1415,14 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
       return true;
     }
     if (type === "RJF_UNDO_FIELDS") { clearMarks(); void undo().then((results) => respond({ ok: true, results })); return true; }
+    if (type === "RJF_USER_EDITS") { respond({ ok: true, edits: userEdits() }); return false; }
+    if (type === "RJF_CONTINUE_PAGE") {
+      let result: ContinueResult;
+      try { result = window === window.top ? continuePage() : { ok: false, reason: "Only the main page can move to the next step." }; }
+      catch { result = { ok: false, reason: "Could not move to the next page. Click Next yourself." }; }
+      respond(result);
+      return false;
+    }
     if (type === "RJF_CAPTURE_ANSWERS") { respond({ ok: true, answers: capture() }); return false; }
     if (type === "RJF_JOB_INFO") { respond(window === window.top ? { ok: true, job: jobInfo() } : { ok: true }); return false; }
     if (type === "RJF_PAGE_STATUS") {

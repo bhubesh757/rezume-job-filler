@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Quillmark Publishing</title>
+<style>body{font:15px Georgia,serif;margin:2rem auto;max-width:560px}.r{display:grid;grid-template-columns:200px 1fr;gap:.5rem;margin:.6rem 0;align-items:center}input{padding:.4rem}</style></head>
+<body><h2>Copy Editor</h2><form id="f">
+<div class="r"><label for="ue-email">Email</label><input id="ue-email" type="email" autocomplete="email"></div>
+<div class="r"><label for="ue-phone">Phone</label><input id="ue-phone" type="tel" autocomplete="tel"></div>
+<div class="r"><label for="ue-city">City</label><input id="ue-city" type="text"></div>
+<div class="r"><label for="ue-linkedin">LinkedIn URL</label><input id="ue-linkedin" type="url"></div>
+<button type="submit">Submit</button></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#ue-email":"email","#ue-phone":"phone","#ue-city":"city","#ue-linkedin":"linkedin"},"userEdits":{"#ue-phone":"+1 555 010 9999","#ue-city":""},"notes":"After the fill, the user changes the phone and clears the city. RJF_USER_EDITS must report exactly those two fields (changed, cleared). RJF_UNDO_FIELDS must keep the user's phone and cleared city, and revert the untouched email and LinkedIn fields to empty."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

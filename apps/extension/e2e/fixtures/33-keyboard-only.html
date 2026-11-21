@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Quillfield Health</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:520px}.cb{position:relative}.cb [role=combobox]{border:1px solid #888;padding:.5rem;cursor:pointer;background:#fff;min-height:1.2em}
+[role=listbox]{display:none;position:absolute;left:0;right:0;border:1px solid #888;background:#fff;margin:0;padding:0;list-style:none;z-index:2}[role=listbox].open{display:block}
+[role=option]{padding:.4rem .6rem;pointer-events:none}[role=option].active{background:#def}input{width:100%;padding:.5rem;box-sizing:border-box}</style></head>
+<body><h2>Clinical Data Engineer</h2><form id="f">
+<label for="kb-email">Email</label><input id="kb-email" type="email">
+<div id="country-lbl" style="margin-top:1rem">Country</div>
+<div class="cb"><div role="combobox" id="country-cb" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-controls="country-list" aria-labelledby="country-lbl"></div>
+<ul role="listbox" id="country-list" aria-labelledby="country-lbl">
+<li role="option" id="kb-o0">Australia</li><li role="option" id="kb-o1">Canada</li><li role="option" id="kb-o2">India</li><li role="option" id="kb-o3">United Kingdom</li>
+<li role="option" id="kb-o4">United States</li><li role="option" id="kb-o5">United States Minor Outlying Islands</li><li role="option" id="kb-o6">Uruguay</li></ul></div>
+<p><button type="submit">Submit</button></p></form>
+<script>
+// Keyboard-only listbox: options have pointer-events:none and no click handling. The open list is driven by
+// ArrowDown / ArrowUp (aria-activedescendant on the combobox) and Enter selects the active option.
+var cb=document.getElementById("country-cb"),ls=document.getElementById("country-list"),opts=[].slice.call(ls.children),active=-1;
+function setActive(i){active=Math.max(0,Math.min(opts.length-1,i));opts.forEach(function(o,j){o.classList.toggle("active",j===active);});cb.setAttribute("aria-activedescendant",opts[active].id);}
+function open(o){ls.classList.toggle("open",o);cb.setAttribute("aria-expanded",o);if(!o){cb.removeAttribute("aria-activedescendant");opts.forEach(function(x){x.classList.remove("active");});active=-1;}}
+cb.addEventListener("click",function(){open(!ls.classList.contains("open"));});
+cb.addEventListener("keydown",function(e){
+  var isOpen=ls.classList.contains("open");
+  if(e.key==="ArrowDown"){e.preventDefault();if(!isOpen){open(true);setActive(0);}else setActive(active+1);}
+  else if(e.key==="ArrowUp"){e.preventDefault();if(isOpen)setActive(active-1);}
+  else if(e.key==="Enter"&&isOpen&&active>=0){e.preventDefault();cb.textContent=opts[active].textContent;cb.setAttribute("data-value",opts[active].id);open(false);}
+  else if(e.key==="Escape"){open(false);}
+});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#kb-email":"email","#country-cb":"country"},"expectedValues":{"#country-cb":"United States"},
+"checks":{"exact option stored":"document.getElementById('country-cb').getAttribute('data-value') === 'kb-o4'","list closed":"document.getElementById('country-cb').getAttribute('aria-expanded') === 'false'"},
+"notes":"Options ignore clicks (pointer-events:none, no click handler). The engine must fall back to ArrowDown/ArrowUp + Enter, following aria-activedescendant to exactly 'United States', and verify it."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

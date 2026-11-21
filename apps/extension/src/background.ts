@@ -46,6 +46,8 @@ const FORWARDED: Record<string, string> = {
   RJF_PAGE_STATUS_ACTIVE_TAB: "RJF_PAGE_STATUS",
   RJF_MARK_ACTIVE_TAB: "RJF_MARK_FIELDS",
   RJF_SUBMISSION_ACTIVE_TAB: "RJF_CHECK_SUBMISSION",
+  RJF_CONTINUE_ACTIVE_TAB: "RJF_CONTINUE_PAGE",
+  RJF_USER_EDITS_ACTIVE_TAB: "RJF_USER_EDITS",
 };
 /** Page-level actions answered by the top frame only. */
 const TOP_FRAME_ONLY = new Set(["RJF_PAGE_TEXT", "RJF_JOB_INFO", "RJF_PAGE_STATUS", "RJF_CHECK_SUBMISSION"]);
@@ -57,7 +59,7 @@ type Api = ChromeBackgroundApi & {
     onActivated?: { addListener(listener: (info: { tabId: number }) => void): void };
   };
   scripting: {
-    executeScript(details: { target: { tabId: number; allFrames?: boolean }; files?: string[]; func?: () => unknown }): Promise<Array<{ frameId: number; result?: unknown }>>;
+    executeScript(details: { target: { tabId: number; allFrames?: boolean; frameIds?: number[] }; files?: string[]; func?: () => unknown }): Promise<Array<{ frameId: number; result?: unknown }>>;
   };
   action?: ChromeBackgroundApi["action"] & {
     setBadgeText?(details: { tabId: number; text: string }): Promise<void>;
@@ -83,18 +85,40 @@ async function activeTab() {
 
 /** Injects the page engine into every frame Chrome lets us reach; returns the frame ids. */
 async function inject(tabId: number): Promise<number[]> {
+  let frames: number[];
   try {
     const results = await api!.scripting.executeScript({ target: { tabId, allFrames: true }, files: ["content.js"] });
-    return [...new Set(results.map((r) => r.frameId))].sort((a, b) => a - b);
+    frames = [...new Set(results.map((r) => r.frameId))].sort((a, b) => a - b);
   } catch {
     try {
       await api!.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
-      return [0];
+      frames = [0];
     } catch {
       throw new Error("Chrome has not allowed Rezume Job Filler to read this page. Click Scan again and choose Allow when Chrome asks, or click the extension icon while this tab is open.");
     }
   }
+  await revive(tabId, frames);
+  return frames;
 }
+
+/** Drops the page engine's saved state, so the next injection installs a fresh listener. Runs in the page's isolated world. */
+function forgetEngine() { delete (window as Window & { __rezumeAutofillState?: unknown }).__rezumeAutofillState; }
+
+/**
+ * After the extension is reloaded or updated, a page opened earlier still holds the old engine's state, whose
+ * listener is gone ("Receiving end does not exist"). Frames that do not answer a ping get a clean engine.
+ */
+async function revive(tabId: number, frames: number[]) {
+  const pings = await Promise.all(frames.map(async (frameId) => ({ frameId, ok: (await send(tabId, frameId, { type: "RJF_PING" }, 2000))?.ok === true })));
+  const dead = pings.filter((p) => !p.ok).map((p) => p.frameId);
+  if (!dead.length) return;
+  try {
+    await api!.scripting.executeScript({ target: { tabId, frameIds: dead }, func: forgetEngine });
+    await api!.scripting.executeScript({ target: { tabId, frameIds: dead }, files: ["content.js"] });
+  } catch { /* a frame went away; the caller reports frames that still do not respond */ }
+}
+
+const STALE_MESSAGE = "Rezume Job Filler was updated. Click Reload extension in the Autofill tab (or reload it in chrome://extensions), then refresh the job page.";
 
 const withTimeout = <T,>(promise: Promise<T>, ms: number) => Promise.race([promise, new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms))]);
 const send = (tabId: number, frameId: number, payload: Record<string, unknown>, ms = 15000) =>
@@ -135,6 +159,10 @@ async function routeToPage(message: Record<string, unknown>) {
   const prefix = (frameId: number, list: unknown) =>
     Array.isArray(list) ? (list as Array<Record<string, unknown>>).map((r) => ({ ...r, fieldId: `${frameId}${SEP}${String(r.fieldId)}` })) : [];
 
+  if (action === "RJF_CONTINUE_PAGE") {
+    // Top frame only; the page engine decides (one visible Next/Continue, never submit-like, fields verified).
+    return (await send(tabId, 0, { type: action })) ?? { ok: false, reason: "The page did not respond. Click Next yourself." };
+  }
   if (TOP_FRAME_ONLY.has(action)) {
     const { type: _panelType, ...rest } = message;
     return (await send(tabId, 0, { ...rest, type: action })) ?? { ok: false, error: "The page could not be read." };
@@ -153,19 +181,29 @@ async function routeToPage(message: Record<string, unknown>) {
       nextRequiredLabel: out.map(({ r }) => r?.nextRequiredLabel).find((v) => typeof v === "string" && v),
     };
   }
-  // Broadcast actions: clear highlights, finish, undo, capture.
+  // Broadcast actions: clear highlights, finish, undo, capture, user edits.
   const out = await Promise.all(frames.map(async (frameId) => ({ frameId, r: await send(tabId, frameId, { type: action }) })));
   return {
     ok: true,
     results: out.flatMap(({ frameId, r }) => prefix(frameId, r?.results)),
     answers: out.flatMap(({ frameId, r }) => prefix(frameId, r?.answers)),
+    edits: out.flatMap(({ frameId, r }) => prefix(frameId, r?.edits)),
     undoAvailable: out.reduce((n, { r }) => n + (typeof r?.undoAvailable === "number" ? r.undoAvailable : 0), 0),
     nextRequiredLabel: out.map(({ r }) => r?.nextRequiredLabel).find((v) => typeof v === "string" && v),
   };
 }
 
+const BUILD = typeof __RJF_BUILD__ === "string" ? __RJF_BUILD__ : "dev";
+
 api?.runtime.onMessage.addListener((message, _sender, respond) => {
-  if (!Object.hasOwn(FORWARDED, String(message.type))) return false;
+  const type = String(message.type);
+  // The panel checks it is talking to the background from the same build (a stale worker keeps old code).
+  if (type === "RJF_PING_BACKGROUND") { respond({ ok: true, build: BUILD }); return false; }
+  if (!Object.hasOwn(FORWARDED, type)) {
+    // A newer panel asking an older background: answer instead of leaving Chrome's "Receiving end does not exist".
+    if (/^RJF_[A-Z_]+_ACTIVE_TAB$/.test(type)) { respond({ ok: false, stale: true, error: STALE_MESSAGE }); return false; }
+    return false;
+  }
   void routeToPage(message)
     .then(respond)
     .catch((error: unknown) => respond({ ok: false, error: error instanceof Error ? error.message : "The page could not be reached." }));

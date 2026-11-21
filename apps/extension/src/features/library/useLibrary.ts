@@ -1,4 +1,5 @@
 // Shared React state + side effects for the résumé library. Nothing here logs résumé or job text.
+import { friendlyConnectionError } from "../autofill/connection";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AtsReport, ResumeProfile } from "@rezume/contracts";
 import { apiPost } from "../connection/apiConfig";
@@ -75,7 +76,7 @@ export function requestAts(profile: ResumeProfile, jobDescription: string): Prom
 export async function readActivePageText(): Promise<string> {
   const runtime = (globalThis as typeof globalThis & { chrome?: { runtime?: { sendMessage?: (m: unknown) => Promise<unknown> } } }).chrome?.runtime;
   if (!runtime?.sendMessage) throw new Error("Open this panel from the installed Chrome extension to read the job page.");
-  const result = await runtime.sendMessage({ type: "RJF_PAGE_TEXT_ACTIVE_TAB" }) as { ok?: boolean; text?: unknown; error?: unknown } | undefined;
+  const result = await runtime.sendMessage({ type: "RJF_PAGE_TEXT_ACTIVE_TAB" }).catch((error: unknown) => { throw new Error(friendlyConnectionError(error)); }) as { ok?: boolean; text?: unknown; error?: unknown } | undefined;
   if (!result || result.ok === false) throw new Error(typeof result?.error === "string" ? result.error : "The page text could not be read.");
   return typeof result.text === "string" ? result.text : "";
 }

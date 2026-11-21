@@ -80,3 +80,24 @@ describe("conservative degree matching", () => {
     expect(matchOption(["Bachelor of Arts", "Bachelor of Science (BS)"], "Bachelor of Science", "degree")).toBe("Bachelor of Science (BS)");
   });
 });
+
+describe("v0.8 QA defects", () => {
+  it("matchOption never takes a different place by prefix/contains", () => {
+    expect(matchOption(["Nigeria", "Chad"], "Niger", "country")).toBeUndefined();
+    expect(matchOption(["West Virginia", "Oregon"], "Virginia", "region")).toBeUndefined();
+    expect(matchOption(["Equatorial Guinea", "Ghana"], "Guinea", "country")).toBeUndefined();
+  });
+  it("matchOption treats several yes-options as no match", () => {
+    expect(matchOption(["Yes, full time", "Yes, part time"], "Yes")).toBeUndefined();
+    expect(matchOption(["Yes, I am", "No"], "Yes")).toBe("Yes, I am");
+  });
+  it("a phone country code field is not filled with the phone number", () => {
+    expect(mapFields([f("cc", "Phone country code")], profile).candidates).toEqual([]);
+    expect(mapFields([f("p", "Phone number (include country code)", { inputType: "tel" })], profile).candidates[0]?.factKey).toBe("phone");
+  });
+  it("'open source' is not the heard-about-us intent", () => {
+    const saved: SavedAnswer[] = [{ id: "1", question: "How did you hear about us?", answer: "Company careers page", updatedAt: "" }];
+    expect(findSavedAnswer("Do you have open source experience?", saved)).toBeUndefined();
+    expect(findSavedAnswer("Referral source", saved)?.answer.id).toBe("1");
+  });
+});

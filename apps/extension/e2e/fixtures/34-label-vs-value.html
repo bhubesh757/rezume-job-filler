@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Northgate Freight</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:520px}.cb{position:relative}.cb [role=combobox]{border:1px solid #888;padding:.5rem;cursor:pointer;background:#fff;min-height:1.2em}
+[role=listbox]{display:none;position:absolute;left:0;right:0;border:1px solid #888;background:#fff;margin:0;padding:0;list-style:none;z-index:2}[role=listbox].open{display:block}
+[role=option]{padding:.4rem .6rem}[role=option] small{display:block;color:#666;font-size:12px}input,select{width:100%;padding:.5rem;box-sizing:border-box}</style></head>
+<body><h2>Logistics Coordinator</h2><form id="f">
+<label for="lv-email">Email</label><input id="lv-email" type="email">
+<label for="lv-country" style="display:block;margin-top:1rem">Country</label>
+<select id="lv-country" name="country_code">
+<option value="">Select...</option><option value="CA">Canada</option><option value="GB">United Kingdom</option>
+<option value="UM">United States Minor Outlying Islands</option><option value="US">United States</option></select>
+<div id="loc-lbl" style="margin-top:1rem">Country of residence</div>
+<div class="cb"><div role="combobox" id="loc-cb" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-controls="loc-list" aria-labelledby="loc-lbl"></div>
+<input type="hidden" name="residence_code" id="loc-code" value="">
+<ul role="listbox" id="loc-list" aria-labelledby="loc-lbl">
+<li role="option" data-value="CA"><span>Canada</span><small>CA · +1</small></li>
+<li role="option" data-value="GB"><span>United Kingdom</span><small>GB · +44</small></li>
+<li role="option" data-value="UM"><span>United States Minor Outlying Islands</span><small>UM · +1</small></li>
+<li role="option" data-value="US"><span>United States</span><small>US · +1</small></li></ul></div>
+<p><button type="submit">Submit</button></p></form>
+<script>
+// Each option shows a label and, underneath, its stored code. Choosing one shows the label and stores the code
+// in a hidden input.
+var cb=document.getElementById("loc-cb"),ls=document.getElementById("loc-list"),code=document.getElementById("loc-code");
+function open(o){ls.classList.toggle("open",o);cb.setAttribute("aria-expanded",o);}
+cb.addEventListener("click",function(){open(!ls.classList.contains("open"));});
+ls.addEventListener("click",function(e){var o=e.target.closest("[role=option]");if(!o)return;cb.textContent=o.querySelector("span").textContent;code.value=o.getAttribute("data-value");open(false);});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#lv-email":"email","#lv-country":"country","#loc-cb":"country"},"expectedValues":{"#lv-country":"United States","#loc-cb":"United States"},
+"checks":{"native select stores US":"document.getElementById('lv-country').value === 'US'","combobox stores US":"document.getElementById('loc-code').value === 'US'","list closed":"document.getElementById('loc-cb').getAttribute('aria-expanded') === 'false'"},
+"notes":"Visible label differs from stored value. Native select: label 'United States', value 'US'. Custom combobox: each option shows its label plus a code line ('US · +1'); the chosen label is shown and the code goes to a hidden input. The label line is what must match, exactly, not 'United States Minor Outlying Islands'."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

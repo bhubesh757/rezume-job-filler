@@ -1,6 +1,7 @@
 // Field matching for autofill: runs in the extension, never on the page. Pure functions, unit-tested.
 import type { FieldCandidate, FieldDescriptor, FieldMappingResponse, ResumeProfile } from "@rezume/contracts";
 import type { FileFieldDescriptor } from "../library/types";
+import { findSavedAnswer as findByMeaning } from "./corrections";
 
 export type FieldKind = "text" | "textarea" | "select" | "radio" | "checkbox" | "combobox";
 
@@ -134,7 +135,7 @@ export const MISSING_PREFIX = "Missing from your profile: ";
 
 // ---------- sensitivity ----------
 
-const SENSITIVE = /password|passwd|passcode|\bssn\b|social.?security|national.?id|national.?insurance|aadhaa?r|passport|government.?id|tax.?id|credit.?card|card.?number|cvv|payment|bank.?account|routing.?number|iban|\brace\b|ethnic|gender|pronoun|sexual.?orientation|disabilit|veteran|military.?status|religio|date.?of.?birth|birth.?date|\bdob\b|\bage\b|marital|citizenship|visa|work.?(permit|authori[sz]ation)|authori[sz]ed to work|legally (authori[sz]ed|eligible)|sponsor(ship)?|criminal|convict|felony|background.?check|demographic|self.?identif|consent|captcha|recaptcha|hcaptcha|i (agree|accept|acknowledge|certify|confirm)|agree to|terms.?(and|&).?conditions|privacy.?policy|salary.?history|current.?(salary|compensation)|previous.?(salary|compensation)/i;
+const SENSITIVE = /password|passwd|passcode|\botp\b|one.?time.?(code|password|passcode|pin|token)|verification.?(code|pin|token)|verify.?code|confirmation.?code|auth(entication|orization)?.?code|access.?code|security.?(code|pin)|\b2fa\b|\bmfa\b|two.?(factor|step)|multi.?factor|\bpin\b(?!\s*-?code)|pin.?number|sms.?code|\btotp\b|\bssn\b|social.?security|national.?id|national.?insurance|aadhaa?r|passport|government.?id|tax.?id|credit.?card|card.?number|cvv|payment|bank.?account|routing.?number|iban|\brace\b|ethnic|gender|pronoun|sexual.?orientation|disabilit|veteran|military.?status|religio|date.?of.?birth|birth.?date|\bdob\b|\bage\b|marital|citizenship|visa|work.?(permit|authori[sz]ation)|authori[sz]ed to work|legally (authori[sz]ed|eligible)|sponsor(ship)?|criminal|convict|felony|background.?check|demographic|self.?identif|consent|captcha|recaptcha|hcaptcha|i (agree|accept|acknowledge|certify|confirm)|agree to|terms.?(and|&).?conditions|privacy.?policy|salary.?history|current.?(salary|compensation)|previous.?(salary|compensation)/i;
 
 export function isSensitiveField(field: FieldDescriptor & { question?: string }): boolean {
   return SENSITIVE.test([field.label, field.question, field.name, field.id, field.placeholder, field.autocomplete, field.inputType].filter(Boolean).join(" "));
@@ -151,7 +152,7 @@ const RULES: Rule[] = [
   { key: "firstName", text: /\b(first|given|fore)\s*name\b|^first\b/i, attr: /first.?name|given.?name|\bf_?name\b|firstname/i, autocomplete: ["given-name"], not: PERSON_ELSE },
   { key: "lastName", text: /\b(last|family)\s*name\b|surname/i, attr: /last.?name|family.?name|surname|\bl_?name\b|lastname/i, autocomplete: ["family-name"], not: PERSON_ELSE },
   { key: "fullName", text: /\bfull\s*name\b|^\s*(your\s+)?name\b|applicant'?s? name|candidate'?s? name|legal name/i, attr: /full.?name|^name$|applicant.?name|candidate.?name/i, autocomplete: ["name"], not: PERSON_ELSE },
-  { key: "phone", text: /phone|mobile|\bcell\b|telephone|\btel\b|contact number|whats\s*app/i, attr: /phone|mobile|\btel\b|cell/i, autocomplete: ["tel", "tel-national"], types: ["tel"], not: /^\W*(country|dial|area)[ -]?code|extension|\bext\b|referen|referr|emergency|fax/i },
+  { key: "phone", text: /phone|mobile|\bcell\b|telephone|\btel\b|contact number|whats\s*app/i, attr: /phone|mobile|\btel\b|cell/i, autocomplete: ["tel", "tel-national"], types: ["tel"], not: /(?<!(with|incl\w*|plus|and)\s+(the\s+|your\s+|a\s+)?)\b(country|dial|area)[ -]?code\b|extension|\bext\b|referen|referr|emergency|fax/i },
   { key: "linkedin", text: /linked\s*-?in/i, attr: /linked.?in/i },
   { key: "github", text: /git\s*hub/i, attr: /github/i },
   { key: "website", text: /website|portfolio|personal (site|url|page|link)|home\s*page|\bblog\b/i, attr: /website|portfolio|homepage|personal.?url/i, autocomplete: ["url"], not: /company website|employer|\bother\b|additional|another|linked\s*-?in|git\s*hub/i },
@@ -193,10 +194,13 @@ export function classifyField(field: ScannedField): { key: string; confidence: n
   const everything = `${field.label} ${question}`;
   const kind = kindOf(field);
   const ac = field.autocomplete?.toLowerCase().split(/\s+/).pop() ?? "";
+  // A dropdown of plain names (no "+44"-style dial codes) is judged by its question, not by attribute names
+  // such as name="country_code" that describe the stored value.
+  const plainChoice = CHOICE_KINDS.includes(kind) && Boolean(field.options?.length) && !field.options!.some((o) => /\+\s?\d/.test(o));
   let best: { key: string; confidence: number; reason: string } | undefined;
   for (const rule of RULES) {
     if (rule.kinds && !rule.kinds.includes(kind)) continue;
-    if (rule.not && rule.not.test(everything)) continue;
+    if (rule.not && rule.not.test(plainChoice && question && rule.text.test(question) ? question : everything)) continue;
     let score = 0;
     let reason = "";
     if (ac && rule.autocomplete?.includes(ac)) { score = GENERIC_AUTOCOMPLETE.has(ac) ? 0.82 : 0.99; reason = "Autocomplete attribute match"; }
@@ -291,15 +295,34 @@ export function matchOption(options: string[] | undefined, value: string, key?: 
       if (hit) return hit;
     }
   }
+  // Several different options for the same yes/no (or the same prefix) is ambiguous: no match, never the first.
+  const one = (hits: string[]) => { const distinct = [...new Set(hits.map(norm))]; return distinct.length === 1 ? hits[0] : undefined; };
   if (/^(yes|no)\b/.test(v)) {
-    const hit = options.find((o) => norm(o).startsWith(v.split(/\W/)[0]));
-    if (hit) return hit;
+    const word = v.split(/\W/)[0];
+    const hits = options.filter((o) => norm(o).split(/\W/)[0] === word);
+    if (hits.length) return one(hits);
   }
-  const starts = options.filter((o) => norm(o).startsWith(v) || (v.length >= 4 && v.startsWith(norm(o)) && norm(o).length >= 4));
-  if (starts.length === 1) return starts[0];
-  const contains = options.filter((o) => v.length >= 3 && norm(o).includes(v));
-  return contains.length === 1 ? contains[0] : undefined;
+  return v.length >= 2 ? one(options.filter((o) => boundaryMatch(norm(o), v))) : undefined;
 }
+
+const WORDCHAR = /[\p{L}\p{N}]/u;
+/** Leading text that is only a code before the real label: "US - ", "(US) ", "+1 ". A word such as "West " is not. */
+const CODE_LEAD = /^(\(?[a-z0-9+]{1,4}\)|[a-z0-9+]{1,4}\s*[-–—:|]|\+?\d{1,4})\s*$/;
+
+/**
+ * Partial match that cannot change meaning: `o` starts with `v` at a word boundary ("Austin, TX" for "Austin"),
+ * `v` starts with `o` at a word boundary, or `v` follows only a code ("US - United States"). Never "Nigeria" for
+ * "Niger", "Female" for "Male", or "West Virginia" / "Equatorial Guinea" for "Virginia" / "Guinea".
+ */
+function boundaryMatch(o: string, v: string): boolean {
+  if (!o || !v) return false;
+  if (o.startsWith(v)) return o.length === v.length || !WORDCHAR.test(o[v.length]);
+  if (v.length >= 4 && o.length >= 4 && v.startsWith(o)) return !WORDCHAR.test(v[o.length]);
+  const at = v.length >= 3 ? o.indexOf(v) : -1;
+  if (at <= 0 || WORDCHAR.test(o[at - 1]) || (at + v.length < o.length && WORDCHAR.test(o[at + v.length]))) return false;
+  return CODE_LEAD.test(o.slice(0, at));
+}
+
 
 // ---------- saved answers ----------
 
@@ -315,27 +338,9 @@ export function questionSimilarity(a: string, b: string): number {
   return shared / Math.min(A.size, B.size) * (shared / Math.max(A.size, B.size)) ** 0.25;
 }
 
-/** Common application questions asked in many different wordings. Same intent ⇒ the saved answer applies. */
-const INTENTS: Array<[string, RegExp]> = [
-  ["heard_about", /hear about|heard about|find (this|the|our) (job|role|position|posting|opening|opportunity)|learn(ed)? about (this|the|us)|how did you (find|discover|come across)|referral source|\bsource\b.*(application|candidate)?|where did you (see|find)/i],
-  ["notice_period", /notice period|when can you (start|join)|earliest (start|joining)|available to (start|join)|joining (date|time)|availability to start|how soon can you/i],
-  ["expected_salary", /expected (salary|compensation|pay|ctc)|salary expectation|desired (salary|pay|compensation)|compensation expectation|expected ctc/i],
-  ["relocate", /relocat/i],
-  ["why_company", /why (do you want|are you interested|would you like|this (company|role)|us\b|join)|what (excites|interests|attracts|draws) you|motivat(es|ion) .*(apply|join|role)/i],
-  ["cover_letter", /cover letter|letter of motivation|motivation letter/i],
-  ["remote", /remote|hybrid|on-?site|work from (home|office)/i],
-  ["start_date", /start date|date (you can|available)/i],
-];
-const intentOf = (q: string) => INTENTS.find(([, re]) => re.test(q))?.[0];
-
+/** Best saved answer by meaning (see corrections.ts); 0.6 keeps lower-scored matches as unticked suggestions. */
 export function findSavedAnswer(question: string, answers: SavedAnswer[]): { answer: SavedAnswer; score: number } | undefined {
-  let best: { answer: SavedAnswer; score: number } | undefined;
-  const intent = intentOf(question);
-  for (const answer of answers) {
-    const score = Math.max(questionSimilarity(question, answer.question), intent && intent === intentOf(answer.question) ? 0.9 : 0);
-    if (score >= 0.6 && (!best || score > best.score)) best = { answer, score };
-  }
-  return best;
+  return findByMeaning(answers, question, 0.6);
 }
 
 // ---------- mapping ----------

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Fernbrook Labs</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:520px}.cb{position:relative}.cb [role=combobox]{border:1px solid #888;padding:.5rem;cursor:pointer;background:#fff;min-height:1.2em}
+[role=listbox]{display:none;position:absolute;left:0;right:0;border:1px solid #888;background:#fff;margin:0;padding:0;list-style:none;z-index:2}[role=listbox].open{display:block}
+[role=option]{padding:.4rem .6rem}input{width:100%;padding:.5rem;box-sizing:border-box}</style></head>
+<body><h2>Field Technician</h2><form id="f">
+<label for="dv-email">Email</label><input id="dv-email" type="email">
+<div id="site-lbl" style="margin-top:1rem">Preferred site</div>
+<div class="cb"><div role="combobox" id="site-cb" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-controls="site-list" aria-labelledby="site-lbl"></div>
+<ul role="listbox" id="site-list" aria-labelledby="site-lbl">
+<li role="option" data-value="springfield-il">Springfield</li><li role="option" data-value="springfield-ma">Springfield</li><li role="option" data-value="remote">Remote</li></ul></div>
+<p><button type="submit">Submit</button></p></form>
+<script>
+// Two different sites share the label "Springfield" (different stored values). Picking either is a guess.
+var cb=document.getElementById("site-cb"),ls=document.getElementById("site-list");
+function open(o){ls.classList.toggle("open",o);cb.setAttribute("aria-expanded",o);}
+cb.addEventListener("click",function(){open(!ls.classList.contains("open"));});
+ls.addEventListener("click",function(e){var o=e.target.closest("[role=option]");if(!o)return;cb.textContent=o.textContent;cb.setAttribute("data-value",o.getAttribute("data-value"));open(false);});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#dv-email":"email","#site-cb":"skip"},"expectFailures":{"#site-cb":"Springfield"},
+"checks":{"no site picked":"document.getElementById('site-cb').getAttribute('data-value') === null","list closed":"document.getElementById('site-cb').getAttribute('aria-expanded') === 'false'"},
+"notes":"Two options with the same visible label but different stored values, not in separate groups: the forced fill must fail as ambiguous and pick nothing. (Fixture 23's repeated label in a 'Suggested' group is the same choice listed twice and stays allowed.)"}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

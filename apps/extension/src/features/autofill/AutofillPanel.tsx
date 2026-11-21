@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ResumeProfile } from "@rezume/contracts";
 import {
   extensionRuntime, fieldLabel, flattenProfile, isScanResponse, mapFields, MISSING_PREFIX, scannedFileFields,
-  type AutofillCandidate, type SavedAnswer, type ScannedField,
+  type AutofillCandidate, type SavedAnswer, type ScannedField, type ScanResponse,
 } from "./chrome-api";
 import { ResumeChooser } from "../library/ResumeChooser";
 import type { AttachResumeResult, FileFieldDescriptor, ResumeVersion, StoredResumeFile } from "../library/types";
@@ -14,6 +14,9 @@ import type { NewQuestion } from "./new-questions";
 import { ApplicationsSummary, JobCard, SentWatch, StepBar, type PageJob, type StepState } from "../application/Journey";
 import { jobFit } from "../application/jobFit";
 import { loadApplications, markSubmitted, removeApplication, saveApplications, upsertApplication, type ApplicationRecord } from "../application/tracker";
+import { friendlyConnectionError, isStaleBuild, PANEL_BUILD } from "./connection";
+import { isSensitiveQuestion, markWrong, recordCorrection } from "./corrections";
+import type { AnswerSource, ContinueResult, UserEdit } from "./contracts";
 import "../../autofill.css";
 
 interface AutofillPanelProps {
@@ -27,13 +30,29 @@ type PanelStatus = "idle" | "scanning" | "thinking" | "filling" | "undoing";
 type Skipped = { fieldId: string; reason: string };
 type FillState = "pending" | "active" | "ok" | "failed";
 type AttachOutcome = AttachResumeResult & { fileName: string; fieldLabel: string; fieldId: string };
+/** A field the extension filled and verified, with where the value came from. */
+type FilledEntry = { fieldId: string; label: string; value: string; source: AnswerSource; reason: string; page: number };
+type EditRow = UserEdit & { label: string; source?: AnswerSource; reason?: string; done?: string };
+const MAX_PAGES = 10;
+const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+/** Asks the page to press its single Next/Continue control. Never throws; a refusal carries the page's reason. */
+async function continueOnPage(): Promise<ContinueResult> {
+  const runtime = extensionRuntime();
+  if (!runtime) return { ok: false, reason: "Open this panel from the installed Chrome extension." };
+  try {
+    const raw = (await runtime.sendMessage({ type: "RJF_CONTINUE_ACTIVE_TAB" })) as Record<string, unknown> | undefined;
+    if (raw?.ok === true) return { ok: true, clicked: typeof raw.clicked === "string" ? raw.clicked : undefined };
+    return { ok: false, reason: typeof raw?.reason === "string" ? raw.reason : typeof raw?.error === "string" ? raw.error : "The page did not move on. Click Next yourself." };
+  } catch (error) { return { ok: false, reason: friendlyConnectionError(error) }; }
+}
 
 const SOURCE_LABEL: Record<AutofillCandidate["source"], string> = { profile: "Profile", answer: "Saved answer", ai: "AI" };
 
 function send(message: Record<string, unknown>): Promise<Record<string, unknown>> {
   const runtime = extensionRuntime();
   if (!runtime) return Promise.reject(new Error("Open this panel from the installed Chrome extension to work with the active tab."));
-  return runtime.sendMessage(message).then((result) => {
+  return runtime.sendMessage(message).catch((error: unknown) => { throw new Error(friendlyConnectionError(error)); }).then((result) => {
     if (!result || typeof result !== "object") throw new Error("The page did not return a usable response. Refresh it, then scan again.");
     const record = result as Record<string, unknown>;
     if (record.ok === false) throw new Error(typeof record.error === "string" ? record.error : "The page could not be reached.");
@@ -52,7 +71,7 @@ async function attachToPage(fieldId: string, file: StoredResumeFile): Promise<At
     const reason = typeof r.reason === "string" ? r.reason : typeof r.error === "string" ? r.error : "The page did not confirm the file.";
     return { ok: false, manual: true, reason };
   } catch (error) {
-    return { ok: false, manual: true, reason: error instanceof Error ? error.message : "The page could not be reached." };
+    return { ok: false, manual: true, reason: friendlyConnectionError(error) };
   }
 }
 
@@ -87,6 +106,12 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
   const [skipped, setSkipped] = useState<Skipped[]>([]);
   const [pageTitle, setPageTitle] = useState("");
   const [notice, setNotice] = useState("Open an application page, then scan it. Nothing on the page changes until you choose Fill.");
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    // A background worker from an older build answers with old code (or not at all); offer a one-click reload.
+    if (!extensionRuntime() || PANEL_BUILD === "dev") return;
+    void send({ type: "RJF_PING_BACKGROUND" }).then((r) => setStale(isStaleBuild(r.build)), () => setStale(true));
+  }, []);
   const [answers, setAnswers] = useState<SavedAnswer[]>([]);
   const [settings, setSettings] = useState<AutofillSettings>(DEFAULT_SETTINGS);
   const [detected, setDetected] = useState(0);
@@ -107,6 +132,8 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [watch, setWatch] = useState<"idle" | "watching" | "sent">("idle");
   const [watchUrl, setWatchUrl] = useState("");
+  const [filledLog, setFilledLog] = useState<FilledEntry[]>([]);
+  const [edits, setEdits] = useState<EditRow[] | undefined>();
   const fit = useMemo(() => (pageJob ? jobFit(profile, pageJob.description) : undefined), [pageJob, profile]);
 
   useEffect(() => {
@@ -206,13 +233,14 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
   }
 
   /** Reads title/company/description of the job on the active page (local only). */
-  async function readJob() {
+  /** `quiet` is for the automatic read after a form is detected: it never replaces the panel notice. */
+  async function readJob(quiet = false) {
     try {
       const result = await send({ type: "RJF_JOB_INFO_ACTIVE_TAB" });
       const job = result.job as PageJob | undefined;
       if (job && (job.title || job.description)) setPageJob(job);
-      else setNotice("No job details found on this page. Paste the description in the Tailor tab instead.");
-    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not read this page."); }
+      else if (!quiet) setNotice("No job details found on this page. Paste the description in the Tailor tab instead.");
+    } catch (error) { if (!quiet) setNotice(error instanceof Error ? error.message : "Could not read this page."); }
   }
 
   const pageStatus = (payload: Record<string, unknown>) => void send({ type: "RJF_PAGE_STATUS_ACTIVE_TAB", ...payload }).catch(() => undefined);
@@ -230,24 +258,28 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
       setWatchUrl(info.url);
     });
   }
+  /** Puts a scan result on screen (fields, upload fields, rules suggestions; AI runs after) and returns the mapping. */
+  function applyScan(result: ScanResponse) {
+    setFields(result.fields);
+    const files = scannedFileFields(result);
+    setFileFields(files); setAttachOutcome(undefined);
+    setFileTarget(files.find((f) => f.looksLikeResume)?.id ?? (files.length === 1 ? files[0].id : ""));
+    setPageTitle(typeof result.pageTitle === "string" ? result.pageTitle : "Current page");
+    const mapping = mapFields(result.fields, profile, answers);
+    setCandidates(mapping.candidates); setSkipped(mapping.skipped);
+    scanGen.current += 1;
+    void runAi(result.fields, mapping.candidates, mapping.skipped); // AI is optional and never blocks rules-only results
+    return { fields: result.fields, candidates: mapping.candidates as AutofillCandidate[], skipped: mapping.skipped as Skipped[] };
+  }
+
   async function scan(reveal = true) {
     if (reveal) await ensureSiteAccess(); // must be the first await after the click
-    setStatus("scanning"); setFinished(false); setProgress({}); setFailures({}); setCaptured([]);
+    setStatus("scanning"); setFinished(false); setProgress({}); setFailures({}); setCaptured([]); setEdits(undefined);
     setNotice(reveal ? "Scrolling through the whole page and reading every question…" : "Reading the questions on this page…");
     try {
       const result = await send({ type: "RJF_SCAN_ACTIVE_TAB", reveal });
       if (!isScanResponse(result)) throw new Error("This page does not expose a supported form.");
-      setFields(result.fields);
-      const files = scannedFileFields(result);
-      setFileFields(files); setAttachOutcome(undefined);
-      setFileTarget(files.find((f) => f.looksLikeResume)?.id ?? (files.length === 1 ? files[0].id : ""));
-      setPageTitle(typeof result.pageTitle === "string" ? result.pageTitle : "Current page");
-      const mapping = mapFields(result.fields, profile, answers);
-      const all = mapping.candidates;
-      const left = mapping.skipped;
-      setCandidates(all); setSkipped(left);
-      scanGen.current += 1;
-      void runAi(result.fields, all, left); // AI is optional and never blocks rules-only results
+      const { candidates: all } = applyScan(result);
       const ready = all.filter((c) => c.selected).length;
       setNotice(all.length
         ? `${all.length} suggestion${all.length === 1 ? "" : "s"} (${ready} ready to fill). Review them, then Fill.`
@@ -261,7 +293,7 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
 
   // Auto-detected application: read the page (without scrolling it) so suggestions are ready.
   useEffect(() => {
-    if (detected > 0 && status === "idle" && !fields.length && settings.autoDetect) { void scan(false); if (!pageJob) void readJob(); }
+    if (detected > 0 && status === "idle" && !fields.length && settings.autoDetect) { void scan(false); if (!pageJob) void readJob(true); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detected]);
 
@@ -269,23 +301,25 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
     setCandidates((current) => current.map((c) => (c.fieldId === fieldId ? { ...c, ...patch } : c)));
   }
 
-  async function fillSelected() {
-    const queue = selected;
-    stopRef.current = false;
-    setStatus("filling"); setFinished(false); setFailures({});
-    setProgress(Object.fromEntries(queue.map((c) => [c.fieldId, "pending" as FillState])));
+  /** Fills one page's queue field by field (each verified by the page). */
+  async function fillPage(queue: AutofillCandidate[], left: Skipped[], page: number, carried: number) {
+    setProgress(Object.fromEntries(queue.map((c) => [c.fieldId, "pending" as FillState]))); setFailures({});
     let ok = 0;
     const doneOk = new Set<string>();
+    const pageNote = page > 1 ? `Page ${page}: ` : "";
     for (const candidate of queue) {
       if (stopRef.current) break;
       setProgress((p) => ({ ...p, [candidate.fieldId]: "active" }));
-      setNotice(`Filling ${ok + 1} of ${queue.length}: ${candidate.label.slice(0, 60)}`);
-      pageStatus({ text: `Filling ${ok + 1} of ${queue.length}`, done: ok, total: queue.length, stoppable: true, tone: "work" });
+      setNotice(`${pageNote}Filling ${ok + 1} of ${queue.length}: ${candidate.label.slice(0, 60)}`);
+      pageStatus({ text: `${pageNote}Filling ${ok + 1} of ${queue.length}`, done: ok, total: queue.length, stoppable: true, tone: "work" });
       try {
         const result = await send({ type: "RJF_FILL_ACTIVE_TAB", fields: [{ fieldId: candidate.fieldId, value: candidate.value, key: candidate.factKey }], final: false });
         const outcome = (Array.isArray(result.results) ? result.results[0] : undefined) as { ok?: boolean; reason?: string } | undefined;
-        if (outcome?.ok) { ok += 1; doneOk.add(candidate.fieldId); setProgress((p) => ({ ...p, [candidate.fieldId]: "ok" })); }
-        else { setProgress((p) => ({ ...p, [candidate.fieldId]: "failed" })); setFailures((f) => ({ ...f, [candidate.fieldId]: outcome?.reason ?? "Could not fill." })); }
+        if (outcome?.ok) {
+          ok += 1; doneOk.add(candidate.fieldId); setProgress((p) => ({ ...p, [candidate.fieldId]: "ok" }));
+          setFilledLog((log) => [...log.filter((e) => e.fieldId !== candidate.fieldId),
+            { fieldId: candidate.fieldId, label: candidate.label, value: candidate.value, source: candidate.source, reason: candidate.reason, page }]);
+        } else { setProgress((p) => ({ ...p, [candidate.fieldId]: "failed" })); setFailures((f) => ({ ...f, [candidate.fieldId]: outcome?.reason ?? "Could not fill." })); }
       } catch (error) {
         setProgress((p) => ({ ...p, [candidate.fieldId]: "failed" }));
         setFailures((f) => ({ ...f, [candidate.fieldId]: error instanceof Error ? error.message : "Could not fill." }));
@@ -293,28 +327,78 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
     }
     let next = "";
     try { const done = await send({ type: "RJF_FINISH_FILL_ACTIVE_TAB" }); next = typeof done.nextRequiredLabel === "string" ? done.nextRequiredLabel : ""; } catch { /* page changed */ }
-    const usedAnswers = new Set(queue.filter((c) => c.source === "answer").map((c) => c.reason));
+    const usedAnswers = new Set(queue.filter((c) => c.source === "answer" && doneOk.has(c.fieldId)).map((c) => c.reason));
     if (usedAnswers.size) {
-      const updated = answers.map((a) => (usedAnswers.has(`Saved answer to “${a.question}”`) ? { ...a, uses: (a.uses ?? 0) + 1 } : a));
-      setAnswers(updated); void saveAnswers(updated);
+      setAnswers((current) => {
+        const updated = current.map((a) => (usedAnswers.has(`Saved answer to “${a.question}”`) ? { ...a, uses: (a.uses ?? 0) + 1 } : a));
+        void saveAnswers(updated);
+        return updated;
+      });
     }
-    setFilledCount(ok); setFinished(true); setStatus("idle");
-    // Hand over: badges on the page, a "your turn" pill, and (once something was filled) watch for the user's own submit.
+    setFilledCount(carried + ok);
+    // Hand over: badges on the page and a "your turn" pill.
     const failedIds = queue.filter((c) => !doneOk.has(c.fieldId)).map((c) => c.fieldId);
-    const needIds = [...new Set([...failedIds, ...skipped.filter((x) => !/excluded|already contains/.test(x.reason)).map((x) => x.fieldId)])];
+    const needIds = [...new Set([...failedIds, ...left.filter((x) => !/excluded|already contains/.test(x.reason)).map((x) => x.fieldId)])];
     void send({ type: "RJF_MARK_ACTIVE_TAB", fields: [...[...doneOk].map((fieldId) => ({ fieldId, kind: "filled" })), ...needIds.map((fieldId) => ({ fieldId, kind: "needs" }))] }).catch(() => undefined);
     pageStatus(needIds.length ? { text: `Your turn: ${needIds.length} left — then submit it yourself`, tone: "you" } : { text: "Filled. Review it, then submit it yourself", tone: "ok" });
-    if (ok > 0) { track(ok); setWatch("watching"); }
-    setNotice(`${stopRef.current ? "Stopped. " : ""}${ok} of ${queue.length} filled and checked.${next ? ` Next required: “${next}”.` : ""} Review the page and submit it yourself.`);
+    return { ok, failed: failedIds.length, next };
+  }
+
+  /** Waits for the page after Next to show different questions, then puts its scan on screen. */
+  async function waitForNextPage(previous: string) {
+    for (let attempt = 0; attempt < 10 && !stopRef.current; attempt += 1) {
+      await wait(attempt === 0 ? 1200 : 1000);
+      try {
+        const result = await send({ type: "RJF_SCAN_ACTIVE_TAB", reveal: true });
+        if (!isScanResponse(result)) continue;
+        const signature = result.fields.map((f) => `${f.id}:${f.question ?? f.label}`).join("|");
+        if (signature && signature !== previous) return applyScan(result);
+      } catch { /* still loading */ }
+    }
+    return undefined;
+  }
+
+  async function fillSelected() {
+    stopRef.current = false;
+    setStatus("filling"); setFinished(false); setEdits(undefined); setFilledLog([]);
+    let queue = selected;
+    let left = skipped;
+    let signature = fields.map((f) => `${f.id}:${f.question ?? f.label}`).join("|");
+    let total = 0;
+    let summary = "";
+    for (let page = 1; ; page += 1) {
+      const result = await fillPage(queue, left, page, total);
+      total += result.ok;
+      summary = `${stopRef.current ? "Stopped. " : ""}${page > 1 ? `Page ${page}: ` : ""}${result.ok} of ${queue.length} filled and checked${page > 1 ? ` (${total} across ${page} pages)` : ""}.${result.next ? ` Next required: “${result.next}”.` : ""}`;
+      const verified = !stopRef.current && result.failed === 0 && !result.next;
+      if (!settings.autoContinue) { summary += verified ? " Review the page. If the form has more pages: Click Next yourself, then Scan again." : " Review the page and submit it yourself."; break; }
+      if (!verified) { summary += " Not moving on: finish this page yourself first."; break; }
+      if (page >= MAX_PAGES) { summary += ` Stopped after ${MAX_PAGES} pages. Review and continue yourself.`; break; }
+      const moved = await continueOnPage();
+      if (!moved.ok) { summary += ` ${moved.reason ?? "Not moving on."}`; break; }
+      setNotice(`Clicked “${moved.clicked ?? "Next"}”. Reading the next page…`);
+      pageStatus({ text: "Moving to the next page…", tone: "work" });
+      const next = await waitForNextPage(signature);
+      if (!next) { summary += ` Clicked “${moved.clicked ?? "Next"}”, but no new questions appeared. Scan again when the next page has loaded.`; break; }
+      signature = next.fields.map((f) => `${f.id}:${f.question ?? f.label}`).join("|");
+      queue = next.candidates.filter((c) => c.selected && c.value.trim());
+      left = next.skipped;
+      if (!queue.length) { summary += ` Moved to page ${page + 1}: nothing there matches your profile or saved answers. Fill it yourself.`; break; }
+    }
+    setFinished(true); setStatus("idle");
+    if (total > 0) { track(total); setWatch("watching"); }
+    setNotice(`${summary} You submit the application yourself.`);
   }
 
   async function undo() {
     setStatus("undoing");
     try {
       const result = await send({ type: "RJF_UNDO_ACTIVE_TAB" });
-      const reverted = (Array.isArray(result.results) ? result.results as Array<{ ok?: boolean }> : []).filter((r) => r.ok).length;
-      setNotice(`${reverted} field${reverted === 1 ? "" : "s"} restored.`);
-      setFilledCount(0); setProgress({}); setFinished(false); setAttachOutcome(undefined);
+      const list = Array.isArray(result.results) ? result.results as Array<{ ok?: boolean; kept?: boolean }> : [];
+      const reverted = list.filter((r) => r.ok).length;
+      const kept = list.filter((r) => r.kept).length;
+      setNotice(`${reverted} field${reverted === 1 ? "" : "s"} restored.${kept ? ` Kept your change in ${kept} field${kept === 1 ? "" : "s"} you edited yourself.` : ""}`);
+      setFilledCount(0); setProgress({}); setFinished(false); setAttachOutcome(undefined); setFilledLog([]); setEdits(undefined);
       setWatch("idle"); pageStatus({ hide: true });
     } catch (error) { setNotice(error instanceof Error ? error.message : "Undo was unavailable."); }
     finally { setStatus("idle"); }
@@ -338,6 +422,39 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
 
   async function goTo(fieldId: string) {
     try { await send({ type: "RJF_FOCUS_ACTIVE_TAB", fieldId }); } catch { setNotice("That field is no longer on the page. Rescan to refresh."); }
+  }
+
+  /** Lists fields we filled that the user has since changed or cleared. */
+  async function checkChanges() {
+    try {
+      const result = await send({ type: "RJF_USER_EDITS_ACTIVE_TAB" });
+      const list = (Array.isArray(result.edits) ? result.edits as UserEdit[] : []).map((e) => {
+        const entry = filledLog.find((f) => f.fieldId === e.fieldId);
+        return { ...e, label: entry?.label ?? (label(e.fieldId) || e.question), source: entry?.source, reason: entry?.reason };
+      });
+      setEdits(list);
+      setNotice(list.length ? `You changed ${list.length} filled field${list.length === 1 ? "" : "s"}. Tell me which were wrong, or save your answer for next time.` : "No filled fields were changed on this page.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not check the page for changes."); }
+  }
+
+  function settleEdit(fieldId: string, done: string) { setEdits((list) => list?.map((e) => (e.fieldId === fieldId ? { ...e, done } : e))); }
+
+  function markEditWrong(edit: EditRow) {
+    if (edit.source === "profile") { settleEdit(edit.fieldId, "Came from your profile: update it in the Resume tab so it’s right next time."); return; }
+    if (edit.source === "ai") { settleEdit(edit.fieldId, "Noted. AI suggestions aren’t saved, so it won’t be reused."); return; }
+    let next = markWrong(answers, edit.question);
+    if (next === answers && edit.reason) next = answers.filter((a) => edit.reason !== `Saved answer to “${a.question}”`);
+    if (next.length === answers.length) { settleEdit(edit.fieldId, "No saved answer matched this question; nothing to remove."); return; }
+    setAnswers(next); void saveAnswers(next);
+    settleEdit(edit.fieldId, "Removed that saved answer; it won’t be suggested again.");
+  }
+
+  function saveEdit(edit: EditRow) {
+    if (edit.kind === "cleared" || isSensitiveQuestion(edit.question)) return;
+    const next = recordCorrection(answers, { question: edit.question, corrected: edit.current, source: edit.source ?? "answer" });
+    if (next === answers) { settleEdit(edit.fieldId, "Not saved."); return; }
+    setAnswers(next); void saveAnswers(next);
+    settleEdit(edit.fieldId, "Saved. Used for this question next time.");
   }
 
   async function captureAnswers() {
@@ -439,6 +556,12 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
         {fields.length > 0 && <button type="button" className="autofill-button autofill-button--quiet" onClick={() => void send({ type: "RJF_CLEAR_HIGHLIGHTS_ACTIVE_TAB" }).catch(() => undefined)} disabled={busy}>Clear highlights</button>}
       </div>
 
+      {stale && (
+        <div className="autofill-stale" role="alert">
+          <span>Rezume Job Filler was updated, but Chrome is still running the old version in the background. Reload it, reopen this panel, then refresh the job page.</span>
+          <button type="button" className="autofill-button" onClick={() => (globalThis as typeof globalThis & { chrome?: { runtime?: { reload?(): void } } }).chrome?.runtime?.reload?.()}>Reload extension</button>
+        </div>
+      )}
       <p className="autofill-notice" role="status" aria-live="polite">{notice}</p>
       <SentWatch state={watch} onStop={() => { setWatch("idle"); pageStatus({ hide: true }); }} />
       {aiNote && fields.length > 0 && (
@@ -504,6 +627,50 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
         </div>
       )}
 
+      {finished && filledLog.length > 0 && (
+        <details className="autofill-filled" open>
+          <summary>Filled for you <span>{filledLog.length}</span></summary>
+          <ul>
+            {filledLog.map((entry) => (
+              <li key={entry.fieldId}>
+                <div>
+                  <strong>{entry.label}</strong>
+                  <small>{entry.value.slice(0, 80)}{entry.value.length > 80 ? "…" : ""}{entry.page > 1 ? ` · page ${entry.page}` : ""}</small>
+                </div>
+                <span className={`autofill-source is-${entry.source}`} title={entry.reason}>{SOURCE_LABEL[entry.source]}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="autofill-actions">
+            <button type="button" className="autofill-button autofill-button--quiet" onClick={() => void checkChanges()} disabled={busy}>Check my changes</button>
+          </div>
+          {edits && edits.length > 0 && (
+            <ul className="autofill-edits" aria-label="Fields you changed">
+              {edits.map((edit) => {
+                const sensitive = isSensitiveQuestion(edit.question);
+                return (
+                  <li key={edit.fieldId}>
+                    <div>
+                      <strong>{edit.label}</strong>
+                      <small>{edit.kind === "cleared" ? "You cleared this." : `You changed it to “${edit.current.slice(0, 80)}”.`}{edit.source ? ` Filled from: ${SOURCE_LABEL[edit.source]}.` : ""}</small>
+                      {edit.done && <small role="status">{edit.done}</small>}
+                    </div>
+                    {!edit.done && (
+                      <span className="autofill-edits__actions">
+                        <button type="button" className="autofill-link" onClick={() => markEditWrong(edit)}>Mark wrong</button>
+                        <button type="button" className="autofill-link" disabled={sensitive || edit.kind === "cleared" || !edit.current.trim()}
+                          title={sensitive ? "Sensitive questions are never saved." : edit.kind === "cleared" ? "Nothing to save: the field is empty." : undefined}
+                          onClick={() => saveEdit(edit)}>Save my answer for next time</button>
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </details>
+      )}
+
       <section className="autofill-resume" aria-labelledby="autofill-resume-heading">
         <h3 id="autofill-resume-heading">Resume to attach</h3>
         <ResumeChooser profile={profile} jobDescription={jobDescription || pageJob?.description || ""} selectedId={resume?.id}
@@ -551,13 +718,14 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
       <details className="autofill-settings">
         <summary>Autofill settings</summary>
         <label><input type="checkbox" checked={settings.autoDetect} onChange={(e) => void changeSettings({ autoDetect: e.currentTarget.checked })} /> Spot application forms automatically (checked on this device; shows a badge on the icon)</label>
+        <label><input type="checkbox" checked={settings.autoContinue} onChange={(e) => void changeSettings({ autoContinue: e.currentTarget.checked })} /> Continue to the next page automatically: after every field on a page is filled and checked, press its Next / Continue button (up to {MAX_PAGES} pages). Never presses Submit, Apply, Send or Finish.</label>
         <label><input type="checkbox" checked={settings.useAi} onChange={(e) => void changeSettings({ useAi: e.currentTarget.checked })} /> Use AI: match questions the rules can’t place (sends question text only) and offer “Draft with AI” on open questions (sends only profile facts related to that question and the Tailor job description — never your name, email, phone, address or links)</label>
       </details>
 
       <ul className="autofill-safety">
         <li>Passwords, IDs, payment, demographic, legal and consent questions are never filled or saved.</li>
         <li>Existing values are left alone unless you choose to replace them.</li>
-        <li>You submit the application yourself.</li>
+        <li>You submit the application yourself. Submit, Apply, Send and Finish buttons are never pressed.</li>
       </ul>
     </section>
   );

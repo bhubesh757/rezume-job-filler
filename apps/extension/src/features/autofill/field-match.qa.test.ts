@@ -130,7 +130,7 @@ describe("field matching: sensitive questions are never suggested", () => {
 });
 
 describe("field matching: known defects (expected to fail until fixed)", () => {
-  it.fails("DEFECT: 'Phone country code' must not be filled with the full phone number", () => {
+  it("fixed (was a defect): 'Phone country code' must not be filled with the full phone number", () => {
     // Repro: mapFields([{id:"c", label:"Phone country code", inputType:"text"}], profile).candidates[0].value
     // is "+1 555 010 0199". The phone rule's exclusion for code fields is anchored to the start of the label.
     expect(candidateFor("Phone country code", "text")).toBeUndefined();

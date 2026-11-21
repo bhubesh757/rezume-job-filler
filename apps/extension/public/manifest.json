@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Rezume Job Filler",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Build and tailor truthful resumes, review ATS-style checks, and fill job forms with your approval.",
   "permissions": [
     "activeTab",

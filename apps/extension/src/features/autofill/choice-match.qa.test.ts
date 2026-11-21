@@ -85,17 +85,17 @@ describe("matchOption: similar but different meaning must not match", () => {
 });
 
 describe("matchOption: known defects (expected to fail until fixed)", () => {
-  it.fails("DEFECT: 'Virginia' is not West Virginia", () => {
+  it("fixed (was a defect): 'Virginia' is not West Virginia", () => {
     // Repro: matchOption(["West Virginia", "Oregon"], "Virginia", "region") returns "West Virginia".
     expect(matchOption(["West Virginia", "Oregon"], "Virginia", "region")).toBeUndefined();
   });
 
-  it.fails("DEFECT: 'Niger' is not Nigeria", () => {
+  it("fixed (was a defect): 'Niger' is not Nigeria", () => {
     // Repro: matchOption(["Nigeria", "Chad"], "Niger", "country") returns "Nigeria" (prefix match).
     expect(matchOption(["Nigeria", "Chad"], "Niger", "country")).toBeUndefined();
   });
 
-  it.fails("DEFECT: an ambiguous 'Yes' is not silently resolved to the first of two Yes options", () => {
+  it("fixed (was a defect): an ambiguous 'Yes' is not silently resolved to the first of two Yes options", () => {
     // Repro: matchOption(["Yes, full time", "Yes, part time"], "Yes") returns "Yes, full time".
     // The fill-time matcher (pickOption) reports both as ambiguous, so the two matchers disagree.
     expect(matchOption(["Yes, full time", "Yes, part time"], "Yes")).toBeUndefined();

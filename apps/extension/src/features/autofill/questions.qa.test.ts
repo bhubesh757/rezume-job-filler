@@ -95,7 +95,7 @@ describe("findSavedAnswer: different questions must not share an answer", () => 
 });
 
 describe("findSavedAnswer: known defects (expected to fail until fixed)", () => {
-  it.fails("DEFECT: 'open source' is not a 'How did you hear about us' question", () => {
+  it("fixed (was a defect): 'open source' is not a 'How did you hear about us' question", () => {
     // Repro: findSavedAnswer("Do you have open source experience?", [heard_about]) returns the heard_about answer.
     // The heard_about intent regex matches any text containing the word "source".
     expect(findSavedAnswer("Do you have open source experience?", [library[0]])).toBeUndefined();

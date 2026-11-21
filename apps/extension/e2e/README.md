@@ -88,6 +88,17 @@ Messages an older engine does not answer (`RJF_ATTACH_RESUME`) time out after 8 
 | 28-resume-upload | résumé `accept=.pdf,.docx`, cover letter and transcript must stay empty; attach, site shows filename, undo clears |
 | 29-resume-dropzone | `display:none` input inside a `<label>` dropzone (and a div dropzone for the cover letter); undo leaves the user's replacement file |
 | 30-resume-site-rejects | site clears non-PDF and >1 MB files: attach must fall back to manual (`ok:false, manual:true`) |
+| 31-job-journey | JSON-LD job posting: job info, page status pill, badges, submission confirmation only after a user submit |
+| 32-virtualized-listbox | combobox renders ~8 rows at a time; the target country exists only after scrolling that list; a no-match list stays empty |
+| 33-keyboard-only | options ignore clicks; ArrowDown/Enter with `aria-activedescendant` reaches the exact option |
+| 34-label-vs-value | native select and combobox whose label ("United States") differs from the stored value ("US"); both are verified |
+| 34b-duplicate-label-values | two options share a label but store different values: the fill must refuse as ambiguous |
+| 35-multipage-continue | `"continue": clicked "Next"` reveals step 2; Submit is never pressed |
+| 35b-submit-only | only a Submit control: continue refuses and clicks nothing |
+| 35c-user-edits | user changes/clears filled fields: they are reported, continue refuses, undo keeps them and reverts the rest |
+| 36–45 (QA) | optgroups/placeholders, duplicate "Portland" labels, saved answers with different wording, 800 ms async options, submit-only and "Continue to submit" refusals, Next/"Save and continue" clicks, user edits, OTP/passport/bank/SSN/card never filled |
+
+New `rjf-expected` keys: `"continue": {"expect":"clicked","label":"Next"} | {"expect":"refused"}` and `"userEdits": {"<selector>": "<new value>"}` (see `src/features/autofill/contracts.ts`).
 
 Fixtures 19–30 cover the dropdown and résumé-attachment work. Until the content-script changes land, most of them fail. See the hand-off notes in the commit that added them.
 

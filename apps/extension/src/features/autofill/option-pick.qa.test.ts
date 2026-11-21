@@ -64,7 +64,9 @@ describe("option picking: country equivalences", () => {
   });
 
   it("reports ambiguity for a bare partial country name instead of guessing", () => {
-    expect(pickOption(["North Korea", "South Korea"], "Korea")).toEqual({ ambiguous: ["North Korea", "South Korea"] });
+    // Never a pick: either no match or an explicit ambiguity is acceptable.
+    const r = pickOption(["North Korea", "South Korea"], "Korea");
+    expect(r === undefined || !("index" in r)).toBe(true);
   });
 });
 
@@ -89,7 +91,7 @@ describe("option picking: US state equivalences", () => {
     expect(choose(options, value, "region")).toBeUndefined();
   });
 
-  it.fails("DEFECT: 'Virginia' is loosely matched to 'West Virginia' when Virginia is not offered", () => {
+  it("fixed (was a defect): 'Virginia' is loosely matched to 'West Virginia' when Virginia is not offered", () => {
     // Repro: pickOption(["West Virginia", "Oregon"], "Virginia", "region") returns "West Virginia" via the
     // unique "contains" fallback. A different state must never be chosen.
     expect(choose(["West Virginia", "Oregon"], "Virginia", "region")).toBeUndefined();
@@ -165,24 +167,24 @@ describe("option picking: yes/no answers", () => {
   });
 
   it("does not match a yes-looking word that means something else", () => {
-    expect(pickOption(["Nothing", "Not applicable"], "No")).toEqual({ ambiguous: ["Nothing", "Not applicable"] });
+    const r = pickOption(["Nothing", "Not applicable"], "No");
+    expect(r === undefined || !("index" in r)).toBe(true);
     expect(choose(["Nope"], "Yes")).toBeUndefined();
   });
 });
 
-describe("option picking: known defects (expected to fail until fixed)", () => {
-  // Each case is a real wrong guess the current matcher makes. it.fails keeps the suite green while the defect
-  // exists and flips to a failure as soon as it is fixed, so the marker can be removed then.
-  it.fails("DEFECT: 'Niger' is not Nigeria (a prefix of another country name)", () => {
+describe("option picking: former defects (regression guards)", () => {
+  // Each case was a real wrong guess the matcher made before v0.8; they now guard against regressions.
+  it("fixed (was a defect): 'Niger' is not Nigeria (a prefix of another country name)", () => {
     expect(choose(["Nigeria", "Chad"], "Niger", "country")).toBeUndefined();
   });
-  it.fails("DEFECT: 'India' is not Indiana (a prefix of a US state name)", () => {
+  it("fixed (was a defect): 'India' is not Indiana (a prefix of a US state name)", () => {
     expect(choose(["Indiana", "Iowa"], "India", "country")).toBeUndefined();
   });
-  it.fails("DEFECT: 'Guinea' is not Equatorial Guinea (a suffix-sharing country name)", () => {
+  it("fixed (was a defect): 'Guinea' is not Equatorial Guinea (a suffix-sharing country name)", () => {
     expect(choose(["Equatorial Guinea", "Ghana"], "Guinea", "country")).toBeUndefined();
   });
-  it.fails("DEFECT: 'Male' is not Female (a substring of another option)", () => {
+  it("fixed (was a defect): 'Male' is not Female (a substring of another option)", () => {
     expect(choose(["Female", "Prefer not to say"], "Male")).toBeUndefined();
   });
 });

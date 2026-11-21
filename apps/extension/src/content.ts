@@ -16,6 +16,7 @@ type Descriptor = {
   name?: string;
   placeholder?: string;
   options?: string[];
+  maxLength?: number;
   hasValue: boolean;
 };
 
@@ -229,6 +230,7 @@ function scan(): Descriptor[] {
         options: isSelect(element)
           ? Array.from(element.options).filter((o) => o.value !== "" && !o.disabled).map((o) => squash(o.text)).filter(Boolean).slice(0, 300)
           : kind === "combobox" ? comboboxOptions(element) : undefined,
+        ...(!isSelect(element) && element.maxLength > 0 ? { maxLength: element.maxLength } : {}),
         hasValue: isSelect(element) ? Boolean(element.value) && element.selectedIndex > 0 : Boolean(element.value.trim()),
       });
     }
@@ -582,6 +584,12 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
     if (type === "RJF_FOCUS_FIELD") { respond({ ok: focusField(String(message.fieldId ?? "")) }); return false; }
     if (type === "RJF_UNDO_FIELDS") { void undo().then((results) => respond({ ok: true, results })); return true; }
     if (type === "RJF_CAPTURE_ANSWERS") { respond({ ok: true, answers: capture() }); return false; }
+    if (type === "RJF_PAGE_TEXT") {
+      // Only requested after the user clicks "Draft with AI": visible page text as job context.
+      const text = window === window.top ? squash(document.body?.innerText ?? "").slice(0, 4000) : "";
+      respond({ ok: true, text });
+      return false;
+    }
     return false;
   });
 }

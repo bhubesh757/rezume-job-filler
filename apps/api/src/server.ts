@@ -5,7 +5,10 @@ import { scoreResume } from "@rezume/analysis";
 import type { AtsReport, TailoringRequest } from "@rezume/contracts";
 import { atsRequestSchema, tailoringRequestSchema } from "./validation.js";
 import { tailorResume } from "./tailoring/service.js";
-import { classifyFields, classifyRequestSchema } from "./autofill/classify.js";
+import { classifyFields, classifyRequestSchema, MAX_CLASSIFY_FIELDS } from "./autofill/classify.js";
+import { DraftDisabledError, draftAnswer, draftRequestSchema } from "./autofill/draft.js";
+import { aiProvider } from "./autofill/gemini.js";
+import { DraftLimiter } from "./autofill/limits.js";
 
 import { timingSafeEqual } from "node:crypto";
 
@@ -47,7 +50,7 @@ function hasValidAccess(provided: unknown): boolean {
 }
 
 // Only data routes are gated; health, unknown paths (404) and CORS preflights are not.
-const PROTECTED_ROUTES = new Set(["/api/tailor", "/api/ats", "/api/verify", "/api/autofill/classify"]);
+const PROTECTED_ROUTES = new Set(["/api/tailor", "/api/ats", "/api/verify", "/api/autofill/classify", "/api/autofill/draft"]);
 
 app.get("/", async () => ({ service: "rezume-job-filler-api", status: "ok", health: "/api/health" }));
 
@@ -91,11 +94,30 @@ app.post("/api/tailor", async (request, reply) => {
 
 app.post("/api/autofill/classify", async (request, reply) => {
   const parsed = classifyRequestSchema.safeParse(request.body);
-  if (!parsed.success) return reply.code(400).send({ error: "invalid_request", message: "Send up to 80 fields with question text only." });
+  if (!parsed.success) return reply.code(400).send({ error: "invalid_request", message: `Send up to ${MAX_CLASSIFY_FIELDS} fields with question text only.` });
   try {
     return reply.send(await classifyFields(parsed.data));
   } catch (error) {
     const message = error instanceof Error && /GEMINI_API_KEY|Gemini/.test(error.message) ? error.message : "Field suggestions are unavailable right now.";
+    return reply.code(503).send({ error: "provider_unavailable", message });
+  }
+});
+
+const draftLimiter = new DraftLimiter();
+
+app.post("/api/autofill/draft", async (request, reply) => {
+  const parsed = draftRequestSchema.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error: "invalid_request", message: "Send one question (up to 300 characters) and up to 30 short profile facts." });
+  if (aiProvider() !== "gemini") {
+    return reply.code(503).send({ error: "drafting_disabled", message: "AI drafting is turned off because the API is in mock mode (no AI provider configured). Answer this question yourself." });
+  }
+  const allowed = draftLimiter.take();
+  if (!allowed.ok) return reply.code(429).send({ error: "rate_limited", message: allowed.message });
+  try {
+    return reply.send({ ...(await draftAnswer(parsed.data)), remainingToday: allowed.remainingToday });
+  } catch (error) {
+    if (error instanceof DraftDisabledError) return reply.code(503).send({ error: "drafting_disabled", message: error.message });
+    const message = error instanceof Error && /GEMINI_API_KEY|Gemini/.test(error.message) ? error.message : "AI drafting is unavailable right now.";
     return reply.code(503).send({ error: "provider_unavailable", message });
   }
 });

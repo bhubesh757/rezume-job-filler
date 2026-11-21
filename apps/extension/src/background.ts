@@ -40,6 +40,7 @@ const FORWARDED: Record<string, string> = {
   RJF_UNDO_ACTIVE_TAB: "RJF_UNDO_FIELDS",
   RJF_FOCUS_ACTIVE_TAB: "RJF_FOCUS_FIELD",
   RJF_CAPTURE_ACTIVE_TAB: "RJF_CAPTURE_ANSWERS",
+  RJF_PAGE_TEXT_ACTIVE_TAB: "RJF_PAGE_TEXT",
 };
 
 type Api = ChromeBackgroundApi & {
@@ -117,6 +118,7 @@ async function routeToPage(message: Record<string, unknown>) {
   const prefix = (frameId: number, list: unknown) =>
     Array.isArray(list) ? (list as Array<Record<string, unknown>>).map((r) => ({ ...r, fieldId: `${frameId}${SEP}${String(r.fieldId)}` })) : [];
 
+  if (action === "RJF_PAGE_TEXT") return (await send(tabId, 0, { type: action })) ?? { ok: false, error: "The page text could not be read." };
   if (action === "RJF_FOCUS_FIELD") {
     const { frameId, local } = split(String(message.fieldId));
     return (await send(tabId, frameId, { type: action, fieldId: local })) ?? { ok: false };

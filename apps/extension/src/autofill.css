@@ -217,3 +217,13 @@
 .autofill-saved textarea,.autofill-saved input{width:100%;margin-top:4px;padding:6px 8px;border:1px solid #cfd9d3;border-radius:6px;font:inherit;font-size:13px}
 .autofill-saved__add{display:grid;gap:6px;margin-top:10px}
 .autofill-settings label{display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:12px;line-height:1.4}
+.autofill-new{margin:12px 0;padding:12px;border:1px solid #cfe0d8;border-radius:10px;background:#f4faf7}
+.autofill-new h3{margin:0 0 4px;font-size:14px}
+.autofill-new ul{list-style:none;margin:10px 0;padding:0;display:grid;gap:12px}
+.autofill-new__row{display:grid;gap:6px}
+.autofill-new__row label{font-size:13px;font-weight:600;color:#25352d}
+.autofill-new__row label em{margin-left:6px;font-style:normal;font-size:11px;color:#8a5a1c}
+.autofill-new__row .autofill-value{width:100%;padding:6px 8px;border:1px solid #cfd9d3;border-radius:6px;font:inherit;font-size:13px;box-sizing:border-box}
+.autofill-new__actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.autofill-new__error{color:#9a3d1c;font-size:12px;margin:4px 0}
+.autofill-new input:focus-visible,.autofill-new select:focus-visible,.autofill-new textarea:focus-visible,.autofill-new button:focus-visible{outline:2px solid #176b57;outline-offset:2px}

@@ -194,7 +194,7 @@ export default function App() {
         <div className="sidebar-bottom">
           <div className="data-card"><div className="data-icon">◌</div><strong>Your data stays yours</strong><p>Resume edits stay in this browser. AI requests are sent only after you choose to run them.</p></div>
           <DeleteDataPanel onDeleted={() => { setProfile(createEmptyProfile()); setTailoredVersion(undefined); setImportPreview(""); setPendingExport(undefined); setNotice("Local data deleted. Add only facts you can verify."); }} />
-          <div className="side-foot">PERSONAL EDITION <span>v0.3</span></div>
+          <div className="side-foot">PERSONAL EDITION <span>v0.4</span></div>
         </div>
       </aside>
 
@@ -295,7 +295,7 @@ export default function App() {
           {report && <div className="ats-report"><div className="ats-overview"><div className="score-ring"><strong>{report.overallScore ?? "—"}</strong><small>/100</small></div><div><div className="eyebrow">ESTIMATED READINESS</div><h2>{report.overallScore == null ? "Score withheld" : report.overallScore >= 75 ? "Strong document signals" : report.overallScore >= 50 ? "A few areas to refine" : "More evidence needed"}</h2><p>{report.caveats.join(" ") || `Confidence: ${report.confidence}. Scores are based on visible evidence.`}</p></div></div><div className="component-scores">{report.components.map((component) => <article className="component-card" key={component.id}><div className="component-title"><strong>{component.label}</strong><span>{component.score}/{component.maxScore}</span></div><div className="meter"><i style={{ width: `${component.maxScore ? Math.min(100, (component.score / component.maxScore) * 100) : 0}%` }} /></div><p>{component.explanation}</p><div className="evidence-chips">{component.evidence.map((line, index) => <span key={index}>{line}</span>)}</div>{component.fixes.length > 0 && <ul>{component.fixes.map((line, index) => <li key={index}>{line}</li>)}</ul>}</article>)}</div><div className="requirements-grid"><div><h3>Matched requirements</h3>{report.matchedRequirements.map((item) => <p className="requirement matched" key={item.phrase}>✓ {item.phrase} <small>{item.matchType}</small></p>)}</div><div><h3>Not found</h3>{report.missingRequirements.map((item) => <p className="requirement missing" key={item}>+ {item}</p>)}</div></div></div>}
         </section>}
 
-        {tab === "autofill" && <div className="autofill-wrap"><AutofillPanel profile={profile} /></div>}
+        {tab === "autofill" && <div className="autofill-wrap"><AutofillPanel profile={profile} jobDescription={jobDescription} /></div>}
 
         <footer className="page-footer"><span>Built around your verified experience.</span><span>Resume data stays in this browser unless you choose an API action.</span></footer>
       </section>

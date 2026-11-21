@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ResumeProfile } from "@rezume/contracts";
 import {
-  extensionRuntime, fieldLabel, flattenProfile, isScanResponse, isSensitiveField, mapFields, matchOption, MISSING_PREFIX, PROFILE_FACT_LABELS,
+  extensionRuntime, fieldLabel, flattenProfile, isScanResponse, mapFields, MISSING_PREFIX,
   type AutofillCandidate, type SavedAnswer, type ScannedField,
 } from "./chrome-api";
 import { DEFAULT_SETTINGS, loadAnswers, loadSettings, saveAnswers, saveSettings, upsertAnswers, type AutofillSettings } from "./answers";
-import { apiPost } from "../connection/apiConfig";
+import { NewQuestions } from "./NewQuestions";
+import { computeNewQuestions } from "./new-questions";
+import { AiError, classifiableFields, classifyUnknownFields, mappingsToCandidates, requestDraft } from "./ai";
+import type { NewQuestion } from "./new-questions";
 import "../../autofill.css";
 
-interface AutofillPanelProps { profile: ResumeProfile }
+interface AutofillPanelProps { profile: ResumeProfile; /** Job description pasted in the Tailor tab; used (trimmed) only for AI drafts the user asks for. */ jobDescription?: string }
 type PanelStatus = "idle" | "scanning" | "thinking" | "filling" | "undoing";
 type Skipped = { fieldId: string; reason: string };
 type FillState = "pending" | "active" | "ok" | "failed";
@@ -40,7 +43,7 @@ function needsYouReason(reason: string): { group: "sensitive" | "missing" | "cho
   return { group: "manual", text: "No matching profile detail or saved answer. Answer it, then use “Remember my answers”." };
 }
 
-export function AutofillPanel({ profile }: AutofillPanelProps) {
+export function AutofillPanel({ profile, jobDescription = "" }: AutofillPanelProps) {
   const [status, setStatus] = useState<PanelStatus>("idle");
   const [fields, setFields] = useState<ScannedField[]>([]);
   const [candidates, setCandidates] = useState<AutofillCandidate[]>([]);
@@ -56,6 +59,8 @@ export function AutofillPanel({ profile }: AutofillPanelProps) {
   const [finished, setFinished] = useState(false);
   const [captured, setCaptured] = useState<Array<{ fieldId: string; question: string; value: string; keep: boolean }>>([]);
   const stopRef = useRef(false);
+  const [aiNote, setAiNote] = useState<{ state: "thinking" | "unavailable"; text: string } | undefined>();
+  const scanGen = useRef(0);
 
   useEffect(() => {
     void loadAnswers().then(setAnswers);
@@ -78,24 +83,49 @@ export function AutofillPanel({ profile }: AutofillPanelProps) {
   }, [candidates, fields.length]);
 
   async function aiSuggestions(scanned: ScannedField[], mapped: AutofillCandidate[], left: Skipped[]): Promise<AutofillCandidate[]> {
-    const unsure = left.filter((s) => s.reason === "No confident match to a profile fact").map((s) => scanned.find((f) => f.id === s.fieldId)!)
-      .filter((f) => f && !isSensitiveField(f) && !f.hasValue && (f.kind !== "textarea"));
+    const unsure = classifiableFields(scanned, left);
     if (!settings.useAi || !unsure.length) return [];
-    const payload = { fields: unsure.slice(0, 80).map((f) => ({ id: f.id, question: fieldLabel(f).slice(0, 300), kind: f.kind ?? "text", ...(f.options?.length ? { options: f.options.slice(0, 60).map((o) => o.slice(0, 120)) } : {}) })) };
-    const result = await apiPost<{ mappings?: Array<{ id: string; key: string; confidence: number }> }>("/api/autofill/classify", payload);
-    const values = flattenProfile(profile);
-    const taken = new Set(mapped.map((c) => c.fieldId));
-    return (result.mappings ?? []).flatMap((m) => {
-      const field = unsure.find((f) => f.id === m.id);
-      let value = values[m.key] ?? "";
-      if (!field || taken.has(field.id) || !value) return [];
-      if (["select", "radio", "combobox"].includes(field.kind ?? "") && field.options?.length) {
-        const option = matchOption(field.options, value, m.key);
-        if (!option) return [];
-        value = option;
+    const mappings = await classifyUnknownFields(unsure);
+    return mappingsToCandidates(mappings, unsure, new Set(mapped.map((c) => c.fieldId)), profile);
+  }
+
+  /** Runs AI matching after rules-only results are already on screen. Failures leave a note and a Retry button. */
+  async function runAi(scanned: ScannedField[], mapped: AutofillCandidate[], left: Skipped[]) {
+    const gen = scanGen.current;
+    if (!settings.useAi || !classifiableFields(scanned, left).length) { setAiNote(undefined); return; }
+    setAiNote({ state: "thinking", text: "Asking AI about questions the rules could not place (question text only)…" });
+    try {
+      const extra = await aiSuggestions(scanned, mapped, left);
+      if (gen !== scanGen.current) return; // a newer scan replaced these results
+      setAiNote(undefined);
+      if (!extra.length) return;
+      const ids = new Set(extra.map((e) => e.fieldId));
+      setCandidates((current) => [...current, ...extra.filter((e) => !current.some((c) => c.fieldId === e.fieldId))]);
+      setSkipped((current) => current.filter((x) => !ids.has(x.fieldId)));
+      setNotice(`AI added ${extra.length} suggestion${extra.length === 1 ? "" : "s"} (not ticked — check each before filling).`);
+    } catch (error) {
+      if (gen !== scanGen.current) return;
+      setAiNote({ state: "unavailable", text: `AI unavailable — showing rules-only results. ${error instanceof Error ? error.message : ""}`.trim() });
+    }
+  }
+
+  async function draftFor(q: NewQuestion): Promise<{ answer: string; note?: string; blockReason?: string }> {
+    const field = fields.find((f) => f.id === q.fieldId) as (ScannedField & { maxLength?: number }) | undefined;
+    try {
+      let job = jobDescription.trim();
+      if (!job) { // only on this Draft click, and only when the Tailor tab has no job description
+        try { const page = await send({ type: "RJF_PAGE_TEXT_ACTIVE_TAB" }); job = typeof page.text === "string" ? page.text.slice(0, 4000) : ""; } catch { job = ""; }
       }
-      return [{ fieldId: field.id, label: fieldLabel(field), inputType: field.inputType, required: field.required, value, selected: false, confidence: m.confidence, source: "ai" as const, factKey: m.key, reason: `AI suggestion: looks like your ${PROFILE_FACT_LABELS[m.key] ?? m.key}. Check before filling.` }];
-    });
+      const result = await requestDraft({ question: q.question, profile, jobDescription: job, maxLength: field?.maxLength });
+      if (!result.answer) return { answer: "", note: result.warnings[0] ?? "AI could not draft this from your profile. Please answer it yourself." };
+      return {
+        answer: result.answer,
+        note: "AI draft from your profile facts — edit it, then Save & fill or Save only.",
+        ...(result.warnings.length ? { blockReason: `Edit this draft before saving: ${result.warnings.join(" ")}` } : {}),
+      };
+    } catch (error) {
+      return { answer: "", note: error instanceof AiError || error instanceof Error ? error.message : "AI drafting is unavailable right now." };
+    }
   }
 
   async function scan(reveal = true) {
@@ -108,28 +138,17 @@ export function AutofillPanel({ profile }: AutofillPanelProps) {
       setFields(result.fields);
       setPageTitle(typeof result.pageTitle === "string" ? result.pageTitle : "Current page");
       const mapping = mapFields(result.fields, profile, answers);
-      let all = mapping.candidates;
-      let left = mapping.skipped;
+      const all = mapping.candidates;
+      const left = mapping.skipped;
       setCandidates(all); setSkipped(left);
-      if (settings.useAi && left.some((s) => s.reason === "No confident match to a profile fact")) {
-        setStatus("thinking");
-        setNotice("Asking AI about questions the rules could not place (question text only)…");
-        try {
-          const extra = await aiSuggestions(result.fields, all, left);
-          if (extra.length) {
-            all = [...all, ...extra];
-            const ids = new Set(extra.map((e) => e.fieldId));
-            left = left.filter((s) => !ids.has(s.fieldId));
-            setCandidates(all); setSkipped(left);
-          }
-        } catch { /* AI is optional; rules-only results stand */ }
-      }
+      scanGen.current += 1;
+      void runAi(result.fields, all, left); // AI is optional and never blocks rules-only results
       const ready = all.filter((c) => c.selected).length;
       setNotice(all.length
         ? `${all.length} suggestion${all.length === 1 ? "" : "s"} (${ready} ready to fill). Review them, then Fill.`
         : "No profile details or saved answers match this page yet. Fill it yourself, then use “Remember my answers”.");
     } catch (error) {
-      setFields([]); setCandidates([]); setSkipped([]);
+      setFields([]); setCandidates([]); setSkipped([]); setAiNote(undefined); scanGen.current += 1;
       setNotice(error instanceof Error ? error.message : "Could not scan this page.");
     } finally { setStatus("idle"); }
   }
@@ -207,6 +226,33 @@ export function AutofillPanel({ profile }: AutofillPanelProps) {
     setNotice(`Saved. ${updated.length} answer${updated.length === 1 ? "" : "s"} remembered in this browser; similar questions will be suggested next time.`);
   }
 
+  const newQuestions = useMemo(() => computeNewQuestions(fields, candidates, skipped), [fields, candidates, skipped]);
+
+  /** Save answers to new questions, move those fields into the suggestions list, and optionally fill them now. */
+  async function saveNew(items: Array<{ fieldId: string; question: string; answer: string }>, fill: boolean) {
+    const updated = upsertAnswers(answers, items.map((i) => ({ question: i.question, answer: i.answer })));
+    setAnswers(updated); await saveAnswers(updated);
+    const ids = new Set(items.map((i) => i.fieldId));
+    const added = (mapFields(fields.filter((f) => ids.has(f.id)), profile, updated).candidates as AutofillCandidate[]).filter((c) => c.source === "answer");
+    const addedIds = new Set(added.map((c) => c.fieldId));
+    setSkipped((s) => s.filter((x) => !addedIds.has(x.fieldId)));
+    setCandidates((c) => [...c.filter((x) => !addedIds.has(x.fieldId)), ...added]);
+    let filled = 0;
+    if (fill) {
+      for (const item of items) {
+        try {
+          const result = await send({ type: "RJF_FILL_ACTIVE_TAB", fields: [{ fieldId: item.fieldId, value: added.find((c) => c.fieldId === item.fieldId)?.value ?? item.answer }], final: false });
+          const outcome = (Array.isArray(result.results) ? result.results[0] : undefined) as { ok?: boolean; reason?: string } | undefined;
+          if (outcome?.ok) { filled += 1; setProgress((p) => ({ ...p, [item.fieldId]: "ok" })); update(item.fieldId, { selected: false }); }
+          else setFailures((f) => ({ ...f, [item.fieldId]: outcome?.reason ?? "Could not fill." }));
+        } catch (error) { setFailures((f) => ({ ...f, [item.fieldId]: error instanceof Error ? error.message : "Could not fill." })); }
+      }
+      if (filled) { setFilledCount((n) => n + filled); try { await send({ type: "RJF_FINISH_FILL_ACTIVE_TAB" }); } catch { /* page changed */ } }
+    }
+    const n = items.length;
+    setNotice(`Saved ${n} answer${n === 1 ? "" : "s"}${fill ? `; filled ${filled} on the page` : ""}. Similar questions will be suggested next time.`);
+  }
+
   async function changeSettings(patch: Partial<AutofillSettings>) {
     const next = { ...settings, ...patch };
     setSettings(next); await saveSettings(next);
@@ -247,6 +293,12 @@ export function AutofillPanel({ profile }: AutofillPanelProps) {
       </div>
 
       <p className="autofill-notice" role="status" aria-live="polite">{notice}</p>
+      {aiNote && fields.length > 0 && (
+        <p className="autofill-reason" role="status" aria-live="polite">
+          {aiNote.text}{" "}
+          {aiNote.state === "unavailable" && <button type="button" className="autofill-button autofill-button--small" disabled={busy} onClick={() => void runAi(fields, candidates, skipped)}>Retry AI</button>}
+        </p>
+      )}
 
       {total > 0 && (
         <div className="autofill-progress" aria-label={`Filled ${doneCount} of ${total}`}>
@@ -262,6 +314,8 @@ export function AutofillPanel({ profile }: AutofillPanelProps) {
       {fields.length > 0 && !finished && (
         <p className="autofill-page-title">{pageTitle || "Current page"} · {fields.length} questions read · {candidates.length} suggestions · {skipped.length} for you</p>
       )}
+
+      {fields.length > 0 && <NewQuestions questions={newQuestions} disabled={busy} onSave={saveNew} onGoTo={(id) => void goTo(id)} onDraft={settings.useAi ? draftFor : undefined} />}
 
       {candidates.length > 0 && !finished && (
         <div className="autofill-list" aria-label="Suggested answers">
@@ -338,7 +392,7 @@ export function AutofillPanel({ profile }: AutofillPanelProps) {
       <details className="autofill-settings">
         <summary>Autofill settings</summary>
         <label><input type="checkbox" checked={settings.autoDetect} onChange={(e) => void changeSettings({ autoDetect: e.currentTarget.checked })} /> Spot application forms automatically (checked on this device; shows a badge on the icon)</label>
-        <label><input type="checkbox" checked={settings.useAi} onChange={(e) => void changeSettings({ useAi: e.currentTarget.checked })} /> Ask AI about questions the rules can’t place (sends question text only — never your answers)</label>
+        <label><input type="checkbox" checked={settings.useAi} onChange={(e) => void changeSettings({ useAi: e.currentTarget.checked })} /> Use AI: match questions the rules can’t place (sends question text only) and offer “Draft with AI” on open questions (sends only profile facts related to that question and the Tailor job description — never your name, email, phone, address or links)</label>
       </details>
 
       <ul className="autofill-safety">

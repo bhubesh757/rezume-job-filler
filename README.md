@@ -2,7 +2,7 @@
 
 A Chrome extension for building resumes, tailoring them to a job description, checking resume compatibility, and filling job application forms for the user to review.
 
-> **Project status:** Personal-use MVP implementation is in this repository. The app uses local browser storage, a localhost API, and a mock AI provider by default. Install dependencies before using the commands below. The current environment could not reach npm, so the integrated bundle has not been built here; see [Known limitations](#known-limitations).
+> **Project status:** Personal-use MVP, built and tested in CI (typecheck, unit tests, headless-Chrome autofill suite, bundle secret scan, packaged ZIP). Data stays in the browser; the API is local or hosted on Render behind an access token; AI is `mock` by default and Gemini when configured. Releases with the extension ZIP are published from version tags.
 
 ## Product goal
 
@@ -20,14 +20,14 @@ The app should help the user:
 
 | Area | Current behavior |
 | --- | --- |
-| Extension | React + TypeScript + Vite, Manifest V3. The action opens a popup with Resume, Tailor, ATS check, and Autofill sections. |
+| Extension | React + TypeScript + Vite, Manifest V3. The toolbar icon (or Alt+Shift+R) opens Chrome's side panel next to the page with Resume, Tailor, ATS check, and Autofill sections. |
 | Resume data | A synthetic first-run profile is saved in `chrome.storage.local`. The editor has a browser `localStorage` fallback for web preview. Import supports PDF, DOCX, and text locally; extracted content is a draft for review. |
 | Builder/export | Three original preview templates, section reordering, structured profile editing, PDF and DOCX export. |
 | Tailored copy | Accepted suggestions are applied to a separate local version linked to the source profile and job description. The original profile stays unchanged; tailored copies can be exported separately. |
-| API | Fastify on `127.0.0.1:8787`, with `/api/health`, `/api/tailor`, and `/api/ats`. No database or user accounts. |
-| AI | The default `mock` provider works without a key and only reorders already-present matching skills. Optional OpenAI support reads its key only in the API process. |
+| API | Fastify with `/api/health`, `/api/verify`, `/api/tailor`, `/api/ats`, and `/api/autofill/*`. Local on `127.0.0.1:8787`, or hosted (Render blueprint in `render.yaml`) with `HOST=0.0.0.0` and a required `API_ACCESS_TOKEN` sent as `x-rezume-access`. No database or user accounts. |
+| AI | `AI_PROVIDER=mock` (default, no key), `gemini` (default model `gemini-flash-lite-latest`, key in `GEMINI_API_KEY`), or `openai`. Keys live only in the API process. Tailoring output is validated against source facts and blocks invented degrees, certifications, leadership, tenure, awards, numbers and job-description keywords. |
 | ATS-style report | Deterministic phrase and small synonym matching with component scores, evidence, confidence, and caveats. No semantic score or employer ATS integration. |
-| Autofill | Only after the user opens the extension and scans the active tab. It reviews visible fields, shows mapping confidence, excludes sensitive/legal/consent/CAPTCHA fields, verifies filled values, highlights fields, and offers cautious undo. It never submits. |
+| Autofill | Scans the whole page (lazy sections, open shadow roots, same-origin and permitted cross-origin frames), maps fields to profile facts with scored rules, matches dropdown/radio/combobox options, reuses saved answers (matched by question intent), lists new questions so answers can be added and remembered, and can ask the API's AI to classify unmatched questions (question text only). Fills field by field with verification, a visual guide, progress, undo and "Go to field". Optional local form detection badges the toolbar icon. Excludes sensitive/legal/consent/CAPTCHA fields and checkboxes; never submits. |
 
 The implementation is a starting point for the user-visible workflows, not a production multi-user service. Product safeguards below remain requirements; see known gaps for features that are currently limited.
 
@@ -307,34 +307,48 @@ Before sharing a package, review the manifest permissions, run `pnpm security:bu
 
 ## Environment variables
 
-`apps/api/.env.example` is the template for `apps/api/.env`, which is ignored by Git. Defaults are `AI_PROVIDER=mock` and `API_PORT=8787`. Optional OpenAI configuration is server-side only:
+`apps/api/.env.example` is the template for `apps/api/.env`, which is ignored by Git. Defaults are `AI_PROVIDER=mock` and `API_PORT=8787`. AI configuration is server-side only:
 
 ```dotenv
-AI_PROVIDER=openai
-AI_MODEL=gpt-4o-mini
-OPENAI_API_KEY=replace-me
+AI_PROVIDER=gemini            # mock | gemini | openai
+AI_MODEL=                     # optional; Gemini defaults to gemini-flash-lite-latest
+GEMINI_API_KEY=replace-me
+OPENAI_API_KEY=
 API_PORT=8787
+HOST=127.0.0.1                # hosting: 0.0.0.0 (PORT is provided by the host)
+API_ACCESS_TOKEN=             # required when HOST is not loopback
 APP_ORIGIN=chrome-extension://replace-with-extension-id
 ```
 
+On Gemini's free tier, Google may use submitted content to improve its products; prefer the paid tier or synthetic data for real resumes.
+
+**What each AI feature sends (Gemini):**
+
+| Feature | Trigger | Sent | Never sent |
+| --- | --- | --- | --- |
+| Field matching (`/api/autofill/classify`) | After a scan, for fields the rules could not place (≤40 per call, 15 s timeout) | Question text and choice labels | Any profile value |
+| Answer drafting (`/api/autofill/draft`) | Only when you click **Draft with AI** on one open question (1 per call, 25 s timeout) | The question, up to 25 related profile facts (roles, bullets, skills, education, projects), and the Tailor-tab job description — or, if empty, visible page text — trimmed to 4,000 characters | Name, email, phone, location, website, links |
+
+Drafts are capped at ~150 words (or the field's `maxlength`), limited to 3 per minute and 50 per day for the whole server (in memory; resets on restart), never pre-selected, and saved to **Saved answers** only when you click Save. A draft that mentions numbers not in your facts or cites none of them is blocked from Save until you edit it. If the API is unavailable, rules-only results are shown with **Retry AI**.
+
 Set `APP_ORIGIN` to the exact extension ID from `chrome://extensions`; local Vite origins are allowed for development. The API disables request logging and binds to `127.0.0.1`. It sends no contact fields to OpenAI and includes only resume facts it considers relevant, but it does send the job description. Confirm before sending profile or job text; the UI asks before each API action.
 
-To use another API URL in an extension build, set `VITE_API_BASE_URL` at build time. The current manifest grants network access only to `localhost:8787` and `127.0.0.1:8787`; a remote API requires changing the host permission to the exact trusted HTTPS origin and reviewing CORS/auth configuration before rebuilding.
+The API address and access token are entered in the extension (Tailor/ATS → **API connection**) and stored only in `chrome.storage.local`; saving asks Chrome for permission to reach that HTTPS origin. `VITE_API_BASE_URL` only sets the default.
 
 ## Deployment boundary
 
-The supported configuration is a personal extension plus a local API on the same machine. The API currently binds to loopback and has no account system, per-user isolation, rate limiting, or hosted deployment configuration. Do not expose it directly to the network. Remote deployment and multi-user support require a reviewed bind/proxy setup, HTTPS, authentication or a private access gate, quotas, rate limits, data deletion and retention controls, and a privacy/security review. No cloud host or database is selected or provisioned.
+Supported configurations: a personal extension with a local API, or the API on Render (`render.yaml`) with a generated `API_ACCESS_TOKEN`; the server refuses to start on a public host without a token. There is no account system or per-user isolation. Remote deployment and multi-user support require a reviewed bind/proxy setup, HTTPS, authentication or a private access gate, quotas, rate limits, data deletion and retention controls, and a privacy/security review. No cloud host or database is selected or provisioned.
 
 ## Known limitations
 
-- Mock tailoring only reorders existing matched skills. It does not generate rewrites. Real rewrites require `AI_PROVIDER=openai` and a server-side key.
+- Mock tailoring only reorders existing matched skills. Real rewrites require `AI_PROVIDER=gemini` (or `openai`) and a server-side key.
 - OpenAI output is constrained and checked for source IDs, number/date tokens, and name-like terms. These checks cannot prove semantic truth; suggestions stay editable and require review.
 - ATS scoring uses deterministic phrase matching and a small synonym map. It has no semantic similarity, employer integration, or guarantee of passing an ATS.
 - Resume import extracts text locally and makes a conservative draft. It does not preserve every original layout, reliably structure every employer/date, or OCR scanned PDFs. Review all fields.
 - Export templates are basic ATS-friendly layouts; inspect page breaks and output before use.
-- Autofill is best-effort and has no site-specific adapters. It supports common editable text, email, phone, URL, date, select, and textarea controls. Existing values are shown unchecked; password, file, checkbox/radio, payment, identity, demographic, legal, consent, and CAPTCHA controls are excluded. Controlled forms may reject updates; verify the form yourself.
+- Autofill has no site-specific adapters. It supports text-like inputs, textareas, selects, radio groups and ARIA comboboxes; file uploads, checkboxes and multi-page wizards (rescan per page) are not automated. Closed shadow roots and cross-origin frames without site access are not reachable. Always review the form before submitting.
 - There is no cloud backup or multi-device sync. **Start fresh** replaces the saved profile with a blank one and removes the saved tailored copy from local storage.
-- The current workspace could not install dependencies because DNS access to `registry.npmjs.org` was unavailable. API analysis and autofill mapping tests passed using Node's built-in TypeScript stripping, but the full lint, typecheck, Vite/API build, packaged ZIP, and generated-bundle secret scan remain unverified until dependencies can be installed.
+- `pnpm e2e` runs the autofill engine against 18 original practice forms in headless Chrome (`apps/extension/e2e/`); real employer sites may still differ.
 
 ## Verification checklist
 

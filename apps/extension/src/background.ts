@@ -41,6 +41,7 @@ const FORWARDED: Record<string, string> = {
   RJF_FOCUS_ACTIVE_TAB: "RJF_FOCUS_FIELD",
   RJF_CAPTURE_ACTIVE_TAB: "RJF_CAPTURE_ANSWERS",
   RJF_PAGE_TEXT_ACTIVE_TAB: "RJF_PAGE_TEXT",
+  RJF_ATTACH_RESUME_ACTIVE_TAB: "RJF_ATTACH_RESUME",
 };
 
 type Api = ChromeBackgroundApi & {
@@ -104,9 +105,19 @@ async function routeToPage(message: Record<string, unknown>) {
     const responses = await Promise.all(frames.map(async (frameId) => ({ frameId, response: await send(tabId, frameId, { type: action, reveal: message.reveal !== false }, 20000) })));
     const fields = responses.flatMap(({ frameId, response }) =>
       Array.isArray(response?.fields) ? (response!.fields as Array<Record<string, unknown>>).map((f) => ({ ...f, id: `${frameId}${SEP}${String(f.id)}` })) : []);
+    const fileFields = responses.flatMap(({ frameId, response }) =>
+      Array.isArray(response?.fileFields) ? (response!.fileFields as Array<Record<string, unknown>>).map((f) => ({ ...f, id: `${frameId}${SEP}${String(f.id)}` })) : []);
     const top = responses.find((r) => r.frameId === 0)?.response;
-    if (!top && !fields.length) throw new Error("The page did not respond. Refresh it and scan again.");
-    return { ok: true, fields, pageTitle: typeof top?.pageTitle === "string" ? top.pageTitle : "", frames: frames.length };
+    if (!top && !fields.length && !fileFields.length) throw new Error("The page did not respond. Refresh it and scan again.");
+    return { ok: true, fields, fileFields, pageTitle: typeof top?.pageTitle === "string" ? top.pageTitle : "", frames: frames.length };
+  }
+
+  if (action === "RJF_ATTACH_RESUME") {
+    // The résumé bytes go only to the frame that owns the chosen upload field; nothing is logged.
+    const { frameId, local } = split(String(message.fieldId));
+    if (!Number.isInteger(frameId) || !frames.includes(frameId)) return { ok: false, manual: true, reason: "That upload field is no longer on the page. Rescan, or attach the file yourself." };
+    const result = await send(tabId, frameId, { type: action, fieldId: local, file: message.file }, 20000);
+    return result ?? { ok: false, manual: true, reason: "The page did not respond. Attach the file yourself." };
   }
 
   // Messages that carry field ids are split by frame.

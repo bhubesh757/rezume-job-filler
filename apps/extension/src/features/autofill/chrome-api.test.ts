@@ -31,3 +31,11 @@ test("maps high-confidence fields, leaves existing values unchecked, and exclude
   assert.ok(result.skipped.some((entry) => entry.fieldId === "dob" && entry.reason.includes("Sensitive")));
   assert.equal(result.candidates.find((candidate) => candidate.fieldId === "linkedin")?.value, "https://linkedin.com/in/example");
 });
+
+test("scan responses stay valid without fileFields and file fields are sanitised", async () => {
+  const { isScanResponse, scannedFileFields } = await import("./chrome-api.ts");
+  assert.equal(isScanResponse({ ok: true, fields: [] }), true);
+  assert.deepEqual(scannedFileFields({ ok: true, fields: [] }), []);
+  const parsed = scannedFileFields({ ok: true, fields: [], fileFields: [{ id: "0|rjf-9", label: "Resume/CV", accept: ".pdf", looksLikeResume: true }, { nope: 1 }] });
+  assert.deepEqual(parsed, [{ id: "0|rjf-9", label: "Resume/CV", accept: ".pdf", multiple: false, required: false, looksLikeResume: true, currentFiles: [] }]);
+});

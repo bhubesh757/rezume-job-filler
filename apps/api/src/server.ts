@@ -11,6 +11,13 @@ import { DraftDisabledError, draftAnswer, draftRequestSchema } from "./autofill/
 import { aiProvider } from "./autofill/gemini.js";
 import { DraftLimiter, TAILORS_PER_DAY, TAILORS_PER_MINUTE } from "./autofill/limits.js";
 
+import { accountConfigFromEnv, accountConfigProblem } from "./account/config.js";
+import { registerAccount } from "./account/auth.js";
+import { registerMe } from "./account/me.js";
+import { registerJobs } from "./jobs/routes.js";
+import { connectPglite, connectPostgres, migrate, type Db } from "./db/index.js";
+import { findWebDist, registerWeb } from "./web.js";
+
 import { timingSafeEqual } from "node:crypto";
 
 // Hosting platforms (e.g. Render) provide PORT and need 0.0.0.0; local development keeps loopback only.
@@ -53,7 +60,32 @@ function hasValidAccess(provided: unknown): boolean {
 // Only data routes are gated; health, unknown paths (404) and CORS preflights are not.
 const PROTECTED_ROUTES = new Set(["/api/tailor", "/api/ats", "/api/verify", "/api/autofill/classify", "/api/autofill/draft", "/api/ai/check"]);
 
-app.get("/", async () => ({ service: "rezume-job-filler-api", status: "ok", health: "/api/health" }));
+// ---------- accounts, synced data, job feed, and the web app (all same-origin) ----------
+const accountConfig = accountConfigFromEnv(process.env, { isLoopback, port });
+let accountsReason = accountConfigProblem(accountConfig, isLoopback);
+let db: Db | undefined;
+if (!accountsReason) {
+  try {
+    if (process.env.DATABASE_URL?.trim()) db = await connectPostgres(process.env.DATABASE_URL.trim());
+    else if (isLoopback) db = await connectPglite(process.env.PGLITE_DIR?.trim() || ".data/pglite"); // local development only
+    else accountsReason = "DATABASE_URL is not set.";
+    if (db) await migrate(db);
+  } catch {
+    db = undefined;
+    accountsReason = "The database could not be reached.";
+  }
+}
+if (db) {
+  const account = registerAccount(app, { db, config: accountConfig });
+  registerMe(app, db, account);
+  registerJobs(app, { db, account });
+} else {
+  if (accountsReason) process.stderr.write(`Accounts are off: ${accountsReason}\n`);
+  app.get("/api/account/config", async () => ({ signedIn: false, user: null, available: false, reason: "Accounts are not set up on this server yet.", methods: { email: false, accessToken: false, oauth: [] } }));
+}
+const webDist = findWebDist([process.env.WEB_DIST ?? "", "apps/web/dist", "../web/dist"].filter(Boolean));
+if (webDist) registerWeb(app, webDist);
+else app.get("/", async () => ({ service: "rezume-job-filler-api", status: "ok", health: "/api/health" }));
 
 app.addHook("onRequest", async (request, reply) => {
   if (request.method === "OPTIONS") return;
@@ -71,6 +103,8 @@ app.get("/api/health", async () => ({
     || (configuredProvider === "openai" && Boolean(process.env.OPENAI_API_KEY))
     || (configuredProvider === "gemini" && Boolean(process.env.GEMINI_API_KEY)),
   accessRequired: Boolean(accessToken),
+  accounts: Boolean(db),
+  webApp: Boolean(webDist),
   model: configuredProvider === "gemini" ? geminiModel() : configuredProvider === "openai" ? (process.env.AI_MODEL?.trim() || "gpt-4o-mini") : "mock",
 }));
 

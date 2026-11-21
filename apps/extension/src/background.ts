@@ -11,13 +11,26 @@ interface ChromeBackgroundApi {
   };
   sidePanel?: {
     setPanelBehavior(behavior: { openPanelOnActionClick: boolean }): Promise<void>;
+    open(options: { windowId?: number; tabId?: number }): Promise<void>;
+  };
+  action?: {
+    onClicked: { addListener(listener: (tab: { id?: number; windowId?: number }) => void): void };
   };
 }
 
 const chromeApi = (globalThis as typeof globalThis & { chrome?: ChromeBackgroundApi }).chrome;
 
-// Clicking the toolbar icon opens the app in Chrome's side panel next to the page.
-void chromeApi?.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+// Clicking the toolbar icon (or the keyboard shortcut) opens the app in Chrome's side panel,
+// which splits the window: the page on the left, Rezume Job Filler on the right.
+function enableSidePanelOnClick() {
+  void chromeApi?.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+}
+enableSidePanelOnClick();
+(chromeApi?.runtime as { onInstalled?: { addListener(listener: () => void): void } } | undefined)?.onInstalled?.addListener(enableSidePanelOnClick);
+// Fallback: onClicked only fires if the behavior above did not apply; open the panel directly then.
+chromeApi?.action?.onClicked.addListener((tab) => {
+  if (tab.windowId !== undefined) void chromeApi.sidePanel?.open({ windowId: tab.windowId }).catch(() => undefined);
+});
 const FORWARDED: Record<string, string> = {
   RJF_SCAN_ACTIVE_TAB: "RJF_SCAN_PAGE",
   RJF_HIGHLIGHT_ACTIVE_TAB: "RJF_HIGHLIGHT_FIELDS",

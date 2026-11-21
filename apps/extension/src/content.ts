@@ -175,10 +175,58 @@ function normalize(value: string): string {
   return value.toLocaleLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
+const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+/** The page itself plus any large inner scroll area (many application sites scroll the form inside a panel). */
+function scrollAreas(): Array<Element | Window> {
+  const inner = Array.from(document.querySelectorAll<HTMLElement>("main, form, section, div"))
+    .filter((el) => {
+      if (el.scrollHeight <= el.clientHeight + 80 || el.clientHeight < 200) return false;
+      const overflow = window.getComputedStyle(el).overflowY;
+      return overflow === "auto" || overflow === "scroll";
+    })
+    .sort((a, b) => b.scrollHeight - a.scrollHeight)
+    .slice(0, 2);
+  return [window, ...inner];
+}
+
+/**
+ * Scrolls through the whole page (and large inner scroll areas) so lazily rendered sections load,
+ * then returns to where the user was. Bounded in steps and time; never clicks anything.
+ */
+async function revealWholePage() {
+  const deadline = Date.now() + 6000;
+  for (const area of scrollAreas()) {
+    const isWindow = area === window;
+    const el = area as HTMLElement;
+    const start = isWindow ? window.scrollY : el.scrollTop;
+    const viewport = isWindow ? window.innerHeight : el.clientHeight;
+    for (let step = 0; step < 40 && Date.now() < deadline; step += 1) {
+      const top = isWindow ? window.scrollY : el.scrollTop;
+      const max = (isWindow ? document.documentElement.scrollHeight : el.scrollHeight) - viewport;
+      if (top >= max - 2) break;
+      if (isWindow) window.scrollTo({ top: Math.min(max, top + viewport * 0.9), behavior: "auto" });
+      else el.scrollTo({ top: Math.min(max, top + viewport * 0.9), behavior: "auto" });
+      await pause(120);
+    }
+    if (isWindow) window.scrollTo({ top: start, behavior: "auto" }); else el.scrollTo({ top: start, behavior: "auto" });
+  }
+  await pause(80);
+}
+
+const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+/** Brings a field into view so the user can watch each value being filled anywhere on the page. */
+async function showField(element: HTMLElement) {
+  element.scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });
+  await pause(reduceMotion() ? 20 : 90);
+}
+
 async function fill(items: Array<{ fieldId: string; value: string }>) {
   const results: Array<{ fieldId: string; ok: boolean; reason?: string }> = [];
   for (const item of items) {
     const element = state.elements.get(item.fieldId);
+    if (element && isVisible(element)) await showField(element);
     if (!element || !isVisible(element)) {
       results.push({ fieldId: item.fieldId, ok: false, reason: "Field is no longer available on the page." });
       continue;
@@ -205,7 +253,12 @@ async function fill(items: Array<{ fieldId: string; value: string }>) {
       results.push({ fieldId: item.fieldId, ok: false, reason: error instanceof Error ? error.message : "Could not verify the value." });
     }
   }
-  return { results, undoAvailable: state.originals.size };
+  // Finish on the first required field that is still empty, so the user knows where to continue.
+  const nextRequired = controls().find((el) => isVisible(el) && !el.disabled && (el.required || el.getAttribute("aria-required") === "true") && !el.value.trim());
+  const firstFilled = results.find((r) => r.ok) ? state.elements.get(results.find((r) => r.ok)!.fieldId) : undefined;
+  const target = nextRequired ?? firstFilled;
+  if (target) target.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
+  return { results, undoAvailable: state.originals.size, nextRequiredLabel: nextRequired ? labelFor(nextRequired).split(" · ")[0].slice(0, 80) : undefined };
 }
 
 function undo() {
@@ -236,8 +289,11 @@ if (chromeApi?.runtime && !state.installed) {
   chromeApi.runtime.onMessage.addListener((message, _sender, respond) => {
     const type = message.type;
     if (type === "RJF_SCAN_PAGE") {
-      respond({ ok: true, fields: scan(), pageTitle: document.title.slice(0, 120) });
-      return false;
+      // Scroll the whole page first so lazily loaded sections are included, then scan everything.
+      void revealWholePage()
+        .catch(() => undefined)
+        .then(() => respond({ ok: true, fields: scan(), pageTitle: document.title.slice(0, 120) }));
+      return true;
     }
     if (type === "RJF_HIGHLIGHT_FIELDS") {
       const fields = Array.isArray(message.fields) ? message.fields as Array<{ fieldId: string; confidence: number; selected: boolean }> : [];

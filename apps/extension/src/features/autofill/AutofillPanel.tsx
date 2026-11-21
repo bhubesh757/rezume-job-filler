@@ -89,7 +89,7 @@ export function AutofillPanel({ profile }: AutofillPanelProps) {
     // Must be the first await after the click so Chrome can show its permission prompt.
     await ensureSiteAccess();
     setStatus("scanning");
-    setNotice("Checking visible form fields in the active tab…");
+    setNotice("Scrolling through the whole page and checking every form field…");
     try {
       const result = await send({ type: "RJF_SCAN_ACTIVE_TAB" });
       if (!isScanResponse(result)) throw new Error("This page does not expose a supported form. Open a job application page and try again.");
@@ -132,7 +132,8 @@ export function AutofillPanel({ profile }: AutofillPanelProps) {
       const undoAvailable = typeof result.undoAvailable === "number" ? result.undoAvailable : successCount;
       setFilledCount(undoAvailable);
       setHasUndo(undoAvailable > 0);
-      setNotice(`${successCount} field${successCount === 1 ? "" : "s"} verified${failedCount ? `; ${failedCount} could not be verified` : ""}. Review the application yourself. It has not been submitted.`);
+      const nextRequired = typeof result.nextRequiredLabel === "string" && result.nextRequiredLabel ? ` Next required field: “${result.nextRequiredLabel}” (scrolled into view).` : "";
+      setNotice(`${successCount} field${successCount === 1 ? "" : "s"} verified${failedCount ? `; ${failedCount} could not be verified` : ""}.${nextRequired} Review the application yourself. It has not been submitted.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Filling stopped. Check the fields and continue manually.");
       setHasUndo(false);

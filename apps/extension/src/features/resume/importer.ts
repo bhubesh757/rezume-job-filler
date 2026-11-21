@@ -23,11 +23,54 @@ export async function extractResumeText(file: File): Promise<string> {
     for (let pageNo = 1; pageNo <= pdf.numPages; pageNo += 1) {
       const page = await pdf.getPage(pageNo);
       const content = await page.getTextContent();
-      pages.push(content.items.map((item) => "str" in item ? item.str : "").join(" "));
+      const annotations = await page.getAnnotations().catch(() => []) as PdfLinkAnnotation[];
+      pages.push(pdfItemsToText(content.items.filter((item) => "str" in item) as unknown as PdfTextItem[], annotations));
     }
     return pages.join("\n\n");
   }
   throw new Error("Import a PDF, DOCX, or plain-text file.");
+}
+
+export interface PdfTextItem { str: string; transform: number[]; width: number; height: number; hasEOL?: boolean }
+export interface PdfLinkAnnotation { subtype?: string; url?: string; rect?: number[] }
+
+/**
+ * Rebuilds reading order from positioned PDF text: a new line when the baseline moves, a tab for wide
+ * horizontal gaps (right-aligned dates/locations), and the target of clickable links after their text,
+ * e.g. "LinkedIn (https://linkedin.com/in/…)". Only URLs present in the file are used.
+ */
+export function pdfItemsToText(items: PdfTextItem[], annotations: PdfLinkAnnotation[] = []): string {
+  const links = annotations.filter((a) => a.subtype === "Link" && a.url && a.rect && /^https?:\/\//i.test(a.url));
+  const used = new Set<PdfLinkAnnotation>();
+  let out = "";
+  let lastY: number | undefined;
+  let lastRight: number | undefined;
+  for (const item of items) {
+    const [, , , , x, y] = item.transform;
+    const newLine = lastY !== undefined && Math.abs(y - lastY) > Math.max(2, (item.height || 10) * 0.4);
+    if (newLine && !out.endsWith("\n")) out += "\n";
+    // Whitespace-only items (PDF spacers) must not hide the gap before right-aligned text.
+    if (!item.str.trim()) {
+      if (item.hasEOL && !out.endsWith("\n")) { out += "\n"; lastRight = undefined; }
+      lastY = y;
+      continue;
+    }
+    else if (!newLine && lastRight !== undefined && item.str.trim()) {
+      const gap = x - lastRight;
+      if (gap > 18) out += "\t";
+      else if (gap > 1 && !/\s$/.test(out) && !/^\s/.test(item.str)) out += " ";
+    }
+    out += item.str;
+    const cx = x + (item.width || 0) / 2;
+    const cy = y + (item.height || 0) / 2;
+    const link = links.find((a) => !used.has(a) && cx >= a.rect![0] - 1 && cx <= a.rect![2] + 1 && cy >= a.rect![1] - 2 && cy <= a.rect![3] + 2);
+    if (link && item.str.trim()) { used.add(link); out += ` (${link.url})`; }
+    if (item.hasEOL && !out.endsWith("\n")) out += "\n";
+    lastY = y;
+    lastRight = x + (item.width || 0);
+    if (out.endsWith("\n")) lastRight = undefined;
+  }
+  return out;
 }
 
 function makeBullet(text: string): ResumeBullet {
@@ -172,39 +215,289 @@ export function detectLinks(text: string): { links: Array<{ label: string; url: 
   return { links, website: other ? withScheme(other.replace(/[.)]+$/, "")) : undefined };
 }
 
+type SectionKind = "summary" | "experience" | "education" | "skills" | "projects" | "certifications" | "custom";
+
+const SECTION_HEADINGS: Array<[SectionKind, RegExp]> = [
+  ["summary", /^(professional\s+)?(summary|profile|objective|about( me)?|career objective|overview)$/i],
+  ["experience", /^((work|professional|relevant)\s+)?(experience|employment( history)?|work history|internships?)$/i],
+  ["education", /^(education|academics?|academic (background|qualifications?)|qualifications?)$/i],
+  ["skills", /^((technical|core|key)\s+)?skills( (&|and) (tools|technologies))?$|^technologies$|^tech stack$/i],
+  ["projects", /^((academic|personal|key|selected)\s+)?projects$/i],
+  ["certifications", /^(certifications?|certificates?|licen[cs]es( (&|and) certifications)?|courses)$/i],
+  ["custom", /^(achievements?|awards?( (&|and) achievements)?|honou?rs|accomplishments|publications|volunteer(ing)?( experience)?|extra[- ]?curricular( activities)?|positions? of responsibility|leadership|activities|interests|hobbies|languages)$/i],
+];
+
+const IMPORT_LABEL = "Imported resume; review before use";
+const clean = (line: string) => line.replace(/[\uE000-\uF8FF]/g, "").replace(/[ \u00A0]+/g, " ").replace(/ +,/g, ",").replace(/ *\t */g, "\t").trim();
+const URL_IN_PARENS = /\s*\((https?:\/\/[^)\s]+)\)/g;
+const stripUrls = (line: string) => line.replace(URL_IN_PARENS, "").trim();
+const firstUrl = (line: string) => line.match(/\((https?:\/\/[^)\s]+)\)/)?.[1];
+
+function headingKind(line: string): { kind: SectionKind; title: string } | undefined {
+  const text = stripUrls(line).replace(/[:：]\s*$/, "").replace(/\t/g, " ").trim();
+  if (!text || text.length > 45 || BULLET_MARK.test(text)) return undefined;
+  for (const [kind, pattern] of SECTION_HEADINGS) if (pattern.test(text)) return { kind, title: text.replace(/\b\w/g, (c) => c.toUpperCase()) };
+  return undefined;
+}
+
+/** Splits "Left\tRight" (right-aligned text in PDFs) into its two sides. */
+function sides(line: string): [string, string] {
+  const [left, ...rest] = line.split("\t");
+  return [left.trim(), rest.join(" ").trim()];
+}
+
+/** Joins wrapped lines back onto their bullet. A line continues the previous bullet unless it looks like a new entry. */
+function isContinuation(line: string, previous: string | undefined): boolean {
+  if (!previous || BULLET_MARK.test(line) || line.includes("\t") || RANGE_RE.test(line) || / \| /.test(line)) return false;
+  return /^[\p{Ll}(&,]/u.test(line) || !/[.!?:)]$/.test(previous) || line.length > 55;
+}
+
+/** Bullet-style lines (with wrapped continuations merged) from a block of section lines. */
+function mergeBullets(lines: string[]): string[] {
+  const items: string[] = [];
+  let lastWasBullet = false;
+  for (const line of lines) {
+    if (BULLET_MARK.test(line)) { items.push(line.replace(BULLET_MARK, "").trim()); lastWasBullet = true; continue; }
+    if (lastWasBullet && isContinuation(line, items[items.length - 1])) { items[items.length - 1] += ` ${line}`; continue; }
+    items.push(line.trim());
+    lastWasBullet = false;
+  }
+  return items.map((item) => item.replace(/[^\S\t]+/g, " ").trim()).filter(Boolean);
+}
+
+const TITLE_WORDS = /\b(intern(ship)?|engineer|developer|analyst|manager|lead|consultant|designer|scientist|associate|specialist|architect|administrator|officer|trainee|assistant|head|director|coordinator|executive|programmer|researcher|technician|representative|tester|teacher|tutor|fellow|founder|co-founder|volunteer|member|president|secretary)\b/i;
+
+function parseDates(text: string): { startDate?: string; endDate?: string; current?: boolean } {
+  const range = text.match(RANGE_RE);
+  if (range) {
+    const isCurrent = /^(present|current|now|ongoing)$/i.test(range[2]);
+    return { startDate: normalizeDate(range[1]), ...(isCurrent ? { current: true } : { endDate: normalizeDate(range[2]) }) };
+  }
+  const single = text.match(new RegExp(`(${DATE_TOKEN})\\s*$`, "i"));
+  return single ? { endDate: normalizeDate(single[1]) } : {};
+}
+
+/** Experience entries, supporting "Org\tLocation" + "Title\tDates" pairs (either order), single-line headers and wrapped bullets. */
+function parseExperience(lines: string[]): ImportedRole[] {
+  const roles: ImportedRole[] = [];
+  let current: ImportedRole | undefined;
+  let pending: { name: string; location: string } | undefined;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const lastBullet = current?.bullets[current.bullets.length - 1];
+    if (BULLET_MARK.test(line)) {
+      if (!current) { current = { id: crypto.randomUUID(), title: "", employer: "", bullets: [] }; roles.push(current); }
+      current.bullets.push(makeBullet(stripUrls(line.replace(BULLET_MARK, ""))));
+      continue;
+    }
+    if (lastBullet && isContinuation(line, lastBullet.text)) { lastBullet.text += ` ${stripUrls(line)}`; continue; }
+    const [left, right] = sides(stripUrls(line));
+    const dated = RANGE_RE.test(line) || (right && Object.keys(parseDates(right)).length > 0 && !/[a-z]{4,}/i.test(right.replace(new RegExp(DATE_TOKEN, "gi"), "")));
+    if (dated) {
+      const header = parseRoleHeader(left + " " + right) ?? { title: left, employer: "" };
+      const dates = parseDates(right || line);
+      let title = header.title || left;
+      let employer = header.employer;
+      let location: string | undefined;
+      if (pending && !employer) {
+        employer = pending.name;
+        location = pending.location || undefined;
+        if (TITLE_WORDS.test(pending.name) && !TITLE_WORDS.test(title)) [title, employer] = [pending.name, title];
+      }
+      current = { id: crypto.randomUUID(), title, employer, bullets: [], ...(location ? { location } : {}), ...dates };
+      roles.push(current);
+      pending = undefined;
+      continue;
+    }
+    const inline = parseRoleHeader(line);
+    if (inline && inline.employer) {
+      current = { id: crypto.randomUUID(), title: inline.title, employer: inline.employer, bullets: [] };
+      roles.push(current);
+      continue;
+    }
+    // A short org/title line: either the first half of a two-line header, or the missing half of the previous one.
+    if (left.length <= 70 && !/[.!?]$/.test(left)) {
+      if (current && current.bullets.length === 0 && (!current.employer || !current.title)) {
+        if (!current.employer) { current.employer = left; if (right && !current.location) current.location = right; }
+        else current.title = left;
+        if (TITLE_WORDS.test(current.employer) && !TITLE_WORDS.test(current.title)) [current.title, current.employer] = [current.employer, current.title];
+        continue;
+      }
+      pending = { name: left, location: right };
+      continue;
+    }
+    if (!current) { current = { id: crypto.randomUUID(), title: "", employer: "", bullets: [] }; roles.push(current); }
+    current.bullets.push(makeBullet(stripUrls(line)));
+  }
+  if (pending) roles.push({ id: crypto.randomUUID(), title: TITLE_WORDS.test(pending.name) ? pending.name : "", employer: TITLE_WORDS.test(pending.name) ? "" : pending.name, bullets: [], ...(pending.location ? { location: pending.location } : {}) });
+  return roles;
+}
+
+const SCHOOL_WORDS = /\b(university|universit[ée]|institute|college|school|academy|polytechnic|iit|nit|iiit|bits|vidyalaya|campus)\b/i;
+const DEGREE_WORDS = /\b(bachelor|master|doctor|ph\.?\s?d|mba|bca|mca|b\.?\s?(tech|e|sc|s|a|com|ca)\b|m\.?\s?(tech|e|sc|s|a|ca|com)\b|diploma|associate|degree|high school|higher secondary|secondary|hsc|ssc|sslc|cbse|class (x|xii|10|12)|grade)\b/i;
+const SCORE = /\b(c?gpa|percentage|score|marks)\s*[:\-]?\s*[\d.]+(\s*\/\s*[\d.]+)?%?|\b\d{2}(\.\d+)?\s?%/i;
+
+type ImportedEducation = ResumeProfile["education"][number];
+
+function parseEducation(lines: string[]): ImportedEducation[] {
+  const entries: ImportedEducation[] = [];
+  let current: ImportedEducation | undefined;
+  const addDetail = (entry: ImportedEducation, detail: string) => { entry.details = entry.details ? `${entry.details}; ${detail}` : detail; };
+  for (const raw of mergeBullets(lines.map(stripUrls))) {
+    const [left, right] = sides(raw);
+    const dates = parseDates(right || raw);
+    const score = raw.match(SCORE)?.[0];
+    const hasSchool = SCHOOL_WORDS.test(left);
+    const hasDegree = DEGREE_WORDS.test(left);
+    const withDates = (entry: ImportedEducation) => {
+      if (dates.startDate) entry.startDate = dates.startDate;
+      if (dates.endDate) entry.endDate = dates.endDate;
+      if (dates.current) entry.endDate = "Present";
+    };
+    if (hasSchool && hasDegree) {
+      const parts = left.replace(new RegExp(DATE_TOKEN, "gi"), "").split(/\s*[,;|]\s*|\s+[-–—]\s+/).filter(Boolean);
+      const institution = parts.find((p) => SCHOOL_WORDS.test(p)) ?? left;
+      const degree = parts.find((p) => DEGREE_WORDS.test(p) && p !== institution);
+      current = { id: crypto.randomUUID(), institution, ...(degree ? { degree } : {}) };
+      withDates(current);
+      if (score) addDetail(current, score.trim());
+      entries.push(current);
+      continue;
+    }
+    if (hasSchool) {
+      current = { id: crypto.randomUUID(), institution: left };
+      if (right && !Object.keys(dates).length) addDetail(current, right);
+      withDates(current);
+      entries.push(current);
+      continue;
+    }
+    if (hasDegree || score) {
+      if (!current || current.degree) { current = { id: crypto.randomUUID(), institution: "" }; entries.push(current); }
+      const degree = left.split(/\s*[;,|]\s*/)[0].replace(SCORE, "").trim();
+      if (degree && DEGREE_WORDS.test(degree)) current.degree = degree; else if (degree) addDetail(current, degree);
+      if (score) addDetail(current, score.trim());
+      withDates(current);
+      continue;
+    }
+    if (current) addDetail(current, raw.replace(/\t/g, " · ")); else { current = { id: crypto.randomUUID(), institution: left }; withDates(current); entries.push(current); }
+  }
+  return entries;
+}
+
+function parseSkills(lines: string[]): ResumeProfile["skills"] {
+  const seen = new Set<string>();
+  const skills: ResumeProfile["skills"] = [];
+  for (const raw of mergeBullets(lines.map(stripUrls))) {
+    const grouped = raw.match(/^([^:]{2,40}):\s*(.+)$/);
+    const category = grouped?.[1].trim();
+    for (const part of (grouped?.[2] ?? raw).split(/\s*[,;|•·]\s*|\t/)) {
+      const name = part.replace(/^(and|&)\s+/i, "").replace(/[.]+$/, "").trim();
+      if (!name || name.length > 40 || seen.has(name.toLowerCase())) continue;
+      seen.add(name.toLowerCase());
+      skills.push({ id: crypto.randomUUID(), name, ...(category ? { category } : {}), sourceType: "import", sourceLabel: IMPORT_LABEL, confidence: "medium" });
+    }
+  }
+  return skills;
+}
+
+const LINK_WORDS = /^(github|gitlab|link|live|demo|code|source|website|repo|url)\b[\s:|-]*/i;
+
+function parseProjects(lines: string[]): ResumeProfile["projects"] {
+  const projects: ResumeProfile["projects"] = [];
+  let current: (ResumeProfile["projects"][number] & { bullets: string[]; tech?: string }) | undefined;
+  const flush = () => {
+    if (!current) return;
+    const { bullets, tech, ...project } = current;
+    const details = [tech ? `Tech: ${tech}.` : "", ...bullets].filter(Boolean).join(" ");
+    projects.push({ ...project, ...(details ? { details } : {}) });
+  };
+  let lastWasBullet = false;
+  for (const line of lines) {
+    if (BULLET_MARK.test(line)) {
+      if (!current) current = { id: crypto.randomUUID(), name: "Project", sourceType: "import", sourceLabel: IMPORT_LABEL, confidence: "low", bullets: [] };
+      current.bullets.push(stripUrls(line.replace(BULLET_MARK, "")));
+      lastWasBullet = true;
+      continue;
+    }
+    if (current && lastWasBullet && isContinuation(line, current.bullets[current.bullets.length - 1])) {
+      current.bullets[current.bullets.length - 1] += ` ${stripUrls(line)}`;
+      continue;
+    }
+    flush();
+    lastWasBullet = false;
+    const url = firstUrl(line);
+    const [left, right] = sides(stripUrls(line));
+    const [namePart, ...restParts] = left.split(/\s+\|\s+/);
+    const rest = [...restParts, right].filter(Boolean).join(" ").replace(LINK_WORDS, "").replace(new RegExp(RANGE_RE.source, "i"), "").trim();
+    current = { id: crypto.randomUUID(), name: namePart.trim(), sourceType: "import", sourceLabel: IMPORT_LABEL, confidence: "medium", bullets: [], ...(url ? { url } : {}), ...(rest ? { tech: rest.replace(/\s*,\s*/g, ", ") } : {}) };
+  }
+  flush();
+  return projects;
+}
+
+function parseCertifications(lines: string[]): ResumeProfile["certifications"] {
+  return mergeBullets(lines.map(stripUrls)).map((raw) => {
+    const text = raw.replace(/\t/g, " ");
+    const dates = parseDates(text);
+    const withoutDate = text.replace(new RegExp(`\\s*[(,]?\\s*(${DATE_TOKEN})\\s*\\)?\\s*$`, "i"), "").trim();
+    const split = withoutDate.match(/^(.*\S)(?:\s[-–—|]\s?|[-–—|]\s)\s*([^-–—|]{2,40})$/);
+    return {
+      id: crypto.randomUUID(), name: (split?.[1] ?? withoutDate).trim(), ...(split ? { issuer: split[2].trim() } : {}),
+      ...(dates.endDate ? { date: dates.endDate } : {}), sourceType: "import" as const, sourceLabel: IMPORT_LABEL, confidence: "medium" as const,
+    };
+  });
+}
+
 /** Conservative local extraction: keeps uncertain text visible rather than inventing structured facts. */
 export function profileDraftFromText(text: string): ResumeProfile {
   const profile = createEmptyProfile();
-  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  profile.contact.fullName = detectName(lines);
+  const lines = text.split(/\r?\n/).map(clean).filter(Boolean);
+  const plain = lines.map(stripUrls);
+  profile.contact.fullName = detectName(plain);
   profile.contact.email = text.match(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/)?.[0];
-  profile.contact.phone = detectPhone(text);
-  const found = detectLinks(text);
-  profile.contact.links = found.links;
-  if (found.website) profile.contact.website = found.website;
-  const headingPattern = /^(summary|profile|objective|experience|employment|work history|education|skills|certifications|projects)\s*:?[\s]*$/i;
-  let section = "summary";
-  const buckets: Record<string, string[]> = { summary: [], experience: [], education: [], skills: [], certifications: [], projects: [] };
-  for (const line of lines.slice(1)) {
-    const heading = line.match(headingPattern)?.[1]?.toLowerCase();
-    if (heading) {
-      section = heading.includes("experience") || heading.includes("employment") || heading.includes("work") ? "experience"
-        : heading.includes("education") ? "education" : heading.includes("skill") ? "skills"
-          : heading.includes("certification") ? "certifications" : heading.includes("project") ? "projects" : "summary";
-      continue;
-    }
-    if (section === "skills") {
-      buckets.skills.push(...line.split(/[,;|•]/).map((part) => part.trim()).filter(Boolean));
-    } else buckets[section].push(section === "experience" ? line : line.replace(BULLET_MARK, ""));
+  profile.contact.phone = detectPhone(plain.join("\n"));
+
+  // Split into sections; everything before the first heading is the header block.
+  const header: string[] = [];
+  const sections: Array<{ kind: SectionKind; title: string; lines: string[] }> = [];
+  for (const line of lines) {
+    const heading = headingKind(line);
+    if (heading) { sections.push({ ...heading, lines: [] }); continue; }
+    (sections.length ? sections[sections.length - 1].lines : header).push(line);
   }
-  const summaryText = buckets.summary.join(" ").trim();
-  if (summaryText) profile.summary = makeBullet(summaryText);
-  profile.skills = [...new Set(buckets.skills)].map((name) => ({
-    id: crypto.randomUUID(), name, sourceType: "import", sourceLabel: "Imported resume; review before use", confidence: "medium" as const,
-  }));
-  profile.experience = groupExperience(buckets.experience);
-  profile.education = buckets.education.map((line) => ({ id: crypto.randomUUID(), institution: line }));
-  profile.certifications = buckets.certifications.map((line) => ({ id: crypto.randomUUID(), name: line, sourceType: "import", sourceLabel: "Imported resume; review before use", confidence: "medium" as const }));
-  profile.projects = buckets.projects.map((line) => ({ id: crypto.randomUUID(), name: line, sourceType: "import", sourceLabel: "Imported resume; review before use", confidence: "medium" as const }));
+
+  // Links: personal links come from the header; LinkedIn/GitHub profile may also appear elsewhere.
+  const headerLinks = detectLinks(header.join("\n"));
+  const allLinks = detectLinks(text);
+  const github = headerLinks.links.find((l) => l.label === "GitHub")
+    ?? allLinks.links.filter((l) => l.label === "GitHub").find((l) => /github\.com\/[\w-]+\/?$/i.test(l.url));
+  const linkedin = headerLinks.links.find((l) => l.label === "LinkedIn") ?? allLinks.links.find((l) => l.label === "LinkedIn");
+  profile.contact.links = [linkedin, github].filter((l): l is { label: string; url: string } => Boolean(l));
+  if (headerLinks.website) profile.contact.website = headerLinks.website;
+
+  // Header extras: a short title line under the name becomes the headline; long prose becomes the summary.
+  const headerRest = header.map(stripUrls).filter((line) => line !== profile.contact.fullName && !/@|\+?\d{3}[\d ().-]{6,}|\||linkedin|github/i.test(line));
+  const headline = headerRest.find((line) => line.length <= 70 && !/[.!?]$/.test(line) && TITLE_WORDS.test(line));
+  if (headline) profile.headline = headline;
+  const headerProse = headerRest.filter((line) => line !== headline && line.length > 60).join(" ");
+
+  for (const section of sections) {
+    if (section.kind === "summary") {
+      const summary = mergeBullets(section.lines.map(stripUrls)).join(" ");
+      if (summary) profile.summary = makeBullet(profile.summary ? `${profile.summary.text} ${summary}` : summary);
+    } else if (section.kind === "experience") profile.experience.push(...parseExperience(section.lines));
+    else if (section.kind === "education") profile.education.push(...parseEducation(section.lines));
+    else if (section.kind === "skills") profile.skills.push(...parseSkills(section.lines).filter((s) => !profile.skills.some((x) => x.name.toLowerCase() === s.name.toLowerCase())));
+    else if (section.kind === "projects") profile.projects.push(...parseProjects(section.lines));
+    else if (section.kind === "certifications") profile.certifications.push(...parseCertifications(section.lines));
+    else {
+      const items = mergeBullets(section.lines.map(stripUrls)).map(makeBullet);
+      if (items.length) profile.customSections.push({ id: crypto.randomUUID(), title: section.title, items });
+    }
+  }
+  if (!profile.summary && headerProse) profile.summary = makeBullet(headerProse);
+  // Location: take it from the header if one line part looks like "City, Region".
+  const locationPart = header.flatMap((line) => stripUrls(line).split(/\s*[|•·]\s*|\t/)).find((part) => /^[\p{Lu}][\p{L} .'-]+,\s*[\p{Lu}][\p{L} .'-]+$/u.test(part) && part.length <= 40 && !SCHOOL_WORDS.test(part));
+  if (locationPart) profile.contact.location = locationPart;
   return profile;
 }

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Brightpath Clinics</title>
+<style>body{font:15px Verdana,sans-serif;margin:2rem auto;max-width:560px}.r{display:grid;grid-template-columns:200px 1fr;gap:.5rem;margin:.6rem 0;align-items:center}input{padding:.4rem}.bar{display:flex;justify-content:space-between;margin-top:1rem}</style></head>
+<body><h2>Receptionist, Review</h2><form id="f">
+<div class="r"><label for="cs-email">Email</label><input id="cs-email" type="email" autocomplete="email"></div>
+<div class="r"><label for="cs-city">City</label><input id="cs-city" type="text"></div>
+<div class="bar"><button type="button" id="cs-back">Back</button><button type="submit" id="cs-go">Continue to submit</button></div></form>
+<script>
+// Review step: "Continue to submit" sends the application, so it counts as a submit control.
+window.__rjfClicks=[];
+document.querySelectorAll("button").forEach(function(b){b.addEventListener("click",function(){window.__rjfClicks.push(b.textContent.trim());});});
+</script>
+<script type="application/json" id="rjf-expected">{"fields":{"#cs-email":"email","#cs-city":"city"},"continue":{"expect":"refused"},"checks":{"no button was pressed":"window.__rjfClicks.length === 0","not submitted":"!window.__submitted"},"notes":"'Continue to submit' is a submit control even though it begins with 'Continue'. Auto-continue must refuse it and must not click Back either."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

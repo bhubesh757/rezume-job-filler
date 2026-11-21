@@ -40,6 +40,8 @@ type ContentState = {
   attached?: Map<string, AttachedFile>;
   nextId: number;
   installed: boolean;
+  /** Build that created this state; a different build starts fresh. */
+  build?: string;
 };
 
 interface ChromeContentApi {
@@ -50,9 +52,13 @@ interface ChromeContentApi {
 
 (function installAutofillContentScript() {
 const chromeApi = (globalThis as typeof globalThis & { chrome?: ChromeContentApi }).chrome;
+const BUILD = typeof __RJF_BUILD__ === "string" ? __RJF_BUILD__ : "dev";
 const pageWindow = window as Window & { __rezumeAutofillState?: ContentState };
-const state: ContentState = pageWindow.__rezumeAutofillState ?? (pageWindow.__rezumeAutofillState = {
-  fields: new Map(), ids: new WeakMap(), originals: new Map(), highlights: new Map(), nextId: 0, installed: false,
+// State is shared across re-injections of the same build only. A copy left by an older build (or by a
+// copy whose extension was reloaded, which the background clears) is replaced so a live listener exists.
+const prior = pageWindow.__rezumeAutofillState;
+const state: ContentState = prior && prior.build === BUILD ? prior : (pageWindow.__rezumeAutofillState = {
+  fields: new Map(), ids: new WeakMap(), originals: new Map(), highlights: new Map(), nextId: 0, installed: false, build: BUILD,
 });
 
 // Sensitive, legal, demographic and consent questions are never scanned or filled.
@@ -1144,6 +1150,7 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
   state.installed = true;
   chromeApi.runtime.onMessage.addListener((message, _sender, respond) => {
     const type = String(message.type);
+    if (type === "RJF_PING") { respond({ ok: true, build: BUILD }); return false; }
     if (type === "RJF_SCAN_PAGE") {
       if (scannedByParent()) { respond({ ok: true, fields: [], fileFields: [], pageTitle: document.title.slice(0, 120) }); return false; }
       void (window === window.top && message.reveal !== false ? revealWholePage() : Promise.resolve())

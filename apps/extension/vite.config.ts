@@ -1,8 +1,14 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
+
+const version = (JSON.parse(readFileSync(resolve(import.meta.dirname, "package.json"), "utf8")) as { version: string }).version;
+// One id per build, shared by the panel, background and page engine so a stale part can be detected.
+const BUILD_ID = `${version}-${Date.now().toString(36)}`;
 
 export default defineConfig({
+  define: { __RJF_BUILD__: JSON.stringify(BUILD_ID) },
   plugins: [
     react(),
     {

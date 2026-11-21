@@ -14,6 +14,7 @@ import type { NewQuestion } from "./new-questions";
 import { ApplicationsSummary, JobCard, SentWatch, StepBar, type PageJob, type StepState } from "../application/Journey";
 import { jobFit } from "../application/jobFit";
 import { loadApplications, markSubmitted, removeApplication, saveApplications, upsertApplication, type ApplicationRecord } from "../application/tracker";
+import { friendlyConnectionError, isStaleBuild, PANEL_BUILD } from "./connection";
 import "../../autofill.css";
 
 interface AutofillPanelProps {
@@ -33,7 +34,7 @@ const SOURCE_LABEL: Record<AutofillCandidate["source"], string> = { profile: "Pr
 function send(message: Record<string, unknown>): Promise<Record<string, unknown>> {
   const runtime = extensionRuntime();
   if (!runtime) return Promise.reject(new Error("Open this panel from the installed Chrome extension to work with the active tab."));
-  return runtime.sendMessage(message).then((result) => {
+  return runtime.sendMessage(message).catch((error: unknown) => { throw new Error(friendlyConnectionError(error)); }).then((result) => {
     if (!result || typeof result !== "object") throw new Error("The page did not return a usable response. Refresh it, then scan again.");
     const record = result as Record<string, unknown>;
     if (record.ok === false) throw new Error(typeof record.error === "string" ? record.error : "The page could not be reached.");
@@ -52,7 +53,7 @@ async function attachToPage(fieldId: string, file: StoredResumeFile): Promise<At
     const reason = typeof r.reason === "string" ? r.reason : typeof r.error === "string" ? r.error : "The page did not confirm the file.";
     return { ok: false, manual: true, reason };
   } catch (error) {
-    return { ok: false, manual: true, reason: error instanceof Error ? error.message : "The page could not be reached." };
+    return { ok: false, manual: true, reason: friendlyConnectionError(error) };
   }
 }
 
@@ -87,6 +88,12 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
   const [skipped, setSkipped] = useState<Skipped[]>([]);
   const [pageTitle, setPageTitle] = useState("");
   const [notice, setNotice] = useState("Open an application page, then scan it. Nothing on the page changes until you choose Fill.");
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    // A background worker from an older build answers with old code (or not at all); offer a one-click reload.
+    if (!extensionRuntime() || PANEL_BUILD === "dev") return;
+    void send({ type: "RJF_PING_BACKGROUND" }).then((r) => setStale(isStaleBuild(r.build)), () => setStale(true));
+  }, []);
   const [answers, setAnswers] = useState<SavedAnswer[]>([]);
   const [settings, setSettings] = useState<AutofillSettings>(DEFAULT_SETTINGS);
   const [detected, setDetected] = useState(0);
@@ -206,13 +213,14 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
   }
 
   /** Reads title/company/description of the job on the active page (local only). */
-  async function readJob() {
+  /** `quiet` is for the automatic read after a form is detected: it never replaces the panel notice. */
+  async function readJob(quiet = false) {
     try {
       const result = await send({ type: "RJF_JOB_INFO_ACTIVE_TAB" });
       const job = result.job as PageJob | undefined;
       if (job && (job.title || job.description)) setPageJob(job);
-      else setNotice("No job details found on this page. Paste the description in the Tailor tab instead.");
-    } catch (error) { setNotice(error instanceof Error ? error.message : "Could not read this page."); }
+      else if (!quiet) setNotice("No job details found on this page. Paste the description in the Tailor tab instead.");
+    } catch (error) { if (!quiet) setNotice(error instanceof Error ? error.message : "Could not read this page."); }
   }
 
   const pageStatus = (payload: Record<string, unknown>) => void send({ type: "RJF_PAGE_STATUS_ACTIVE_TAB", ...payload }).catch(() => undefined);
@@ -261,7 +269,7 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
 
   // Auto-detected application: read the page (without scrolling it) so suggestions are ready.
   useEffect(() => {
-    if (detected > 0 && status === "idle" && !fields.length && settings.autoDetect) { void scan(false); if (!pageJob) void readJob(); }
+    if (detected > 0 && status === "idle" && !fields.length && settings.autoDetect) { void scan(false); if (!pageJob) void readJob(true); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detected]);
 
@@ -439,6 +447,12 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
         {fields.length > 0 && <button type="button" className="autofill-button autofill-button--quiet" onClick={() => void send({ type: "RJF_CLEAR_HIGHLIGHTS_ACTIVE_TAB" }).catch(() => undefined)} disabled={busy}>Clear highlights</button>}
       </div>
 
+      {stale && (
+        <div className="autofill-stale" role="alert">
+          <span>Rezume Job Filler was updated, but Chrome is still running the old version in the background. Reload it, reopen this panel, then refresh the job page.</span>
+          <button type="button" className="autofill-button" onClick={() => (globalThis as typeof globalThis & { chrome?: { runtime?: { reload?(): void } } }).chrome?.runtime?.reload?.()}>Reload extension</button>
+        </div>
+      )}
       <p className="autofill-notice" role="status" aria-live="polite">{notice}</p>
       <SentWatch state={watch} onStop={() => { setWatch("idle"); pageStatus({ hide: true }); }} />
       {aiNote && fields.length > 0 && (

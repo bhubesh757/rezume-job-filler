@@ -286,3 +286,7 @@
 .journey-status { font-size: 11px; padding: 2px 8px; border-radius: 999px; }
 .journey-status.is-submitted { background: #dff5ea; color: #145c43; }
 .journey-status.is-in_progress { background: #fdebd3; color: #8a4b0f; }
+
+.autofill-stale { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 10px 12px; border: 1px solid #e0b252; border-radius: 10px; background: #fff7e6; color: #5c4210; font-size: 13px; }
+.autofill-stale span { flex: 1 1 220px; }
+@media (prefers-color-scheme: dark) { .autofill-stale { background: #3a2e14; border-color: #8a6a24; color: #f3dfb0; } }

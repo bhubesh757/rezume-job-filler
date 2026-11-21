@@ -227,3 +227,20 @@
 .autofill-new__actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .autofill-new__error{color:#9a3d1c;font-size:12px;margin:4px 0}
 .autofill-new input:focus-visible,.autofill-new select:focus-visible,.autofill-new textarea:focus-visible,.autofill-new button:focus-visible{outline:2px solid #176b57;outline-offset:2px}
+
+/* Résumé attachment */
+.autofill-resume{display:grid;gap:10px;margin:12px 0;padding:12px;border:1px solid #dfe7e3;border-radius:10px;background:#fff}
+.autofill-resume h3{margin:0;font-size:15px;letter-spacing:-.01em}
+.autofill-resume__targets{display:grid;gap:6px;margin:0;padding:0;border:0}
+.autofill-resume__targets legend{margin-bottom:6px;color:#54746c;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.autofill-resume__target{display:flex;gap:8px;align-items:flex-start;padding:8px;border-radius:6px;background:#f7f9f8;font-size:13px;cursor:pointer}
+.autofill-resume__target input{margin-top:3px;accent-color:#28725a}
+.autofill-resume__target span{display:grid;gap:2px}
+.autofill-resume__target em{justify-self:start;font-size:10px;font-style:normal;font-weight:650;color:#987039}
+.autofill-resume__target em.is-resume{color:#2a7455}
+.autofill-resume__target small{color:#718078;font-size:11px}
+.autofill-resume__result{padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.45}
+.autofill-resume__result p{margin:0}
+.autofill-resume__result.is-ok{background:#e9f5ed;border:1px solid #c6e3d1;color:#1f5c43}
+.autofill-resume__result.is-failed{background:#fff8ec;border:1px solid #e9cf9f;color:#6f4a1a}
+.autofill-resume__manual{margin-top:6px !important}

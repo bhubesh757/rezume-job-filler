@@ -1,6 +1,9 @@
 // Rezume Job Filler — page engine (content script).
 // Injected only when the user scans, fills or undoes from the side panel. It never submits forms,
 // never clicks submit/next buttons, and never sends page values anywhere except back to the panel.
+// Bundled on its own as content.js (a classic script): import only modules no other entry imports.
+import type { AttachResumeRequest, AttachResumeResult, FileFieldDescriptor } from "./features/library/types";
+import { inferChoiceKey, norm as normChoice, pickOption, searchTerms, type ChoiceKey } from "./features/autofill/option-pick";
 
 type FieldKind = "text" | "textarea" | "select" | "radio" | "checkbox" | "combobox";
 
@@ -25,12 +28,16 @@ type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 type FieldEl = Control | HTMLElement;
 type Field = { kind: FieldKind; element: FieldEl; group?: HTMLInputElement[] };
 type StyleSnapshot = { outline: string; outlineOffset: string; boxShadow: string };
-type OriginalValue = { value: string; filledValue: string; checkedId?: string };
+type OriginalValue = { value: string; filledValue: string; checkedId?: string; selectIndex?: number };
+/** A file the extension attached, remembered so undo clears only what we set. */
+type AttachedFile = { name: string; size: number; lastModified: number; previous: File[] };
 type ContentState = {
   fields: Map<string, Field>;
   ids: WeakMap<Element, string>;
   originals: Map<string, OriginalValue>;
   highlights: Map<string, StyleSnapshot>;
+  fileInputs?: Map<string, HTMLInputElement>;
+  attached?: Map<string, AttachedFile>;
   nextId: number;
   installed: boolean;
 };
@@ -150,7 +157,7 @@ function labelFor(element: FieldEl): { label: string; question: string } {
   const labels = isControl(element) && element.labels ? Array.from(element.labels) : [];
   for (const label of labels) parts.push(ownText(label));
   const labelledBy = element.getAttribute("aria-labelledby");
-  if (labelledBy) for (const id of labelledBy.split(/\s+/)) { const node = byIdIn(element, id); if (node) parts.push(ownText(node)); }
+  if (labelledBy) for (const id of labelledBy.split(/\s+/)) { const node = byIdIn(element, id); if (node && node !== element) parts.push(ownText(node)); }
   const aria = element.getAttribute("aria-label");
   if (aria) parts.push(aria);
   const wrapping = element.closest("label");
@@ -191,9 +198,44 @@ function fieldId(el: Element): string {
 }
 
 function comboboxOptions(input: FieldEl): string[] {
-  const listId = input.getAttribute("aria-controls") || input.getAttribute("aria-owns");
+  const listId = (input.getAttribute("aria-controls") || input.getAttribute("aria-owns") || "").split(/\s+/)[0];
   const list = listId ? byIdIn(input, listId) : null;
-  return list ? Array.from(list.querySelectorAll("[role=option]")).map((o) => squash(o.textContent)).filter(Boolean).slice(0, 120) : [];
+  return list ? Array.from(list.querySelectorAll("[role=option]")).filter((o) => o.getAttribute("aria-disabled") !== "true")
+    .map((o) => squash(o.textContent)).filter(Boolean).slice(0, 120) : [];
+}
+
+/** Prompt text a dropdown shows while nothing is chosen ("Select One", "-- select --", "Choose…"). */
+function isPromptText(text: string): boolean {
+  const t = squash(text);
+  return !t || (t.length <= 40 && /^[-–—\s]*(select|choose|pick|please (select|choose)|none selected|no selection)\b/i.test(t));
+}
+
+/** The largest ancestor (up to 5 levels) that holds this control and no other form control: a custom select's wrapper. */
+function containerOf(el: Element): Element {
+  let node = el;
+  for (let depth = 0; depth < 5; depth += 1) {
+    const parent = node.parentElement;
+    if (!parent || parent.matches("form, body, html, fieldset")) break;
+    const others = Array.from(parent.querySelectorAll("input:not([type=hidden]), select, textarea, [role=combobox], button[aria-haspopup]"))
+      .some((x) => x !== el && !el.contains(x) && !x.contains(el));
+    if (others) break;
+    node = parent;
+  }
+  return node;
+}
+
+const SINGLE_VALUE = "[class*='singleValue'], [class*='single-value'], [class*='single_value'], [class*='selectedValue'], [class*='selected-value']";
+
+/** What a field shows as its value; for dropdowns that is the chosen option (react-select single value, button text…). */
+function shownValue(el: FieldEl): string {
+  if (isSelect(el)) return el.selectedIndex >= 0 ? squash(el.options[el.selectedIndex]?.text) : "";
+  if (isInput(el) || isTextarea(el)) {
+    if (el.getAttribute("role") !== "combobox" && el.getAttribute("aria-autocomplete") !== "list") return el.value;
+    const single = Array.from(containerOf(el).querySelectorAll(SINGLE_VALUE)).find((n) => !n.contains(el) && isVisible(n));
+    return (single ? squash(single.textContent) : "") || el.value;
+  }
+  const text = squash(el.textContent);
+  return isPromptText(text) ? "" : text;
 }
 
 function scan(): Descriptor[] {
@@ -231,20 +273,24 @@ function scan(): Descriptor[] {
           ? Array.from(element.options).filter((o) => o.value !== "" && !o.disabled).map((o) => squash(o.text)).filter(Boolean).slice(0, 300)
           : kind === "combobox" ? comboboxOptions(element) : undefined,
         ...(!isSelect(element) && element.maxLength > 0 ? { maxLength: element.maxLength } : {}),
-        hasValue: isSelect(element) ? Boolean(element.value) && element.selectedIndex > 0 : Boolean(element.value.trim()),
+        hasValue: isSelect(element) ? Boolean(element.value) && element.selectedIndex > 0 : kind === "combobox" ? Boolean(shownValue(element).trim()) : Boolean(element.value.trim()),
       });
     }
   }
 
+  // Element-based dropdowns: div role=combobox, and listbox buttons (e.g. Workday) whose menu is a portal.
   for (const root of roots()) {
-    for (const box of Array.from(root.querySelectorAll<HTMLElement>("[role=combobox]"))) {
+    for (const box of Array.from(root.querySelectorAll<HTMLElement>("[role=combobox], button[aria-haspopup=listbox], [role=button][aria-haspopup=listbox]"))) {
       if (isControl(box) || box.querySelector("input, select, textarea") || !isVisible(box) || box.getAttribute("aria-disabled") === "true") continue;
+      if (tag(box) === "BUTTON" && ((box as HTMLButtonElement).disabled || isSubmitLike(box))) continue;
+      if (box.parentElement?.closest("[role=combobox]")) continue; // the button inside an already-listed combobox
       const { label, question } = labelFor(box);
-      if (excluded(`combobox ${box.id} ${label}`)) continue;
+      if (excluded(`combobox ${box.id} ${box.getAttribute("name") ?? ""} ${label}`)) continue;
       const id = fieldId(box);
       state.fields.set(id, { kind: "combobox", element: box });
-      out.push({ id, label, question, context: contextFor(box), inputType: "combobox", kind: "combobox", required: box.getAttribute("aria-required") === "true",
-        options: comboboxOptions(box), hasValue: Boolean(squash(box.textContent)) });
+      out.push({ id, label, question, context: contextFor(box), inputType: "combobox", kind: "combobox",
+        required: box.getAttribute("aria-required") === "true" || /\*\s*$/.test(question),
+        options: comboboxOptions(box), hasValue: Boolean(shownValue(box)) });
     }
   }
 
@@ -266,10 +312,12 @@ function scan(): Descriptor[] {
 
 const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, " ").trim();
+const CHOICE_KEYS: ChoiceKey[] = ["country", "region", "degree", "yearsExperience"];
+type Realm = Window & typeof globalThis;
 
 /** Sets a value the way a person typing would, so framework-controlled inputs keep it. */
 function setNativeValue(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
-  const view = viewOf(element) as Window & typeof globalThis;
+  const view = viewOf(element) as Realm;
   const proto = element instanceof view.HTMLTextAreaElement ? view.HTMLTextAreaElement.prototype : view.HTMLInputElement.prototype;
   const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
   element.focus({ preventScroll: true });
@@ -280,62 +328,252 @@ function setNativeValue(element: HTMLInputElement | HTMLTextAreaElement, value: 
   element.blur();
 }
 
-function selectOption(select: HTMLSelectElement, value: string): void {
-  const target = normalize(value);
-  const option = Array.from(select.options).find((o) => normalize(o.text) === target || normalize(o.value) === target);
-  if (!option) throw new Error("No matching option was found.");
-  const view = viewOf(select) as Window & typeof globalThis;
-  const setter = Object.getOwnPropertyDescriptor(view.HTMLSelectElement.prototype, "value")?.set;
-  if (setter) setter.call(select, option.value); else select.value = option.value;
-  select.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-  select.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+/** Types into a searchable dropdown WITHOUT blurring it (blur closes react-select style menus and clears the search). */
+function typeInto(input: HTMLInputElement, text: string) {
+  const view = viewOf(input) as Realm;
+  if (input.ownerDocument.activeElement !== input) input.focus({ preventScroll: true });
+  const setter = Object.getOwnPropertyDescriptor(view.HTMLInputElement.prototype, "value")?.set;
+  if (setter) setter.call(input, text); else input.value = text;
+  input.dispatchEvent(new view.InputEvent("input", { bubbles: true, composed: true, inputType: "insertText", data: text }));
 }
 
-async function chooseCombobox(input: FieldEl, value: string): Promise<void> {
-  if (isSelect(input)) return selectOption(input, value);
-  if (!isControl(input)) {
-    input.click();
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-    await pause(150);
-  } else setNativeValue(input as HTMLInputElement, value);
-  input.focus({ preventScroll: true });
-  input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-  await pause(180);
-  const listId = input.getAttribute("aria-controls") || input.getAttribute("aria-owns");
-  const scope: ParentNode = (listId ? byIdIn(input, listId) : null) ?? (input.getRootNode() as Document | ShadowRoot);
-  const options = Array.from(scope.querySelectorAll<HTMLElement>("[role=option]")).filter(isVisible);
-  const target = normalize(value);
-  const match = options.find((o) => normalize(o.textContent ?? "") === target) ?? options.find((o) => normalize(o.textContent ?? "").startsWith(target));
-  if (!match) throw new Error("No matching option appeared in the list.");
-  match.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-  match.click();
-  await pause(60);
+function press(el: Element, key: "ArrowDown" | "Escape") {
+  const view = viewOf(el) as Realm;
+  const init = { key, code: key, keyCode: key === "Escape" ? 27 : 40, bubbles: true, cancelable: true, composed: true };
+  el.dispatchEvent(new view.KeyboardEvent("keydown", init));
+  el.dispatchEvent(new view.KeyboardEvent("keyup", init));
+}
+
+/** Submit buttons, image inputs and real links are never clicked. */
+function isSubmitLike(el: Element): boolean {
+  const control = el.closest("button, input[type=submit], input[type=image], a[href]");
+  if (!control) return false;
+  if (tag(control) === "A") return !/^\s*(#|javascript:)/i.test(control.getAttribute("href") ?? "");
+  if (tag(control) === "INPUT") return true;
+  const button = control as HTMLButtonElement;
+  return button.type === "submit" && button.form !== null;
+}
+
+/** A mouse click as a person makes it (pointer + mouse events), for widgets that listen to any of them. */
+function pointerClick(target: HTMLElement) {
+  if (isSubmitLike(target)) throw new Error("Refused to click a submit button or link.");
+  const view = viewOf(target) as Realm;
+  const r = target.getBoundingClientRect();
+  const base = { bubbles: true, cancelable: true, composed: true, view, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  const Pointer = view.PointerEvent ?? view.MouseEvent;
+  target.dispatchEvent(new Pointer("pointerdown", { ...base, buttons: 1, pointerType: "mouse", isPrimary: true }));
+  target.dispatchEvent(new view.MouseEvent("mousedown", { ...base, buttons: 1 }));
+  target.dispatchEvent(new Pointer("pointerup", { ...base, pointerType: "mouse", isPrimary: true }));
+  target.dispatchEvent(new view.MouseEvent("mouseup", base));
+  target.dispatchEvent(new view.MouseEvent("click", base));
+}
+
+/** Short field name for messages ("Country"). */
+function fieldName(el: Element): string {
+  return (labelFor(el as FieldEl).question.replace(/\s*\*\s*$/, "") || "this dropdown").slice(0, 60);
+}
+
+function selectOption(select: HTMLSelectElement, value: string, key?: ChoiceKey): { index: number; text: string } {
+  const all = Array.from(select.options);
+  const usable = all.map((_, i) => i).filter((i) => !all[i].disabled && !(all[i].parentElement as HTMLOptGroupElement | null)?.disabled);
+  const raw = value.trim();
+  // Duplicate labels: prefer the one whose value matches exactly, else the first enabled one.
+  const first = (hits: number[]) => hits.find((i) => all[i].value === raw) ?? hits[0];
+  let index = first(usable.filter((i) => squash(all[i].text) === raw || all[i].value === raw));
+  if (index === undefined) {
+    const n = normChoice(raw);
+    index = first(usable.filter((i) => normChoice(all[i].text) === n || normChoice(all[i].value) === n));
+  }
+  if (index === undefined) {
+    const real = usable.filter((i) => all[i].value !== "");
+    const pick = pickOption(real.map((i) => squash(all[i].text)), raw, key);
+    if (pick && "ambiguous" in pick) throw new Error(`Several choices match “${raw}” (${pick.ambiguous.join(", ")}) — choose the right one yourself.`);
+    if (pick) index = real[pick.index];
+  }
+  if (index === undefined) throw new Error(`None of the choices match “${raw}” — choose it yourself.`);
+  if (select.selectedIndex !== index) {
+    select.selectedIndex = index;
+    select.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    select.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+  }
+  return { index, text: squash(all[index].text) };
+}
+
+// ----- custom dropdowns (ARIA combobox, react-select, listbox buttons with portal menus) -----
+
+function menuRoots(el: Element): Array<Document | ShadowRoot> {
+  const own = el.getRootNode() as Document | ShadowRoot;
+  return own === el.ownerDocument ? [own] : [own, el.ownerDocument];
+}
+function visibleListboxes(el: Element): HTMLElement[] {
+  return menuRoots(el).flatMap((root) => Array.from(root.querySelectorAll<HTMLElement>("[role=listbox]"))).filter(isVisible);
+}
+const optionsIn = (scope: ParentNode) => Array.from(scope.querySelectorAll<HTMLElement>("[role=option]")).filter(isVisible);
+const enabledOption = (o: HTMLElement) => o.getAttribute("aria-disabled") !== "true" && !o.hasAttribute("disabled") && !o.closest("[role=group][aria-disabled='true']");
+
+/** The menu that belongs to this control: aria-controls/aria-owns, else the one listbox that appeared after
+ *  opening (portals), else a listbox inside the control's wrapper. Never an unrelated menu already open. */
+function findMenu(el: HTMLElement, before: Set<Element>): HTMLElement | "ambiguous" | undefined {
+  for (const attr of ["aria-controls", "aria-owns"]) {
+    for (const id of (el.getAttribute(attr) ?? "").split(/\s+/).filter(Boolean)) {
+      const node = (byIdIn(el, id) ?? el.ownerDocument.getElementById(id)) as HTMLElement | null;
+      if (node && isVisible(node) && (node.matches("[role=listbox]") || node.querySelector("[role=option]"))) return node;
+    }
+  }
+  const box = containerOf(el);
+  const fresh = visibleListboxes(el).filter((lb) => !before.has(lb));
+  if (fresh.length === 1) return fresh[0];
+  if (fresh.length > 1) { const near = fresh.filter((lb) => box.contains(lb)); return near.length === 1 ? near[0] : "ambiguous"; }
+  const inline = Array.from(box.querySelectorAll<HTMLElement>("[role=listbox]")).filter((lb) => isVisible(lb) && !before.has(lb));
+  return inline.length === 1 ? inline[0] : undefined;
+}
+
+function menuOpen(el: HTMLElement, before: Set<Element>): boolean {
+  if (el.getAttribute("aria-expanded") === "true") return true;
+  const menu = findMenu(el, before);
+  return menu === "ambiguous" || Boolean(menu && optionsIn(menu).length);
+}
+
+function showsChoice(el: FieldEl, chosen: string): boolean {
+  const want = normChoice(chosen);
+  const shown = normChoice(shownValue(el));
+  if (shown && (shown === want || (want.length >= 3 && shown.includes(want)))) return true;
+  return Array.from(containerOf(el).querySelectorAll<HTMLInputElement>("input[type=hidden]")).some((h) => h.value && normChoice(h.value) === want);
+}
+
+/** The live element for a field: re-found by id when the site re-rendered it. Throws an actionable error when gone. */
+function liveElement(fieldId: string, el: HTMLElement, what: string): HTMLElement {
+  if (el.isConnected) return el;
+  const again = el.id ? el.ownerDocument.getElementById(el.id) : null;
+  if (again && again.tagName === el.tagName) {
+    state.ids.set(again, fieldId);
+    const field = state.fields.get(fieldId);
+    if (field) field.element = again;
+    return again;
+  }
+  throw new Error(`The ${what} dropdown was replaced on the page while it was being filled — choose it yourself.`);
+}
+
+/** Waits (up to `ms`) for this control's menu to show a stable list of options. */
+async function waitForOptions(current: () => HTMLElement, before: Set<Element>, stale: Set<Element>, ms: number, nudge?: () => void) {
+  const start = Date.now();
+  let signature = "";
+  let since = 0;
+  let nudged = false;
+  let last: HTMLElement[] = [];
+  while (Date.now() - start < ms) {
+    const el = current();
+    const menu = findMenu(el, before);
+    if (menu === "ambiguous") return { options: [] as HTMLElement[], ambiguousMenu: true };
+    const options = menu ? optionsIn(menu) : [];
+    // Right after re-typing, the previous list may still be on screen; give the site time to replace it.
+    const outdated = options.length > 0 && options.every((o) => stale.has(o)) && Date.now() - start < 700;
+    if (options.length && !outdated) {
+      const sig = options.map((o) => o.textContent).join("\u0001");
+      if (sig !== signature) { signature = sig; since = Date.now(); last = options; }
+      else if (Date.now() - since >= 150) return { options, ambiguousMenu: false };
+    } else if (!options.length && nudge && !nudged && Date.now() - start > 450) { nudged = true; nudge(); }
+    await pause(50);
+  }
+  return { options: last.filter((o) => o.isConnected), ambiguousMenu: false };
+}
+
+/**
+ * Opens a custom dropdown (only during a fill the user started), finds the option for `value` in this
+ * control's own menu and clicks it, then checks the page shows it. Returns the chosen option text.
+ */
+async function chooseFromMenu(fieldId: string, start: HTMLElement, value: string, key?: ChoiceKey): Promise<string> {
+  let el = start;
+  const what = fieldName(start);
+  const current = () => (el = liveElement(fieldId, el, what));
+  const searchable = isInput(start) && !start.readOnly;
+  const before = new Set<Element>(visibleListboxes(start));
+  const typedBefore = searchable ? (start as HTMLInputElement).value : "";
+  let typed = false;
+  let sawOptions = false;
+  let ambiguous: string[] | undefined;
+  let unavailable: string | undefined;
+  try {
+    let stale = new Set<Element>();
+    for (const term of searchable ? searchTerms(value, key) : [value]) {
+      if (searchable) { typeInto(current() as HTMLInputElement, term); typed = true; }
+      else if (current().getAttribute("aria-expanded") !== "true") { el.scrollIntoView({ block: "center" }); pointerClick(el); }
+      const found = await waitForOptions(current, before, stale, 2000, () => { if (current().getAttribute("aria-expanded") !== "true") press(el, "ArrowDown"); });
+      if (found.ambiguousMenu) throw new Error(`More than one list opened for ${what} — choose “${value}” yourself.`);
+      if (found.options.length) sawOptions = true;
+      stale = new Set(found.options);
+      const usable = found.options.filter(enabledOption);
+      const texts = usable.map((o) => squash(o.textContent));
+      const pick = pickOption(texts, value, key);
+      if (pick && "ambiguous" in pick) { ambiguous = pick.ambiguous; break; }
+      if (!pick) {
+        const all = found.options.map((o) => squash(o.textContent));
+        const off = pickOption(all, value, key);
+        if (off && "index" in off && !enabledOption(found.options[off.index])) unavailable = all[off.index];
+        continue;
+      }
+      const chosen = texts[pick.index];
+      let option = usable[pick.index];
+      if (!option.isConnected) { // re-rendered between reading and clicking
+        const menu = findMenu(current(), before);
+        option = (menu && menu !== "ambiguous" ? optionsIn(menu).filter(enabledOption) : []).find((o) => squash(o.textContent) === chosen) ?? option;
+        if (!option.isConnected) throw new Error(`The ${what} list changed before “${chosen}” could be chosen — choose it yourself.`);
+      }
+      option.scrollIntoView({ block: "nearest" });
+      pointerClick(option);
+      const deadline = Date.now() + 1500;
+      while (Date.now() < deadline) {
+        await pause(60);
+        if (showsChoice(current(), chosen) && !menuOpen(el, before)) { typed = false; return chosen; }
+      }
+      if (showsChoice(current(), chosen)) { typed = false; return chosen; } // shown, though the menu stayed open
+      throw new Error(`Couldn't confirm ${what} was set to ${chosen} — choose it yourself.`);
+    }
+    throw new Error(ambiguous ? `Several ${what} choices match “${value}” (${ambiguous.join(", ")}) — choose the right one yourself.`
+      : unavailable ? `“${unavailable}” can't be chosen in ${what} right now (the site disabled it) — choose it yourself.`
+      : sawOptions ? `None of the ${what} choices match “${value}” — choose it yourself.`
+      : `The ${what} list didn't open — choose “${value}” yourself.`);
+  } catch (error) {
+    // Leave the control as we found it: restore the search text and close the menu we opened.
+    try {
+      if (el.isConnected) {
+        if (typed) typeInto(el as HTMLInputElement, typedBefore);
+        if (menuOpen(el, before)) press(el, "Escape");
+      }
+    } catch { /* best effort */ }
+    throw error;
+  }
 }
 
 function currentValue(field: Field): string {
   if (field.kind === "radio") { const checked = field.group!.find((g) => g.checked); return checked ? optionText(checked) : ""; }
-  if (isSelect(field.element)) return field.element.selectedIndex >= 0 ? squash(field.element.options[field.element.selectedIndex]?.text) : "";
+  if (field.kind === "combobox" || isSelect(field.element)) return shownValue(field.element);
   if (!isControl(field.element)) return squash(field.element.textContent);
   return field.element.value;
 }
 
-async function writeField(field: Field, value: string): Promise<void> {
+type WriteOutcome = { expected: string; check: () => boolean };
+
+async function writeField(fieldId: string, field: Field, value: string, key?: ChoiceKey): Promise<WriteOutcome> {
   if (field.kind === "radio") {
     const target = normalize(value);
     const radio = field.group!.find((g) => normalize(optionText(g)) === target) ?? field.group!.find((g) => normalize(g.value) === target);
     if (!radio) throw new Error("No matching choice was found.");
     if (!radio.checked) radio.click();
-    return;
+    return { expected: optionText(radio), check: () => radio.checked };
   }
-  if (field.kind === "select" && isSelect(field.element)) return selectOption(field.element, value);
-  if (field.kind === "combobox") return chooseCombobox(field.element, value);
-  setNativeValue(field.element as HTMLInputElement | HTMLTextAreaElement, value);
-}
-
-function verified(field: Field, value: string): boolean {
-  const now = normalize(currentValue(field));
-  const want = normalize(value);
-  return field.kind === "combobox" ? now.includes(want) || want.includes(now) && now.length > 0 : now === want;
+  if (isSelect(field.element)) {
+    const select = field.element;
+    const { index, text } = selectOption(select, value, key);
+    return { expected: text, check: () => select.selectedIndex === index && squash(select.options[index]?.text) === text };
+  }
+  if (field.kind === "combobox") {
+    const chosen = await chooseFromMenu(fieldId, field.element as HTMLElement, value, key);
+    return { expected: chosen, check: () => showsChoice(state.fields.get(fieldId)?.element ?? field.element, chosen) };
+  }
+  const input = field.element as HTMLInputElement | HTMLTextAreaElement;
+  setNativeValue(input, value);
+  return { expected: value, check: () => normalize(input.value) === normalize(value) };
 }
 
 // ---------- visual guide ("eye") ----------
@@ -428,12 +666,152 @@ async function revealWholePage() {
   await pause(80);
 }
 
+// ---------- résumé file attachment ----------
+
+type AttachFile = AttachResumeRequest["file"];
+type AttachResult = AttachResumeResult;
+
+const UPLOAD_HINT = /upload|attach|browse|drop|drag|choose (a )?file|select (a )?file|resume|résumé|\bcv\b/i;
+
+/** What the user sees for a (often hidden) file input: the input, its label, or an upload area/button around it. */
+function fileFront(input: HTMLInputElement): HTMLElement | undefined {
+  if (isVisible(input)) return input;
+  const label = Array.from(input.labels ?? []).find(isVisible);
+  if (label) return label;
+  let node: HTMLElement | null = input.parentElement;
+  for (let depth = 0; node && depth < 3 && !node.matches("form, body"); depth += 1, node = node.parentElement) {
+    if (isVisible(node) && UPLOAD_HINT.test(`${node.getAttribute("aria-label") ?? ""} ${ownText(node)}`.slice(0, 400))) return node;
+  }
+  return undefined;
+}
+
+function fileLabel(input: HTMLInputElement, front: HTMLElement): string {
+  const { question } = labelFor(input);
+  if (question) return question;
+  const text = front === input ? "" : ownText(front);
+  return (text || input.getAttribute("name") || input.id || "File upload").slice(0, 120);
+}
+
+function scanFiles(): FileFieldDescriptor[] {
+  state.fileInputs = new Map();
+  if (scannedByParent()) return [];
+  const out: FileFieldDescriptor[] = [];
+  for (const root of roots()) {
+    for (const input of Array.from(root.querySelectorAll<HTMLInputElement>("input[type=file]"))) {
+      if (input.disabled) continue;
+      const front = fileFront(input);
+      if (!front) continue;
+      const label = fileLabel(input, front);
+      const own = `${label} ${input.getAttribute("name") ?? ""} ${input.id} ${input.getAttribute("aria-label") ?? ""}`;
+      if (excluded(own)) continue; // ID documents, passports, etc.
+      const id = fieldId(input);
+      state.fileInputs.set(id, input);
+      const accept = input.getAttribute("accept") || undefined;
+      out.push({
+        id, label, accept, multiple: input.multiple,
+        required: input.required || input.getAttribute("aria-required") === "true" || /\*\s*$/.test(label),
+        looksLikeResume: /resume|résumé|\bcv\b|curriculum/i.test(`${own} ${accept ?? ""}`) && !/cover.?letter|transcript|portfolio|writing.?sample|reference/i.test(own),
+        currentFiles: Array.from(input.files ?? []).map((f) => f.name.slice(0, 120)),
+      });
+    }
+  }
+  return out;
+}
+
+/** Whether a file fits an input's accept list (".pdf", "application/pdf", "application/*"). Empty accept takes anything. */
+function acceptAllows(accept: string, name: string, mime: string): boolean {
+  const tokens = accept.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+  if (!tokens.length) return true;
+  const lower = name.toLowerCase();
+  const type = mime.toLowerCase();
+  return tokens.some((t) => (t.startsWith(".") ? lower.endsWith(t) : t.endsWith("/*") ? type.startsWith(t.slice(0, -1)) : t === type));
+}
+
+/** Text near the input that shows the attached file's name (upload widgets often render their own preview). */
+function previewShows(input: HTMLInputElement, name: string): boolean {
+  let node: HTMLElement | null = input.parentElement;
+  for (let depth = 0; node && depth < 5 && !node.matches("body"); depth += 1, node = node.parentElement) {
+    if (isVisible(node) && (node.innerText ?? "").includes(name)) return true;
+    if (node.matches("form")) break;
+  }
+  return false;
+}
+
+const sameFile = (file: File | undefined, mark: AttachedFile) => Boolean(file && file.name === mark.name && file.size === mark.size && file.lastModified === mark.lastModified);
+
+/** Puts the chosen résumé into a file input the way a drop would (never opens the file picker), then checks the page kept it. */
+async function attachResume(fieldId: string, file: AttachFile): Promise<AttachResult> {
+  const input = state.fileInputs?.get(fieldId);
+  const manual = (reason: string): AttachResult => ({ ok: false, manual: true, reason });
+  if (!input || !input.isConnected) return manual("The upload field is no longer on the page. Rescan, or attach the file yourself.");
+  if (input.disabled) return manual("The upload field is disabled right now. Attach the file yourself when the site allows it.");
+  if (!file?.fileName || !file.dataBase64) return manual("No résumé file was provided.");
+  const accept = input.getAttribute("accept") ?? "";
+  if (!acceptAllows(accept, file.fileName, file.mimeType)) {
+    return manual(`This upload only takes ${accept.split(",").map((t) => t.trim()).join(", ")} files, and ${file.fileName} is not one. Attach a matching file yourself.`);
+  }
+  const view = viewOf(input) as Realm;
+  if (typeof view.DataTransfer !== "function") return manual("This browser frame does not allow attaching files automatically. Attach the file yourself.");
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    const binary = atob(file.dataBase64);
+    bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  } catch { return manual("The stored résumé file could not be read. Re-upload it in the library, or attach it yourself."); }
+  const previous = Array.from(input.files ?? []);
+  const blob = new view.File([bytes], file.fileName, { type: file.mimeType, lastModified: Date.now() });
+  try {
+    const transfer = new view.DataTransfer();
+    transfer.items.add(blob);
+    input.files = transfer.files;
+  } catch { return manual("This site does not accept files set by an extension. Attach the file yourself."); }
+  input.dispatchEvent(new view.Event("input", { bubbles: true, composed: true }));
+  input.dispatchEvent(new view.Event("change", { bubbles: true, composed: true }));
+  await pause(500);
+  const mark: AttachedFile = { name: blob.name, size: blob.size, lastModified: blob.lastModified, previous };
+  const kept = input.isConnected && sameFile(input.files?.[0], mark);
+  const preview = previewShows(input, file.fileName);
+  if (!kept && !preview) {
+    return manual(input.isConnected
+      ? "The site cleared or rejected the file. Attach it yourself using the page's upload button."
+      : "The upload field disappeared after the file was set. Check the page; if the file isn't listed, attach it yourself.");
+  }
+  if (kept) (state.attached ??= new Map()).set(fieldId, mark);
+  const note = !kept ? "The site took the file and lists it; to remove it later, use the site's own remove button."
+    : preview ? undefined : "The upload field holds the file; the site shows no preview, so check it before submitting.";
+  return { ok: true, attachedName: file.fileName, ...(note ? { reason: note } : {}) };
+}
+
+/** Undo for attachments: only clears a file input that still holds exactly the file we set. */
+function undoAttachments() {
+  const results: Array<{ fieldId: string; ok: boolean; reason?: string }> = [];
+  for (const [id, mark] of state.attached ?? []) {
+    const input = state.fileInputs?.get(id);
+    if (!input?.isConnected) { results.push({ fieldId: id, ok: false, reason: "Upload field is no longer available." }); continue; }
+    if (!sameFile(input.files?.[0], mark)) { results.push({ fieldId: id, ok: false, reason: "File changed after attaching; left it untouched." }); continue; }
+    try {
+      const view = viewOf(input) as Realm;
+      const transfer = new view.DataTransfer();
+      for (const f of mark.previous) transfer.items.add(f);
+      input.files = transfer.files;
+      input.dispatchEvent(new view.Event("input", { bubbles: true, composed: true }));
+      input.dispatchEvent(new view.Event("change", { bubbles: true, composed: true }));
+      results.push({ fieldId: id, ok: true });
+    } catch { results.push({ fieldId: id, ok: false, reason: "Could not remove the attached file; remove it yourself." }); }
+  }
+  state.attached?.clear();
+  return results;
+}
+
+const undoCount = () => state.originals.size + (state.attached?.size ?? 0);
+
 // ---------- fill / undo / capture ----------
 
-async function fill(items: Array<{ fieldId: string; value: string }>, final = true) {
+async function fill(items: Array<{ fieldId: string; value: string; key?: string }>, final = true) {
   const results: Array<{ fieldId: string; ok: boolean; reason?: string }> = [];
   for (const item of items) {
     const field = state.fields.get(item.fieldId);
+    if (field && field.kind !== "radio" && !field.element.isConnected) { try { liveElement(item.fieldId, field.element as HTMLElement, ""); } catch { /* reported below */ } }
     if (!field || !field.element.isConnected || !isVisible(field.kind === "radio" ? field.group![0] : field.element)) {
       results.push({ fieldId: item.fieldId, ok: false, reason: "Field is no longer available on the page." });
       continue;
@@ -444,21 +822,33 @@ async function fill(items: Array<{ fieldId: string; value: string }>, final = tr
     await moveGuideTo(anchor);
     const original = currentValue(field);
     const checkedId = field.kind === "radio" ? field.group!.find((g) => g.checked)?.value : undefined;
+    const selectIndex = isSelect(field.element) ? field.element.selectedIndex : undefined;
+    const isChoice = field.kind === "select" || field.kind === "combobox";
+    const key = CHOICE_KEYS.find((k) => k === item.key) ?? (isChoice ? inferChoiceKey(labelFor(field.element).label) : undefined);
     try {
-      await writeField(field, item.value);
+      const outcome = await writeField(item.fieldId, field, item.value, key);
       await pause(60);
-      if (!verified(field, item.value)) throw new Error("The site did not keep the new value.");
-      state.originals.set(item.fieldId, { value: original, filledValue: currentValue(field), checkedId });
+      if (!outcome.check()) {
+        throw new Error(isChoice ? `Couldn't confirm ${fieldName(field.element)} was set to ${outcome.expected} — choose it yourself.` : "The site did not keep the new value.");
+      }
+      // Filling the same field twice keeps the value from before the first fill, so undo goes all the way back.
+      const first = state.originals.get(item.fieldId);
+      state.originals.set(item.fieldId, { ...(first ?? { value: original, checkedId, selectIndex }), filledValue: currentValue(field) });
       results.push({ fieldId: item.fieldId, ok: true });
       markGuide(true);
     } catch (error) {
-      try { if (field.kind !== "radio" && original !== currentValue(field)) await writeField(field, original); } catch { /* leave as is */ }
+      try {
+        if (field.kind === "radio") { /* a radio click is only made after a match; nothing to roll back */ }
+        else if (isSelect(field.element)) { if (selectIndex !== undefined && field.element.selectedIndex !== selectIndex) restoreSelect(field.element, original, selectIndex); }
+        else if (field.kind === "combobox") { if (original && normalize(original) !== normalize(currentValue(field))) await chooseFromMenu(item.fieldId, field.element as HTMLElement, original); }
+        else if (original !== currentValue(field)) setNativeValue(field.element as HTMLInputElement | HTMLTextAreaElement, original);
+      } catch { /* leave as is */ }
       results.push({ fieldId: item.fieldId, ok: false, reason: error instanceof Error ? error.message : "Could not verify the value." });
       markGuide(false);
     }
     await pause(reduceMotion() ? 0 : 120);
   }
-  if (!final) return { results, undoAvailable: state.originals.size };
+  if (!final) return { results, undoAvailable: undoCount() };
   return { results, ...finishFill(results) };
 }
 
@@ -471,11 +861,22 @@ function finishFill(results: Array<{ fieldId: string; ok: boolean }> = []) {
   const target = next?.[1] ?? (firstOk ? state.fields.get(firstOk.fieldId) : undefined);
   (target?.kind === "radio" ? target.group![0] : target?.element)?.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
   const nextLabel = next ? (next[1].kind === "radio" ? groupQuestion(next[1].group!) : labelFor(next[1].element).question) : undefined;
-  return { undoAvailable: state.originals.size, nextRequiredLabel: nextLabel?.slice(0, 80) };
+  return { undoAvailable: undoCount(), nextRequiredLabel: nextLabel?.slice(0, 80) };
 }
 
 /** Scrolls to a field, outlines it briefly and focuses it so the user can answer it. */
 function focusField(fieldId: string): boolean {
+  const fileInput = state.fileInputs?.get(fieldId);
+  if (fileInput) { // show the upload area; never open the file picker
+    const front = fileInput.isConnected ? fileFront(fileInput) : undefined;
+    if (!front) return false;
+    front.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
+    const before = snapshot(front);
+    front.style.setProperty("outline", "3px solid #b47d20", "important");
+    front.style.setProperty("outline-offset", "3px", "important");
+    window.setTimeout(() => { front.style.outline = before.outline; front.style.outlineOffset = before.outlineOffset; }, 2200);
+    return true;
+  }
   const field = state.fields.get(fieldId);
   const el = field ? (field.kind === "radio" ? field.group![0] : field.element) : undefined;
   if (!el?.isConnected) return false;
@@ -489,6 +890,17 @@ function focusField(fieldId: string): boolean {
   }
   window.setTimeout(() => el.focus({ preventScroll: true }), reduceMotion() ? 0 : 350);
   return true;
+}
+
+/** Puts a native select back on the option it had (by index when it still shows that text). */
+function restoreSelect(select: HTMLSelectElement, text: string, index?: number) {
+  const options = Array.from(select.options);
+  const target = index !== undefined && index >= 0 && squash(options[index]?.text) === text ? index
+    : Math.max(0, options.findIndex((o) => squash(o.text) === text));
+  if (select.selectedIndex === target) return;
+  select.selectedIndex = target;
+  select.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  select.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
 }
 
 async function undo() {
@@ -505,10 +917,13 @@ async function undo() {
         const previous = field.group!.find((g) => g.value === original.checkedId);
         if (previous) previous.click(); else field.group!.forEach((g) => { g.checked = false; g.dispatchEvent(new Event("change", { bubbles: true })); });
       } else if (isSelect(field.element)) {
-        const view = viewOf(field.element) as Window & typeof globalThis;
-        const opt = Array.from(field.element.options).find((o) => squash(o.text) === original.value) ?? field.element.options[0];
-        Object.getOwnPropertyDescriptor(view.HTMLSelectElement.prototype, "value")?.set?.call(field.element, opt?.value ?? "");
-        field.element.dispatchEvent(new Event("change", { bubbles: true }));
+        restoreSelect(field.element, original.value, original.selectIndex);
+      } else if (field.kind === "combobox") {
+        if (!original.value.trim()) {
+          results.push({ fieldId: id, ok: false, reason: `${fieldName(field.element)} can't be emptied automatically — clear it yourself if needed.` });
+          continue;
+        }
+        await chooseFromMenu(id, field.element as HTMLElement, original.value);
       } else setNativeValue(field.element as HTMLInputElement | HTMLTextAreaElement, original.value);
       results.push({ fieldId: id, ok: true });
     } catch (error) {
@@ -516,7 +931,7 @@ async function undo() {
     }
   }
   state.originals.clear();
-  return results;
+  return [...results, ...undoAttachments()];
 }
 
 /** Answers the user typed on this page (non-sensitive, scanned fields only), for "Remember answers". */
@@ -563,10 +978,10 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
   chromeApi.runtime.onMessage.addListener((message, _sender, respond) => {
     const type = String(message.type);
     if (type === "RJF_SCAN_PAGE") {
-      if (scannedByParent()) { respond({ ok: true, fields: [], pageTitle: document.title.slice(0, 120) }); return false; }
+      if (scannedByParent()) { respond({ ok: true, fields: [], fileFields: [], pageTitle: document.title.slice(0, 120) }); return false; }
       void (window === window.top && message.reveal !== false ? revealWholePage() : Promise.resolve())
         .catch(() => undefined)
-        .then(() => respond({ ok: true, fields: scan(), pageTitle: document.title.slice(0, 120) }));
+        .then(() => { const fields = scan(); respond({ ok: true, fields, fileFields: scanFiles(), pageTitle: document.title.slice(0, 120) }); });
       return true;
     }
     if (type === "RJF_HIGHLIGHT_FIELDS") {
@@ -576,12 +991,18 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
     }
     if (type === "RJF_CLEAR_HIGHLIGHTS") { clearHighlights(); respond({ ok: true }); return false; }
     if (type === "RJF_FILL_FIELDS") {
-      const fields = Array.isArray(message.fields) ? message.fields as Array<{ fieldId: string; value: string }> : [];
+      const fields = Array.isArray(message.fields) ? message.fields as Array<{ fieldId: string; value: string; key?: string }> : [];
       void fill(fields, message.final !== false).then((response) => respond({ ok: true, ...response }), () => respond({ ok: false, error: "Filling stopped unexpectedly." }));
       return true;
     }
     if (type === "RJF_FINISH_FILL") { respond({ ok: true, ...finishFill() }); return false; }
     if (type === "RJF_FOCUS_FIELD") { respond({ ok: focusField(String(message.fieldId ?? "")) }); return false; }
+    if (type === "RJF_ATTACH_RESUME") {
+      // Only after the user clicks "Attach" in the panel. The file content is never logged or sent elsewhere.
+      void attachResume(String(message.fieldId ?? ""), message.file as AttachFile)
+        .then(respond, () => respond({ ok: false, manual: true, reason: "Attaching stopped unexpectedly. Attach the file yourself." }));
+      return true;
+    }
     if (type === "RJF_UNDO_FIELDS") { void undo().then((results) => respond({ ok: true, results })); return true; }
     if (type === "RJF_CAPTURE_ANSWERS") { respond({ ok: true, answers: capture() }); return false; }
     if (type === "RJF_PAGE_TEXT") {

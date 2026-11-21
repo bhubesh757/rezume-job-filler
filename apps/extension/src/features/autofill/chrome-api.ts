@@ -1,5 +1,6 @@
 // Field matching for autofill: runs in the extension, never on the page. Pure functions, unit-tested.
 import type { FieldCandidate, FieldDescriptor, FieldMappingResponse, ResumeProfile } from "@rezume/contracts";
+import type { FileFieldDescriptor } from "../library/types";
 
 export type FieldKind = "text" | "textarea" | "select" | "radio" | "checkbox" | "combobox";
 
@@ -10,7 +11,8 @@ export interface ScannedField extends FieldDescriptor {
   kind?: FieldKind;
 }
 
-export interface FillItem { fieldId: string; value: string }
+/** `key` (a profile fact such as "country" or "degree") lets the page match lazily loaded dropdown options. */
+export interface FillItem { fieldId: string; value: string; key?: string }
 export interface FillResult { fieldId: string; ok: boolean; reason?: string }
 export interface AutofillMessenger { sendMessage(message: Record<string, unknown>): Promise<unknown> }
 
@@ -22,10 +24,23 @@ export function extensionRuntime(): AutofillMessenger | undefined {
   return (globalThis as typeof globalThis & { chrome?: { runtime?: AutofillMessenger } }).chrome?.runtime;
 }
 
-export function isScanResponse(value: unknown): value is { ok: true; fields: ScannedField[]; pageTitle?: string } {
+export interface ScanResponse { ok: true; fields: ScannedField[]; fileFields?: FileFieldDescriptor[]; pageTitle?: string }
+
+/** Older pages/engines may omit `fileFields`; only `fields` is required. */
+export function isScanResponse(value: unknown): value is ScanResponse {
   if (!value || typeof value !== "object") return false;
   const result = value as { ok?: unknown; fields?: unknown };
   return result.ok === true && Array.isArray(result.fields);
+}
+
+/** The well-formed file inputs in a scan response (empty when the response has none). */
+export function scannedFileFields(value: unknown): FileFieldDescriptor[] {
+  const list = value && typeof value === "object" ? (value as { fileFields?: unknown }).fileFields : undefined;
+  if (!Array.isArray(list)) return [];
+  return list.filter((f): f is FileFieldDescriptor => Boolean(f) && typeof f === "object"
+    && typeof (f as FileFieldDescriptor).id === "string" && typeof (f as FileFieldDescriptor).label === "string")
+    .map((f) => ({ ...f, multiple: Boolean(f.multiple), required: Boolean(f.required), looksLikeResume: Boolean(f.looksLikeResume),
+      currentFiles: Array.isArray(f.currentFiles) ? f.currentFiles.filter((n) => typeof n === "string") : [] }));
 }
 
 // ---------- profile facts ----------
@@ -266,7 +281,8 @@ export function matchOption(options: string[] | undefined, value: string, key?: 
   }
   if (key === "degree") {
     const level = degreeLevel(value);
-    if (level) { const hit = options.find((o) => degreeLevel(o) === level); if (hit) return hit; }
+    // Only when exactly one choice has that level: "Bachelor of Science" must not silently become "Bachelor of Arts".
+    if (level) { const hits = [...new Set(options.filter((o) => degreeLevel(o) === level))]; if (hits.length === 1) return hits[0]; }
   }
   if (key === "yearsExperience" || /^\d+(\.\d+)?$/.test(v)) {
     const n = Number(v);

@@ -73,3 +73,10 @@ describe("saved answers", () => {
     expect(result.candidates[0]).toMatchObject({ value: "Yes", source: "answer" });
   });
 });
+
+describe("conservative degree matching", () => {
+  it("refuses to guess between two degrees of the same level", () => {
+    expect(matchOption(["Bachelor of Arts", "Bachelor of Engineering"], "Bachelor of Science", "degree")).toBeUndefined();
+    expect(matchOption(["Bachelor of Arts", "Bachelor of Science (BS)"], "Bachelor of Science", "degree")).toBe("Bachelor of Science (BS)");
+  });
+});

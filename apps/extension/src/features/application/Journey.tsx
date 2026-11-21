@@ -1,7 +1,7 @@
 // The application journey in the Autofill tab: the job on this page, where you are, and what you've applied to.
 import { useState } from "react";
 import { FIT_LABEL, type JobFit } from "./jobFit";
-import type { ApplicationRecord } from "./tracker";
+import { applicationStats, applicationsToCsv, NOTES_MAX, OUTCOME_LABEL, type ApplicationOutcome, type ApplicationRecord } from "./tracker";
 
 export interface PageJob { title: string; company: string; url: string; description: string }
 
@@ -70,25 +70,77 @@ export function SentWatch({ state, onStop }: { state: "watching" | "sent" | "idl
     );
 }
 
-export function ApplicationsSummary({ list, onRemove }: { list: ApplicationRecord[]; onRemove(id: string): void }) {
+function downloadText(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.rel = "noopener";
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function ApplicationRow({ a, onRemove, onOutcome, onNotes }: {
+  a: ApplicationRecord; onRemove(id: string): void; onOutcome(id: string, outcome: ApplicationOutcome | undefined): void; onNotes(id: string, notes: string): void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(a.notes ?? "");
+  const sent = a.status === "submitted";
+  return (
+    <li>
+      <div>
+        <a href={a.url} target="_blank" rel="noreferrer">{a.title || "Untitled role"}</a>
+        <small>
+          {a.company}{a.resumeName ? ` · ${a.resumeName}` : ""} · {new Date(a.submittedAt ?? a.updatedAt).toLocaleDateString()}
+          {a.leftForYou ? ` · ${a.leftForYou} left for you` : ""}
+        </small>
+        {a.notes && !editing && <small className="journey-note">{a.notes}</small>}
+      </div>
+      {sent ? (
+        <select aria-label={`Outcome for ${a.title || "this application"}`} className={`journey-status is-${a.outcome ?? "submitted"}`} value={a.outcome ?? ""}
+          onChange={(e) => onOutcome(a.id, (e.currentTarget.value || undefined) as ApplicationOutcome | undefined)}>
+          <option value="">Sent</option>
+          {(Object.keys(OUTCOME_LABEL) as ApplicationOutcome[]).map((o) => <option key={o} value={o}>{OUTCOME_LABEL[o]}</option>)}
+        </select>
+      ) : <span className="journey-status is-in_progress">In progress</span>}
+      <span className="journey-row-actions">
+        <button type="button" className="autofill-link" aria-expanded={editing} aria-label={`Notes for ${a.title}`} onClick={() => { setDraft(a.notes ?? ""); setEditing((v) => !v); }}>Notes</button>
+        <button type="button" className="autofill-link" aria-label={`Remove ${a.title}`} onClick={() => onRemove(a.id)}>Remove</button>
+      </span>
+      {editing && (
+        <form className="journey-notes" onSubmit={(e) => { e.preventDefault(); onNotes(a.id, draft); setEditing(false); }}>
+          <textarea aria-label={`Notes for ${a.title}`} maxLength={NOTES_MAX} rows={2} value={draft} placeholder="Recruiter name, next step, follow-up date…" onChange={(e) => setDraft(e.currentTarget.value)} />
+          <button type="submit" className="autofill-button autofill-button--small">Save</button>
+          <button type="button" className="autofill-link" onClick={() => setEditing(false)}>Cancel</button>
+        </form>
+      )}
+    </li>
+  );
+}
+
+export function ApplicationsSummary({ list, onRemove, onOutcome, onNotes }: {
+  list: ApplicationRecord[]; onRemove(id: string): void; onOutcome(id: string, outcome: ApplicationOutcome | undefined): void; onNotes(id: string, notes: string): void;
+}) {
+  const [filter, setFilter] = useState<"all" | "in_progress" | "awaiting" | "heard">("all");
   if (!list.length) return null;
-  const open = list.filter((a) => a.status === "in_progress").length;
-  const sent = list.length - open;
+  const stats = applicationStats(list);
+  const shown = list.filter((a) => filter === "all" ? true
+    : filter === "in_progress" ? a.status === "in_progress"
+    : filter === "awaiting" ? a.status === "submitted" && !a.outcome
+    : a.status === "submitted" && a.outcome && a.outcome !== "no_response");
   return (
     <details className="journey-apps">
-      <summary><strong>{open} in progress</strong> · {sent} sent</summary>
-      <ul>
-        {list.slice(0, 30).map((a) => (
-          <li key={a.id}>
-            <div>
-              <a href={a.url} target="_blank" rel="noreferrer">{a.title || "Untitled role"}</a>
-              <small>{a.company}{a.resumeName ? ` · ${a.resumeName}` : ""} · {new Date(a.submittedAt ?? a.updatedAt).toLocaleDateString()}</small>
-            </div>
-            <span className={`journey-status is-${a.status}`}>{a.status === "submitted" ? "Sent" : "In progress"}</span>
-            <button type="button" className="autofill-link" aria-label={`Remove ${a.title}`} onClick={() => onRemove(a.id)}>Remove</button>
-          </li>
-        ))}
-      </ul>
+      <summary><strong>{stats.inProgress} in progress</strong> · {stats.sent} sent{stats.heardBack ? ` · ${stats.heardBack} heard back` : ""}{stats.interviewing ? ` · ${stats.interviewing} interviewing` : ""}</summary>
+      <div className="journey-apps__bar">
+        <label>Show <select value={filter} onChange={(e) => setFilter(e.currentTarget.value as typeof filter)}>
+          <option value="all">All ({stats.total})</option>
+          <option value="in_progress">In progress ({stats.inProgress})</option>
+          <option value="awaiting">Waiting to hear ({stats.awaiting})</option>
+          <option value="heard">Heard back ({stats.heardBack})</option>
+        </select></label>
+        <button type="button" className="autofill-link" onClick={() => downloadText(`applications-${new Date().toISOString().slice(0, 10)}.csv`, applicationsToCsv(list), "text/csv;charset=utf-8")}>Download CSV</button>
+      </div>
+      {shown.length ? (
+        <ul>{shown.slice(0, 50).map((a) => <ApplicationRow key={a.id} a={a} onRemove={onRemove} onOutcome={onOutcome} onNotes={onNotes} />)}</ul>
+      ) : <p className="journey-apps__empty">Nothing here yet.</p>}
     </details>
   );
 }

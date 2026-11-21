@@ -10,6 +10,28 @@ const TAILORED_KEY = "rezume.tailored.v1";
 // LIBRARY_STORAGE_KEY ("rezume.library.v1"): uploaded résumé files and every saved version (features/library/persist.ts).
 export const ALL_STORAGE_KEYS: readonly string[] = [STORAGE_KEY, TAILORED_KEY, "rezume.connection.v1", "rezume.answers.v1", "rezume.autofill.settings.v1", LIBRARY_STORAGE_KEY, "rezume.applications.v1"];
 
+/** Keys left out of backups: the API connection holds the access token, which must never be written to a file. */
+export const BACKUP_EXCLUDED_KEYS: readonly string[] = ["rezume.connection.v1"];
+
+export interface LocalBackup { app: "rezume-job-filler"; format: 1; exportedAt: string; data: Record<string, unknown> }
+
+/** Everything this extension stores in this browser, except secrets, as one JSON-serialisable object. */
+export async function exportLocalData(now = new Date()): Promise<LocalBackup> {
+  const keys = ALL_STORAGE_KEYS.filter((key) => !BACKUP_EXCLUDED_KEYS.includes(key));
+  const data: Record<string, unknown> = {};
+  if (typeof chrome !== "undefined" && chrome.storage?.local) {
+    const stored = await chrome.storage.local.get([...keys]);
+    for (const key of keys) if (stored[key] !== undefined) data[key] = stored[key];
+  } else if (typeof localStorage !== "undefined") {
+    for (const key of keys) {
+      const raw = localStorage.getItem(key);
+      if (raw === null) continue;
+      try { data[key] = JSON.parse(raw); } catch { data[key] = raw; }
+    }
+  }
+  return { app: "rezume-job-filler", format: 1, exportedAt: now.toISOString(), data };
+}
+
 /** Removes all locally stored extension data. Resolves true when nothing could be left behind. */
 export async function deleteAllLocalData(): Promise<boolean> {
   let ok = true;

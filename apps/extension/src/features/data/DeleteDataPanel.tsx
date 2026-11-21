@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { deleteAllLocalData } from "../resume/storage";
+import { deleteAllLocalData, exportLocalData } from "../resume/storage";
 
 export interface DeleteDataPanelProps {
   /** Called after storage is cleared so the app can reset to an empty profile. */
@@ -22,9 +22,22 @@ export default function DeleteDataPanel({ onDeleted }: DeleteDataPanelProps) {
     setTimeout(() => openRef.current?.focus(), 0);
   };
 
+  const backup = async () => {
+    try {
+      const data = await exportLocalData();
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = `rezume-job-filler-backup-${data.exportedAt.slice(0, 10)}.json`;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setMessage("Backup downloaded. It contains your résumé and answers (not your API access token); keep it somewhere private.");
+    } catch { setMessage("The backup could not be created. Try again."); }
+  };
+
   return (
     <div className="data-card" aria-labelledby="delete-data-title">
-      <strong id="delete-data-title">Delete my data</strong>
+      <strong id="delete-data-title">My data</strong>
+      <button type="button" className="text-button" onClick={() => void backup()}>Download a backup (JSON)</button>
       {step === "idle" ? (
         <button ref={openRef} type="button" className="text-button" onClick={ask}>Delete all local data…</button>
       ) : (

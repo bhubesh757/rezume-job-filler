@@ -1,5 +1,6 @@
 import type { TailoringRequest, TailoringSuggestion } from "@rezume/contracts";
 import { OpenAiTailoringProvider } from "./providers/openai.js";
+import { DEFAULT_GEMINI_MODEL, GeminiTailoringProvider } from "./providers/gemini.js";
 
 export interface TailoringProvider {
   readonly name: string;
@@ -38,5 +39,6 @@ export function createTailoringProvider(): TailoringProvider {
   const provider = (process.env.AI_PROVIDER ?? "mock").toLowerCase();
   if (provider === "mock") return new MockTailoringProvider();
   if (provider === "openai") return new OpenAiTailoringProvider(process.env.OPENAI_API_KEY ?? "", process.env.AI_MODEL ?? "gpt-4o-mini");
-  throw new Error("Unsupported AI_PROVIDER. Choose mock or openai.");
+  if (provider === "gemini") return new GeminiTailoringProvider(process.env.GEMINI_API_KEY ?? "", process.env.AI_MODEL?.trim() || DEFAULT_GEMINI_MODEL);
+  throw new Error("Unsupported AI_PROVIDER. Choose mock, openai, or gemini.");
 }

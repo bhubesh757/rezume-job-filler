@@ -14,12 +14,14 @@ services:
       - key: HOST
         value: 0.0.0.0
       - key: AI_PROVIDER
-        value: mock
+        value: gemini
       - key: API_ACCESS_TOKEN
         generateValue: true
       - key: APP_ORIGIN
         sync: false
       - key: AI_MODEL
+        sync: false
+      - key: GEMINI_API_KEY
         sync: false
       - key: OPENAI_API_KEY
         sync: false

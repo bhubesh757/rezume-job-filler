@@ -62,7 +62,9 @@ app.addHook("onRequest", async (request, reply) => {
 app.get("/api/health", async () => ({
   status: "ok",
   provider: configuredProvider,
-  aiReady: configuredProvider === "mock" || (configuredProvider === "openai" && Boolean(process.env.OPENAI_API_KEY)),
+  aiReady: configuredProvider === "mock"
+    || (configuredProvider === "openai" && Boolean(process.env.OPENAI_API_KEY))
+    || (configuredProvider === "gemini" && Boolean(process.env.GEMINI_API_KEY)),
   accessRequired: Boolean(accessToken),
 }));
 
@@ -78,7 +80,8 @@ app.post("/api/tailor", async (request, reply) => {
     const result = await tailorResume(parsed.data as TailoringRequest);
     return reply.send(result);
   } catch (error) {
-    const message = error instanceof Error && /OPENAI_API_KEY|AI_PROVIDER/.test(error.message)
+    // Provider errors are composed by our adapters and never contain request text, so these are safe to show.
+    const message = error instanceof Error && /OPENAI_API_KEY|GEMINI_API_KEY|AI_PROVIDER|AI_MODEL|Gemini|AI provider/.test(error.message)
       ? error.message
       : "The tailoring provider is unavailable. Check API configuration and try again.";
     return reply.code(503).send({ error: "provider_unavailable", message });

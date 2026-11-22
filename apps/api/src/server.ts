@@ -10,6 +10,7 @@ import { classifyFields, classifyRequestSchema, MAX_CLASSIFY_FIELDS } from "./au
 import { DraftDisabledError, draftAnswer, draftRequestSchema } from "./autofill/draft.js";
 import { aiProvider } from "./autofill/gemini.js";
 import { DraftLimiter, TAILORS_PER_DAY, TAILORS_PER_MINUTE } from "./autofill/limits.js";
+import { aiServiceCheck, aiServiceConfigFromEnv, aiServiceHealth, forwardClassify, forwardDraft, forwardTailor, type AiServiceConfig } from "./aiService.js";
 
 import { accountConfigFromEnv, accountConfigProblem } from "./account/config.js";
 import { registerAccount } from "./account/auth.js";
@@ -35,6 +36,14 @@ if (!isLoopback && !accessToken) {
   process.stderr.write("Refusing to start: API_ACCESS_TOKEN must be set when HOST is not a loopback address.\n");
   process.exit(1);
 }
+
+// Optional Python AI service (apps/ai). Unset: the TypeScript AI path below runs unchanged.
+const aiServiceSetting = aiServiceConfigFromEnv();
+if (aiServiceSetting && "problem" in aiServiceSetting) {
+  process.stderr.write(`Refusing to start: ${aiServiceSetting.problem}\n`);
+  process.exit(1);
+}
+const aiService: AiServiceConfig | undefined = aiServiceSetting;
 
 const app = Fastify({ logger: false, bodyLimit: 750_000, disableRequestLogging: true });
 
@@ -98,18 +107,28 @@ app.addHook("onRequest", async (request, reply) => {
 
 app.get("/api/health", async () => ({
   status: "ok",
+  ...(await providerHealth()),
+  accessRequired: Boolean(accessToken),
+  accounts: Boolean(db),
+  webApp: Boolean(webDist),
+  aiService: Boolean(aiService),
+}));
+
+async function providerHealth(): Promise<{ provider: string; aiReady: boolean; model: string }> {
+  if (aiService) return (await aiServiceHealth(aiService)) ?? { provider: configuredProvider, aiReady: false, model: "unknown" };
+  return localProviderHealth();
+}
+
+const localProviderHealth = () => ({
   provider: configuredProvider,
   aiReady: configuredProvider === "mock"
     || (configuredProvider === "openai" && Boolean(process.env.OPENAI_API_KEY))
     || (configuredProvider === "gemini" && Boolean(process.env.GEMINI_API_KEY)),
-  accessRequired: Boolean(accessToken),
-  accounts: Boolean(db),
-  webApp: Boolean(webDist),
   model: configuredProvider === "gemini" ? geminiModel() : configuredProvider === "openai" ? (process.env.AI_MODEL?.trim() || "gpt-4o-mini") : "mock",
-}));
+});
 
 // Protected: makes one tiny synthetic Gemini call (no user data) to prove the configured model works.
-app.get("/api/ai/check", async () => checkGemini());
+app.get("/api/ai/check", async () => (aiService ? aiServiceCheck(aiService) : checkGemini()));
 
 // Protected by the onRequest hook; lets the extension confirm its access token without sending resume data.
 app.get("/api/verify", async () => ({ status: "ok" }));
@@ -121,6 +140,13 @@ app.post("/api/tailor", async (request, reply) => {
   const parsed = tailoringRequestSchema.safeParse(request.body);
   if (!parsed.success) {
     return reply.code(400).send({ error: "invalid_request", message: "Check that the profile and job description match the documented request format." });
+  }
+  if (aiService) {
+    // The AI service may call a paid provider, so forwarded requests always count against the budget.
+    const allowed = tailorLimiter.take();
+    if (!allowed.ok) return reply.code(429).send({ error: "rate_limited", message: allowed.message });
+    const forwarded = await forwardTailor(aiService, parsed.data as TailoringRequest);
+    return reply.code(forwarded.status).send(forwarded.body);
   }
   try {
     if (configuredProvider !== "mock") {
@@ -141,6 +167,10 @@ app.post("/api/tailor", async (request, reply) => {
 app.post("/api/autofill/classify", async (request, reply) => {
   const parsed = classifyRequestSchema.safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ error: "invalid_request", message: `Send up to ${MAX_CLASSIFY_FIELDS} fields with question text only.` });
+  if (aiService) {
+    const forwarded = await forwardClassify(aiService, parsed.data);
+    return reply.code(forwarded.status).send(forwarded.body);
+  }
   try {
     return reply.send(await classifyFields(parsed.data));
   } catch (error) {
@@ -154,6 +184,12 @@ const draftLimiter = new DraftLimiter();
 app.post("/api/autofill/draft", async (request, reply) => {
   const parsed = draftRequestSchema.safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ error: "invalid_request", message: "Send one question (up to 300 characters) and up to 30 short profile facts." });
+  if (aiService) {
+    const allowed = draftLimiter.take();
+    if (!allowed.ok) return reply.code(429).send({ error: "rate_limited", message: allowed.message });
+    const forwarded = await forwardDraft(aiService, parsed.data);
+    return reply.code(forwarded.status).send(forwarded.status === 200 ? { ...forwarded.body, remainingToday: allowed.remainingToday } : forwarded.body);
+  }
   if (aiProvider() !== "gemini") {
     return reply.code(503).send({ error: "drafting_disabled", message: "AI drafting is turned off because the API is in mock mode (no AI provider configured). Answer this question yourself." });
   }

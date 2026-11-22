@@ -24,6 +24,20 @@ def test_routes_require_the_shared_secret(client, headers):
         assert r.status_code == 401 and r.json() == {"error": "unauthorized", "message": "Missing or incorrect AI service token."}
 
 
+def test_check_is_protected_and_offline_in_mock_mode(client):
+    assert client.get("/check").status_code == 401
+    assert client.get("/check", headers=TOKEN).json() == {"provider": "mock", "model": "mock", "ok": True, "latencyMs": 0, "message": "Mock provider: no AI calls are made."}
+
+
+def test_gemini_without_key_is_a_safe_503(client, monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER", "gemini")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    body = client.get("/check", headers=TOKEN).json()
+    assert body["ok"] is False and "GEMINI_API_KEY" in body["message"]
+    r = client.post("/draft", json={"question": "Why do you enjoy design?", "facts": FACTS}, headers=TOKEN)
+    assert r.status_code == 503 and r.json() == {"error": "provider_unavailable", "message": "Gemini is selected but GEMINI_API_KEY is not configured on the AI service."}
+
+
 def test_refuses_to_start_on_public_host_without_token(monkeypatch):
     monkeypatch.delenv("AI_SERVICE_TOKEN", raising=False)
     with pytest.raises(SystemExit):

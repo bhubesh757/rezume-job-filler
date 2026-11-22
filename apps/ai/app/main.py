@@ -4,6 +4,7 @@
   POST /classify  {fields:[{id, question, kind, options?}]} -> {provider, mappings:[{id, key, confidence, reason?}]}
   POST /draft     {question, facts, jobDescription?, maxLength?} -> {provider, answer, usedFactIds, warnings}
   POST /tailor    TailoringRequest -> TailoringResponse
+  GET  /check     one tiny synthetic provider call (no user data) -> {provider, model, ok, latencyMs, message}
 
 Every route except /health needs the shared secret in `x-ai-service-token` (constant-time compare) when
 AI_SERVICE_TOKEN is set; the service refuses to start on a non-loopback HOST without it. Request bodies are never
@@ -14,6 +15,7 @@ from __future__ import annotations
 import hmac
 import os
 import sys
+import time
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -21,7 +23,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from agent.answer_graph import answer_question, build_answer_graph
-from agent.llm import ProviderError, model_name, provider_name, provider_ready
+from agent.llm import ProviderError, create_llm, model_name, provider_name, provider_ready
 from agent.tailor_graph import build_tailor_graph, tailor
 from ml.model import MODEL_PATH, QuestionModel, get_model
 
@@ -127,6 +129,20 @@ def create_app(model: QuestionModel | None = None, answer_graph=None, tailor_gra
             ml = {"loaded": False, "path": MODEL_PATH.name}
         return {"status": "ok", "service": "rezume-ai", "provider": provider_name(), "model": model_name(), "aiReady": provider_ready(),
                 "accessRequired": bool(service_token()), "ml": ml}
+
+    @app.get("/check")
+    def check():
+        provider, model = provider_name(), model_name()
+        if provider == "mock":
+            return {"provider": provider, "model": "mock", "ok": True, "latencyMs": 0, "message": "Mock provider: no AI calls are made."}
+        started = time.monotonic()
+        try:
+            result = create_llm().complete_json("Reply with JSON only.", 'Return {"ok": true}.', 0, 15.0)
+            ok = isinstance(result, dict) and result.get("ok") is True
+            message = f"{provider.capitalize()} answered correctly." if ok else f"{provider.capitalize()} answered, but not with the expected JSON."
+        except ProviderError as exc:
+            ok, message = False, str(exc)
+        return {"provider": provider, "model": model, "ok": ok, "latencyMs": int((time.monotonic() - started) * 1000), "message": message}
 
     @app.post("/classify")
     def classify(body: ClassifyRequest):

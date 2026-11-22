@@ -201,13 +201,13 @@ async function routeAction(tabId: number, action: string, message: Record<string
     const replies = await Promise.all(frames.map((frameId) => send(tabId, frameId, { type: action, section: message.section, entries: message.entries }, 90000)));
     return { ...pickEntriesReply(replies as Array<Record<string, unknown> | undefined>) } as Record<string, unknown>;
   }
-  if (action === "RJF_OPEN_APPLICATION") {
-    // Top frame only; the page engine decides (one Apply control, never one that sends or one-click applies).
-    return (await send(tabId, 0, { type: action })) ?? { ok: false, reason: "The page did not respond. Press Apply yourself." };
-  }
-  if (action === "RJF_CONTINUE_PAGE") {
-    // Top frame only; the page engine decides (one visible Next/Continue, never submit-like, fields verified).
-    return (await send(tabId, 0, { type: action })) ?? { ok: false, reason: "The page did not respond. Click Next yourself." };
+  if (action === "RJF_OPEN_APPLICATION" || action === "RJF_CONTINUE_PAGE") {
+    // The frame whose page moment was read last (an embedded board may hold the posting or the form), else the
+    // top frame. The page engine decides: one Apply / one Next control, never one that sends the application.
+    const remembered = momentFrame.get(tabId);
+    const frameId = remembered !== undefined && frames.includes(remembered) ? remembered : 0;
+    const reply = (await send(tabId, frameId, { type: action })) ?? (frameId !== 0 ? await send(tabId, 0, { type: action }) : undefined);
+    return reply ?? { ok: false, reason: action === "RJF_CONTINUE_PAGE" ? "The page did not respond. Click Next yourself." : "The page did not respond. Press Apply yourself." };
   }
   if (TOP_FRAME_ONLY.has(action)) {
     const { type: _panelType, ...rest } = message;

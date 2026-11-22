@@ -24,6 +24,7 @@ describe("classifyMoment", () => {
   it("confirmation", () => {
     expect(m({ text: "Thank you for applying! We have received your application." })).toBe("confirmation");
     expect(m({ url: "https://x.test/apply/thank-you", text: "All done" })).toBe("confirmation");
+    expect(m({ headings: ["Thank you!"], text: "Your application for Clinical Data Engineer has been received." })).toBe("confirmation");
   });
   it("posting, closed and email apply", () => {
     expect(m({ applyEntries: ["Apply now"], text: "Thank you for your interest in Acme. Responsibilities…" })).toBe("posting");

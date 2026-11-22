@@ -2485,14 +2485,14 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
     if (type === "RJF_USER_EDITS") { respond({ ok: true, edits: userEdits() }); return false; }
     if (type === "RJF_CONTINUE_PAGE") {
       let result: ContinueResult;
-      try { result = window === window.top ? continuePage() : { ok: false, reason: "Only the main page can move to the next step." }; }
+      try { result = !scannedByParent() ? continuePage() : { ok: false, reason: "This frame is part of its parent page; the parent moves to the next step." }; }
       catch { result = { ok: false, reason: "Could not move to the next page. Click Next yourself." }; }
       respond(result);
       return false;
     }
     if (type === "RJF_OPEN_APPLICATION") {
       let result: OpenApplicationResult;
-      try { result = window === window.top ? openApplication() : { ok: false, reason: "Only the main page can open the application." }; }
+      try { result = !scannedByParent() ? openApplication() : { ok: false, reason: "This frame is part of its parent page; the parent opens the application." }; }
       catch { result = { ok: false, reason: "Could not open the application. Press Apply yourself." }; }
       respond(result);
       return false;

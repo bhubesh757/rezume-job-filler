@@ -43,6 +43,9 @@ jobs:
       - name: Autofill end-to-end (headless Chrome, 52 practice forms)
         run: pnpm e2e
 
+      - name: Autopilot end-to-end (headless Chrome, multi-page ATS flows through submit)
+        run: pnpm --filter @rezume/extension exec node e2e/run.mjs autopilot
+
       - name: Build extension and API
         run: pnpm build
 

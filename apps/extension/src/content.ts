@@ -1606,10 +1606,11 @@ function controlText(el: HTMLElement): string {
  * the value that was filled and checked. Never presses a submit-like control; refuses when unsure.
  */
 function continuePage(): ContinueResult {
+  // Only fields of the step on screen count: earlier steps' fields are hidden or gone once the wizard moves on.
   const changed = [...state.originals.entries()].filter(([id, original]) => {
     const field = state.fields.get(id);
-    const anchor = field ? (field.kind === "radio" ? field.group![0] : field.element) : undefined;
-    return !field || !anchor!.isConnected || normalize(currentValue(field)) !== normalize(original.filledValue);
+    if (!field || !anchorElement(field).isConnected || !fieldShown(field)) return false;
+    return normalize(currentValue(field)) !== normalize(original.filledValue);
   });
   if (changed.length) {
     return { ok: false, reason: `${changed.length} filled field${changed.length === 1 ? " no longer holds" : "s no longer hold"} the value that was filled and checked. Review the page, then click Next yourself.` };

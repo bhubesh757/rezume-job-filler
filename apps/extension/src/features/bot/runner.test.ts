@@ -372,7 +372,7 @@ describe("Autopilot run controller", () => {
     const browser = new FakeBrowser([{ url: "https://www.linkedin.com/jobs/view/1", moment: "form", submitLabel: "Submit", fields: [field("q-email", "Email")] }]);
     const s = setup(browser);
     await s.controller.onFormDetected(7, browser.page.url, 5);
-    await s.controller.onPageLoaded(7, browser.page.url);
+    await s.controller.onPostingDetected(7, browser.page.url);
     await s.controller.whenIdle();
     expect(await s.controller.status(7)).toBeUndefined();
     await s.controller.start(7); await s.controller.whenIdle();
@@ -384,7 +384,7 @@ describe("Autopilot run controller", () => {
     const browser = new FakeBrowser(happyPages());
     const s = setup(browser, { settings: { mode: "off" } });
     await s.controller.onFormDetected(7, browser.page.url, 5);
-    await s.controller.onPageLoaded(7, browser.page.url);
+    await s.controller.onPostingDetected(7, browser.page.url);
     expect(await s.controller.start(7)).toMatchObject({ ok: false });
     await s.controller.whenIdle();
     expect(await s.controller.status(7)).toBeUndefined();
@@ -394,9 +394,17 @@ describe("Autopilot run controller", () => {
   it("detection starts a run automatically on a posting (auto-open) and on a detected form", async () => {
     const browser = new FakeBrowser(happyPages());
     const s = setup(browser, { answers: [sponsorAnswer] });
-    await s.controller.onPageLoaded(7, browser.page.url);
+    await s.controller.onPageLoaded(7, browser.page.url); // a plain page load alone starts nothing
+    await s.controller.whenIdle();
+    expect(s.local.data[AUTOPILOT_RUNS_KEY]).toBeUndefined();
+    await s.controller.onPostingDetected(7, browser.page.url);
     await s.controller.whenIdle();
     expect((s.local.data[AUTOPILOT_RUNS_KEY] as AutopilotRun[])[0].state).toBe("done");
+    const t = new FakeBrowser(happyPages()); t.current = 1;
+    const f = setup(t, { answers: [sponsorAnswer] });
+    await f.controller.onFormDetected(7, t.page.url, 3);
+    await f.controller.whenIdle();
+    expect((f.local.data[AUTOPILOT_RUNS_KEY] as AutopilotRun[])[0].state).toBe("done");
   });
 
   it("Stop ends the run (user_stopped) and nothing more happens", async () => {

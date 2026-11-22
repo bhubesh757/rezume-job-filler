@@ -201,9 +201,14 @@ export class AutopilotController {
         if (live.run.pause?.reason === "duplicate" || live.run.pause?.reason === "blocked_host") return;
         await this.resume(tabId);
       } else void this.drive(tabId);
-      return;
     }
-    await this.maybeAutoStart(tabId, url, false);
+    void url;
+  }
+
+  /** The background's local check saw a job posting with an Apply control (no form yet). */
+  async onPostingDetected(tabId: number, url: string): Promise<void> {
+    await this.loaded;
+    if (!this.lives.has(tabId)) await this.maybeAutoStart(tabId, url, false);
   }
 
   /** The background's local form check found (count > 0) or did not find an application form. */

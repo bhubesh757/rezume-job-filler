@@ -1,14 +1,15 @@
 // What Autopilot writes on one page, and what it must leave to the person. Pure (no chrome, no DOM).
 import type { ResumeProfile } from "@rezume/contracts";
 import { fieldLabel, mapFields, type SavedAnswer } from "../autofill/chrome-api";
+import { findSavedAnswer } from "../autofill/corrections";
 import type { AutopilotSettings, DeclarationKind, QuestionClass } from "./contracts";
-import { classifyQuestion, declarationKind, findStandingAnswer, pickAgree, pickDecline, type BotField } from "./classify";
+import { classifyQuestion, declarationKind, findStandingAnswer, isGroupedTick, matchMulti, pickAgree, pickDecline, type BotField } from "./classify";
 
 /** Value sent in RJF_FILL_FIELDS to tick a checkbox (declarations / opt-ins covered by a standing consent). */
 export const TICK_VALUE = "true";
 
 export type ItemSource = "profile" | "answer" | "standing" | "eeo_decline" | "consent" | "ai";
-export interface PlanItem { fieldId: string; value: string; key?: string; source: ItemSource; label: string; required: boolean; qclass: QuestionClass }
+export interface PlanItem { fieldId: string; value: string; key?: string; source: ItemSource; label: string; required: boolean; qclass: QuestionClass; eeoDecline?: boolean }
 
 export interface PagePlan {
   fill: PlanItem[];
@@ -33,7 +34,7 @@ export function planPage(fields: BotField[], ctx: PlanContext): PagePlan {
   const plan: PagePlan = { fill: [], sensitiveUnanswered: [], consentsNeeded: [], requiredUnanswered: [], aiCandidates: [] };
   const normal: BotField[] = [];
   const push = (f: BotField, value: string, source: ItemSource, qclass: QuestionClass, key?: string) =>
-    plan.fill.push({ fieldId: f.id, value, source, qclass, label: questionOf(f), required: f.required, ...(key ? { key } : {}) });
+    plan.fill.push({ fieldId: f.id, value, source, qclass, label: questionOf(f), required: f.required, ...(key ? { key } : {}), ...(source === "eeo_decline" ? { eeoDecline: true } : {}) });
 
   for (const field of fields) {
     const qclass = classifyQuestion(field);
@@ -55,8 +56,8 @@ export function planPage(fields: BotField[], ctx: PlanContext): PagePlan {
       const saved = findStandingAnswer(ctx.answers, field);
       if (saved) { push(field, saved.value, "standing", qclass); continue; }
       if (ctx.settings.eeoFallback === "decline") {
-        const decline = isChoice(field) ? pickDecline(field.options) : undefined;
-        if (decline) push(field, decline, "eeo_decline", qclass, "eeoDecline");
+        // The engine picks the decline option itself (eeoDecline), also from dropdowns that load their choices lazily.
+        if (isChoice(field) || isGroupedTick(field)) push(field, pickDecline(field.options) ?? "", "eeo_decline", qclass);
         else if (field.required) plan.requiredUnanswered.push(q);
       } else plan.requiredUnanswered.push(q);
       continue;
@@ -69,7 +70,14 @@ export function planPage(fields: BotField[], ctx: PlanContext): PagePlan {
       else if (field.required) plan.consentsNeeded.push(q);
       continue;
     }
-    if (isTick(field)) { if (field.required) plan.requiredUnanswered.push(q); continue; } // never tick a plain checkbox
+    if (isTick(field)) {
+      // A multi-choice tick-box question takes a saved answer ("A; B"); a lone checkbox is never ticked.
+      const saved = isGroupedTick(field) ? findSavedAnswer(ctx.answers, q, 0.8) : undefined;
+      const value = saved ? matchMulti(field.options, saved.answer.answer) : undefined;
+      if (value) push(field, value, "answer", qclass);
+      else if (field.required) plan.requiredUnanswered.push(q);
+      continue;
+    }
     normal.push(field);
   }
 

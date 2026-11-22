@@ -98,11 +98,26 @@ export function findStandingAnswer(answers: SavedAnswer[], field: BotField): { v
   }
   if (!best) return undefined;
   const choice = ["select", "radio", "combobox"].includes(field.kind ?? "") || field.inputType === "select" || field.inputType === "radio";
+  if (isGroupedTick(field)) {
+    const value = matchMulti(field.options, best.answer.answer);
+    return value ? { value, question: best.answer.question } : undefined;
+  }
   if (choice && field.options?.length) {
     const option = matchOption(field.options, best.answer.answer);
     return option ? { value: option, question: best.answer.question } : undefined;
   }
   return { value: best.answer.answer, question: best.answer.question };
+}
+
+/** A multi-choice question asked as several tick boxes sharing one name. */
+export const isGroupedTick = (f: BotField) => (f.kind === "checkbox" || f.inputType === "checkbox") && (f.options?.length ?? 0) > 1;
+
+/** "A; B" (the engine's grouped-checkbox / multi-select value) when every part of the answer matches an option. */
+export function matchMulti(options: string[] | undefined, answer: string): string | undefined {
+  const parts = answer.split(/\s*[;\n]\s*/).map((p) => p.trim()).filter(Boolean);
+  if (!parts.length || !options?.length) return undefined;
+  const picked = parts.map((p) => matchOption(options, p));
+  return picked.every(Boolean) ? [...new Set(picked as string[])].join("; ") : undefined;
 }
 
 /** Starter questions offered in Autopilot settings, so eligibility and EEO answers can be saved once. */

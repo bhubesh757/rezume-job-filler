@@ -104,3 +104,27 @@ describe("settings and history", () => {
     expect(upsertHistory(list, run("c"), 2).map((r) => r.id)).toEqual(["c", "a"]);
   });
 });
+
+describe("grouped tick boxes and frames", () => {
+  it("a multi-choice tick-box question takes a saved answer as \"A; B\"", async () => {
+    const { planPage: plan } = await import("./plan.ts");
+    const field = { id: "langs", label: "Which languages do you speak?", question: "Which languages do you speak?", inputType: "checkbox", kind: "checkbox" as const, required: true, hasValue: false, options: ["English", "French", "German"] };
+    const p = plan([field], { profile: createSampleProfile(), answers: [answer("What languages do you speak?", "English; German")], settings: DEFAULT_AUTOPILOT_SETTINGS });
+    expect(p.fill).toEqual([expect.objectContaining({ fieldId: "langs", value: "English; German" })]);
+    const none = plan([field], { profile: createSampleProfile(), answers: [], settings: DEFAULT_AUTOPILOT_SETTINGS });
+    expect(none.fill).toEqual([]);
+    expect(none.requiredUnanswered).toEqual(["Which languages do you speak?"]);
+  });
+
+  it("pickMomentFrame: captcha anywhere, else the form frame, else a telling moment, else top", async () => {
+    const { pickMomentFrame, pickEntriesReply } = await import("./frames.ts");
+    const m = (moment: string, inputs = 0) => ({ moment, ats: "generic", confidence: "high", signals: [], counts: { inputs, required: 0, requiredEmpty: 0, buttons: 0 }, errors: [] }) as never;
+    expect(pickMomentFrame([{ frameId: 0, moment: m("posting") }, { frameId: 3, moment: m("form", 8) }])?.frameId).toBe(3);
+    expect(pickMomentFrame([{ frameId: 0, moment: m("form", 2) }, { frameId: 3, moment: m("form", 8) }])?.frameId).toBe(0);
+    expect(pickMomentFrame([{ frameId: 0, moment: m("form", 8) }, { frameId: 5, moment: m("captcha") }])?.frameId).toBe(5);
+    expect(pickMomentFrame([{ frameId: 0, moment: m("unknown") }, { frameId: 2, moment: m("unknown"), scannedByParent: true }, { frameId: 4, moment: m("confirmation") }])?.frameId).toBe(4);
+    expect(pickMomentFrame([{ frameId: 0, moment: m("unknown") }, { frameId: 2, moment: m("unknown"), scannedByParent: true }])?.frameId).toBe(0);
+    expect(pickEntriesReply([{ ok: false, results: [], reason: "This frame is part of its parent page." }, { ok: true, added: 1, results: [{}] }]).added).toBe(1);
+    expect(pickEntriesReply([{ ok: false, results: [], reason: "No Education section was found on this page." }]).reason).toMatch(/Education/);
+  });
+});

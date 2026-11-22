@@ -1,5 +1,7 @@
 import { AutopilotController, NoAccessError } from "./features/bot/runner";
 import { createChromeDeps, NOTIFICATION_PREFIX } from "./features/bot/chrome-deps";
+import { pickEntriesReply, pickMomentFrame, type FrameMoment } from "./features/bot/frames";
+import type { MomentResult } from "./features/bot/contracts";
 
 interface ChromeBackgroundApi {
   runtime: {
@@ -55,7 +57,9 @@ const FORWARDED: Record<string, string> = {
   RJF_PAGE_MOMENT_ACTIVE_TAB: "RJF_PAGE_MOMENT",
 };
 /** Page-level actions answered by the top frame only. */
-const TOP_FRAME_ONLY = new Set(["RJF_PAGE_TEXT", "RJF_JOB_INFO", "RJF_PAGE_STATUS", "RJF_CHECK_SUBMISSION", "RJF_PAGE_MOMENT", "RJF_SUBMIT_PAGE"]);
+const TOP_FRAME_ONLY = new Set(["RJF_PAGE_TEXT", "RJF_JOB_INFO", "RJF_PAGE_STATUS", "RJF_CHECK_SUBMISSION"]);
+/** Per tab: the frame whose page moment was used last; RJF_SUBMIT_PAGE goes to that frame (the one it armed). */
+const momentFrame = new Map<number, number>();
 
 type Api = ChromeBackgroundApi & {
   tabs: ChromeBackgroundApi["tabs"] & {
@@ -171,6 +175,32 @@ async function routeAction(tabId: number, action: string, message: Record<string
   const prefix = (frameId: number, list: unknown) =>
     Array.isArray(list) ? (list as Array<Record<string, unknown>>).map((r) => ({ ...r, fieldId: `${frameId}${SEP}${String(r.fieldId)}` })) : [];
 
+  if (action === "RJF_PAGE_MOMENT") {
+    // Every frame answers; the one showing the form (or a CAPTCHA anywhere) speaks for the page. A gate token is
+    // armed only in that frame, and RJF_SUBMIT_PAGE later goes to the same frame.
+    const replies = await Promise.all(frames.map(async (frameId) => ({ frameId, r: await send(tabId, frameId, { type: action }, 8000) })));
+    const moments: FrameMoment[] = replies.flatMap(({ frameId, r }) => {
+      const m = r?.moment as MomentResult | undefined;
+      return m && typeof m.moment === "string" && m.counts && Array.isArray(m.errors) ? [{ frameId, moment: m, scannedByParent: r?.scannedByParent === true }] : [];
+    });
+    const chosen = pickMomentFrame(moments);
+    if (!chosen) return { ok: false, error: "The page could not be read." };
+    momentFrame.set(tabId, chosen.frameId);
+    const token = typeof message.gateToken === "string" ? message.gateToken : "";
+    const reply = token ? await send(tabId, chosen.frameId, { type: action, gateToken: token }, 8000) : replies.find((x) => x.frameId === chosen.frameId)?.r;
+    const moment = (reply?.moment as MomentResult | undefined) ?? chosen.moment;
+    return { ok: true, moment, frameId: chosen.frameId, frame: chosen.frameId === 0 ? "top" : "child", url: reply?.url };
+  }
+  if (action === "RJF_SUBMIT_PAGE") {
+    const frameId = momentFrame.get(tabId) ?? 0;
+    const { type: _t, ...rest } = message;
+    return (await send(tabId, frames.includes(frameId) ? frameId : 0, { ...rest, type: action }, 45000)) ?? { ok: false, outcome: "no_change", reason: "The page did not answer." };
+  }
+  if (action === "RJF_FILL_ENTRIES") {
+    // Sent to every frame; only the frame holding that section fills it.
+    const replies = await Promise.all(frames.map((frameId) => send(tabId, frameId, { type: action, section: message.section, entries: message.entries }, 90000)));
+    return { ...pickEntriesReply(replies as Array<Record<string, unknown> | undefined>) } as Record<string, unknown>;
+  }
   if (action === "RJF_OPEN_APPLICATION") {
     // Top frame only; the page engine decides (one Apply control, never one that sends or one-click applies).
     return (await send(tabId, 0, { type: action })) ?? { ok: false, reason: "The page did not respond. Press Apply yourself." };
@@ -181,7 +211,7 @@ async function routeAction(tabId: number, action: string, message: Record<string
   }
   if (TOP_FRAME_ONLY.has(action)) {
     const { type: _panelType, ...rest } = message;
-    return (await send(tabId, 0, { ...rest, type: action }, action === "RJF_SUBMIT_PAGE" ? 45000 : 15000)) ?? { ok: false, error: "The page could not be read." };
+    return (await send(tabId, 0, { ...rest, type: action })) ?? { ok: false, error: "The page could not be read." };
   }
   if (action === "RJF_FOCUS_FIELD") {
     const { frameId, local } = split(String(message.fieldId));
@@ -319,7 +349,7 @@ api?.tabs.onUpdated?.addListener((tabId, info, tab) => {
   if ((info.status === "complete" || (info.url && tab.status === "complete")) && tab.url && !BLOCKED_URL.test(tab.url)) void bot?.onPageLoaded(tabId, tab.url);
 });
 api?.tabs.onActivated?.addListener(({ tabId }) => { void detect(tabId, undefined, true); });
-api?.tabs.onRemoved?.addListener((tabId) => { void bot?.onTabRemoved(tabId); });
+api?.tabs.onRemoved?.addListener((tabId) => { momentFrame.delete(tabId); void bot?.onTabRemoved(tabId); });
 
 // Clicking an Autopilot notification brings its tab to the front.
 (globalThis as typeof globalThis & { chrome?: typeof chrome }).chrome?.notifications?.onClicked?.addListener((id) => {

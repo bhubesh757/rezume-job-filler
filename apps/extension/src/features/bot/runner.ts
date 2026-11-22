@@ -6,7 +6,7 @@
 // It never types secrets, never solves CAPTCHAs, never creates accounts, and presses Submit only when submitGate()
 // allows it, with a fresh per-run gate token.
 import type { ResumeProfile } from "@rezume/contracts";
-import type { SavedAnswer } from "../autofill/chrome-api";
+import { repeaterEntries, type RepeaterEntry, type SavedAnswer } from "../autofill/chrome-api";
 import type { ContinueResult, OpenApplicationResult } from "../autofill/contracts";
 import type { AttachResumeResult, FileFieldDescriptor, ResumeVersion, StoredResumeFile } from "../library/types";
 import { markSubmitted, postingKey, upsertApplication, type ApplicationRecord } from "../application/tracker";
@@ -30,6 +30,9 @@ export class NoAccessError extends Error {}
 export interface ScanResult { fields: BotField[]; fileFields: FileFieldDescriptor[]; pageTitle?: string }
 export interface JobInfo { title?: string; company?: string; url?: string; description?: string }
 export interface FillOutcome { fieldId: string; ok: boolean; reason?: string }
+export type RepeaterSection = "experience" | "education" | "websites";
+export interface EntryResult { index: number; ok: boolean; action: "filled" | "kept" | "added" | "skipped"; filled: string[]; failed: Array<{ question: string; reason: string }>; reason?: string }
+export interface EntriesResult { ok: boolean; added: number; results: EntryResult[]; reason?: string }
 
 /** Page actions on one tab (the background routes them to the page engine; tests fake them). */
 export interface PagePort {
@@ -37,7 +40,9 @@ export interface PagePort {
   moment(tabId: number, extra?: { gateToken?: string }): Promise<MomentResult | undefined>;
   /** `reveal` scrolls the whole page first so lazily shown questions are read (first read of a page only). */
   scan(tabId: number, reveal?: boolean): Promise<ScanResult | undefined>;
-  fill(tabId: number, items: Array<{ fieldId: string; value: string; key?: string }>): Promise<FillOutcome[]>;
+  fill(tabId: number, items: Array<{ fieldId: string; value: string; key?: string; eeoDecline?: boolean }>): Promise<FillOutcome[]>;
+  /** Fills a repeating section (Work Experience / Education / Websites) in the frame that holds it. */
+  fillEntries(tabId: number, section: RepeaterSection, entries: RepeaterEntry[]): Promise<EntriesResult>;
   finish(tabId: number): Promise<void>;
   attach(tabId: number, fieldId: string, file: Pick<StoredResumeFile, "fileName" | "mimeType" | "dataBase64">): Promise<AttachResumeResult>;
   continuePage(tabId: number): Promise<ContinueResult>;
@@ -429,6 +434,9 @@ export class AutopilotController {
       if (round === 0) await this.aiFill(live, plan, profile, settings, tabId);
       if (!fresh.length && !lost.length) break;
     }
+    // Repeating sections (Work Experience / Education / Websites) from the profile, after the single questions.
+    const entriesLeft = moment.moment === "form" ? await this.fillRepeaters(tabId, live, profile) : 0;
+    if (this.halted(tabId, live)) return "halt";
     try { await page.finish(tabId); } catch { /* page changed */ }
 
     // Résumé.
@@ -446,7 +454,7 @@ export class AutopilotController {
       } else if (resumeRequired) return this.pause(tabId, live, "upload_failed", "No résumé is selected in your library.");
     }
 
-    live.run.leftForYou = plan.sensitiveUnanswered.length + plan.consentsNeeded.length + plan.requiredUnanswered.length;
+    live.run.leftForYou = plan.sensitiveUnanswered.length + plan.consentsNeeded.length + plan.requiredUnanswered.length + entriesLeft;
     if (plan.sensitiveUnanswered.length) return this.pause(tabId, live, "sensitive_unanswered", `${plan.sensitiveUnanswered.length} question(s)`, plan.sensitiveUnanswered);
     if (plan.consentsNeeded.length) return this.pause(tabId, live, "consent_needed", `${plan.consentsNeeded.length} declaration(s)`, plan.consentsNeeded);
     if (plan.requiredUnanswered.length) return this.pause(tabId, live, "required_unanswered", `${plan.requiredUnanswered.length} question(s)`, plan.requiredUnanswered);
@@ -458,6 +466,26 @@ export class AutopilotController {
       return this.gate(tabId, live, settings, host, after, plan, { unverified, resumeRequired, resumeAttached });
     }
     return this.advance(tabId, live, settings, after, unverified);
+  }
+
+  /** Fills each repeating section the page has; returns how many entry fields (or entries) were left for the person. */
+  private async fillRepeaters(tabId: number, live: Live, profile: ResumeProfile): Promise<number> {
+    const all = repeaterEntries(profile);
+    let left = 0;
+    for (const section of ["experience", "education", "websites"] as const) {
+      const entries = all[section];
+      if (!entries.length) continue;
+      const r = await this.deps.page.fillEntries(tabId, section, entries).catch(() => undefined);
+      if (!r || !r.results.length) continue; // no such section on this page
+      const filled = r.results.reduce((n, x) => n + x.filled.length, 0);
+      const failed = r.results.reduce((n, x) => n + x.failed.length, 0);
+      const skipped = r.results.filter((x) => x.action === "skipped").length;
+      live.run.filled += filled;
+      left += failed + skipped;
+      this.event(live, "filling", `${section}: ${filled} field(s) filled${r.added ? `, ${r.added} entr${r.added === 1 ? "y" : "ies"} added` : ""}${failed + skipped ? `, ${failed + skipped} left for you` : ""}.`);
+    }
+    await this.persist(live);
+    return left;
   }
 
   /** Optional AI help for required open questions, only when the person allowed AI answers. */
@@ -481,7 +509,7 @@ export class AutopilotController {
   /** Fills, then refills once whatever the page did not keep. Returns filled ids and required fields still failing. */
   private async fillAndVerify(tabId: number, live: Live, items: PlanItem[]) {
     const { page } = this.deps;
-    const send = (list: PlanItem[]) => page.fill(tabId, list.map((i) => ({ fieldId: i.fieldId, value: i.value, ...(i.key ? { key: i.key } : {}) }))).catch(() => [] as FillOutcome[]);
+    const send = (list: PlanItem[]) => page.fill(tabId, list.map((i) => ({ fieldId: i.fieldId, value: i.value, ...(i.key ? { key: i.key } : {}), ...(i.eeoDecline ? { eeoDecline: true } : {}) }))).catch(() => [] as FillOutcome[]);
     const first = await send(items);
     const okIds = new Set(first.filter((r) => r.ok).map((r) => r.fieldId));
     let failed = items.filter((i) => !okIds.has(i.fieldId));

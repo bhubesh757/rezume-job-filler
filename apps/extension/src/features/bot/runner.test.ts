@@ -22,6 +22,8 @@ interface FakePage {
   /** Page index after Apply. */
   open?: number;
   submit?: SubmitOutcome;
+  /** Repeating sections on the page, with how many entries they already show. */
+  sections?: Partial<Record<"experience" | "education" | "websites", number>>;
 }
 
 const field = (id: string, question: string, extra: Partial<BotField> = {}): BotField =>
@@ -35,6 +37,8 @@ class FakeBrowser {
   opens = 0;
   failFill = new Set<string>();
   noAccess = false;
+  entries: Record<string, number> = {};
+  items: Array<{ fieldId: string; value: string; eeoDecline?: boolean }> = [];
   constructor(public pages: FakePage[]) {}
   get page() { return this.pages[this.current]; }
   moment(): MomentResult {
@@ -51,13 +55,19 @@ class FakeBrowser {
       tab: async (tabId) => (tabId === 7 ? { url: this.page.url, title: "Platform Engineer", active: true } : undefined),
       moment: async () => { if (this.noAccess) throw new NoAccessError("no access"); return this.moment(); },
       scan: async () => ({ fields: (this.page.fields ?? []).map((f) => ({ ...f })), fileFields: (this.page.fileFields ?? []).map((f) => ({ ...f, currentFiles: [...f.currentFiles] })), pageTitle: "Apply" }),
-      fill: async (_tab, items) => items.map((item) => {
+      fill: async (_tab, items) => { this.items.push(...items); return items.map((item) => {
         const f = this.page.fields?.find((x) => x.id === item.fieldId);
         if (!f || this.failFill.has(item.fieldId)) return { fieldId: item.fieldId, ok: false, reason: "not kept" };
-        f.hasValue = true; this.filled[item.fieldId] = item.value;
+        f.hasValue = true; this.filled[item.fieldId] = item.value || (item.eeoDecline ? "(declined)" : "");
         return { fieldId: item.fieldId, ok: true };
-      }),
+      }); },
       finish: async () => undefined,
+      fillEntries: async (_tab, section, entries) => {
+        const want = this.page.sections?.[section];
+        if (want === undefined) return { ok: false, added: 0, results: [], reason: "No such section." };
+        this.entries[section] = entries.length;
+        return { ok: true, added: Math.max(0, entries.length - want), results: entries.map((_, index) => ({ index, ok: true, action: index < want ? "filled" as const : "added" as const, filled: ["Job title", "Company"], failed: index === 0 ? [{ question: "Start date", reason: "no match" }] : [] })) };
+      },
       attach: async (_tab, fieldId, file) => {
         const f = this.page.fileFields?.find((x) => x.id === fieldId);
         if (!f) return { ok: false, manual: true, reason: "gone" };
@@ -282,9 +292,31 @@ describe("Autopilot run controller", () => {
     const a = new FakeBrowser(pages());
     expect((await run(a)).last.state).toBe("done");
     expect(a.filled.g).toBe("Decline to self-identify");
+    expect(a.items.find((i) => i.fieldId === "g")?.eeoDecline).toBe(true);
     const b = new FakeBrowser(pages());
     expect((await run(b, { settings: { eeoFallback: "pause" } })).last.pause?.reason).toBe("required_unanswered");
     expect(b.filled).toEqual({});
+  });
+
+  it("EEO dropdown whose options load lazily: asks the engine to decline (eeoDecline, empty value)", async () => {
+    const browser = new FakeBrowser([{ url: "https://jobs.example.test/apply", moment: "form", submitLabel: "Submit", next: 1, fields: [
+      field("v", "Veteran status", { kind: "combobox", inputType: "combobox", required: true, qclass: "eeo" }),
+    ] }, { url: "https://jobs.example.test/done", moment: "confirmation" }]);
+    const { last } = await run(browser);
+    expect(browser.items).toEqual([{ fieldId: "v", value: "", eeoDecline: true }]);
+    expect(last.state).toBe("done");
+  });
+
+  it("repeating sections: fills Work Experience / Education from the profile and counts the results", async () => {
+    const browser = new FakeBrowser([{ url: "https://jobs.example.test/apply", moment: "form", submitLabel: "Submit", next: 1, sections: { experience: 0, education: 1 },
+      fields: [field("q-email", "Email", { inputType: "email" })] }, { url: "https://jobs.example.test/done", moment: "confirmation" }]);
+    const s = setup(browser);
+    await s.controller.start(7); await s.controller.whenIdle();
+    const last = (s.local.data[AUTOPILOT_RUNS_KEY] as AutopilotRun[])[0];
+    expect(browser.entries).toEqual({ experience: 1, education: 1 }); // sample profile: one role, one school; no websites section
+    expect(last.filled).toBe(1 + 2 + 2);
+    expect(last.events.some((e) => /experience: 2 field\(s\) filled, 1 entry added, 1 left for you/.test(e.note))).toBe(true);
+    expect(last.state).toBe("done");
   });
 
   it("required open question with no answer → required_unanswered", async () => {

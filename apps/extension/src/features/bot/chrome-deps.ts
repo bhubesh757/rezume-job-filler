@@ -10,7 +10,7 @@ import type { ResumeVersion } from "../library/types";
 import { loadProfile } from "../resume/storage";
 import type { AutopilotRun, MomentResult, SubmitResult } from "./contracts";
 import type { BotField } from "./classify";
-import { NoAccessError, type BotDeps, type FillOutcome, type Notice, type PagePort, type ScanResult, type StorageArea } from "./runner";
+import { NoAccessError, type BotDeps, type EntriesResult, type FillOutcome, type Notice, type PagePort, type ScanResult, type StorageArea } from "./runner";
 import { loadAutopilotSettings } from "./store";
 import { scannedFileFields } from "../autofill/chrome-api";
 
@@ -69,6 +69,10 @@ export function createPagePort(rawCall: PageCall): PagePort {
       return Array.isArray(r?.results) ? (r!.results as FillOutcome[]) : items.map((i) => ({ fieldId: i.fieldId, ok: false, reason: "The page did not respond." }));
     },
     async finish(tabId) { await call(tabId, "RJF_FINISH_FILL"); },
+    async fillEntries(tabId, section, entries) {
+      const r = await call(tabId, "RJF_FILL_ENTRIES", { section, entries });
+      return { ok: r?.ok === true, added: typeof r?.added === "number" ? r.added : 0, results: Array.isArray(r?.results) ? r!.results as EntriesResult["results"] : [], reason: str(r?.reason) };
+    },
     async attach(tabId, fieldId, file) {
       const r = await call(tabId, "RJF_ATTACH_RESUME", { fieldId, file });
       return r?.ok === true ? { ok: true, attachedName: str(r.attachedName) } : { ok: false, manual: true, reason: str(r?.reason) ?? str(r?.error) ?? "The page did not confirm the file." };

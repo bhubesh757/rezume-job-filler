@@ -24,6 +24,8 @@ export interface PageFeatures {
   buttons: string[];
   /** Controls that open an application from a posting ("Apply now"). */
   applyEntries: string[];
+  /** Apply doors the engine never presses ("1-Click Apply", "Apply with Indeed"): still a posting. */
+  riskyApplyEntries?: string[];
   /** Submit-like controls (classifyNavButton === "submit", minus one-click/profile-sharing apply doors). */
   submitLabels: string[];
   /** Next/Continue controls. */
@@ -160,6 +162,11 @@ export function classifyMoment(f: PageFeatures): MomentVerdict {
   if (f.applyEntries.length) {
     signals.push(`apply: ${f.applyEntries[0]}`);
     return say("posting", "high");
+  }
+
+  if (f.riskyApplyEntries?.length && fillable === 0) {
+    signals.push(`apply (not pressed automatically): ${f.riskyApplyEntries[0]}`);
+    return say("posting", "medium");
   }
 
   if (f.mailtoLinks > 0 && EMAIL_APPLY.test(text)) {

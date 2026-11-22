@@ -167,7 +167,7 @@ const RULES: Rule[] = [
   { key: "firstName", text: /\b(first|given|fore)\s*name\b|^first\b/i, attr: /first.?name|given.?name|\bf_?name\b|firstname/i, autocomplete: ["given-name"], not: PERSON_ELSE },
   { key: "lastName", text: /\b(last|family)\s*name\b|surname/i, attr: /last.?name|family.?name|surname|\bl_?name\b|lastname/i, autocomplete: ["family-name"], not: PERSON_ELSE },
   { key: "fullName", text: /\bfull\s*name\b|^\s*(your\s+)?name\b|applicant'?s? name|candidate'?s? name|legal name/i, attr: /full.?name|^name$|applicant.?name|candidate.?name/i, autocomplete: ["name"], not: PERSON_ELSE },
-  { key: "phone", text: /phone|mobile|\bcell\b|telephone|\btel\b|contact number|whats\s*app/i, attr: /phone|mobile|\btel\b|cell/i, autocomplete: ["tel", "tel-national"], types: ["tel"], not: /(?<!(with|incl\w*|plus|and)\s+(the\s+|your\s+|a\s+)?)\b(country|dial|area)[ -]?code\b|extension|\bext\b|referen|referr|emergency|fax/i },
+  { key: "phone", text: /phone|mobile|\bcell\b|telephone|\btel\b|contact number|whats\s*app/i, attr: /phone|mobile|\btel\b|cell/i, autocomplete: ["tel", "tel-national"], types: ["tel"], not: /(?<!(with|incl\w*|plus|and)\s+(the\s+|your\s+|a\s+)?)\b(country|dial|area)[ -]?code\b|extension|\bext\b|referen|referr|emergency|fax|device|phone type|type of (phone|number)|number type/i },
   { key: "linkedin", text: /linked\s*-?in/i, attr: /linked.?in/i },
   { key: "github", text: /git\s*hub/i, attr: /github/i },
   { key: "website", text: /website|portfolio|personal (site|url|page|link)|home\s*page|\bblog\b/i, attr: /website|portfolio|homepage|personal.?url/i, autocomplete: ["url"], not: /company website|employer|\bother\b|additional|another|linked\s*-?in|git\s*hub/i },

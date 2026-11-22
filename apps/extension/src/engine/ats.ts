@@ -32,7 +32,7 @@ const HOSTS: Array<[AtsSystem, RegExp]> = [
 export const ATS_MARKERS: Array<[AtsSystem, string]> = [
   ["workday", "[data-automation-id='jobPostingHeader'], [data-automation-id='applyManually'], [data-automation-id='bottom-navigation-next-button'], [data-automation-id='pageFooterNextButton'], [data-uxi-widget-type], [data-automation-id='wd-Popup']"],
   ["greenhouse", "#grnhse_app, iframe#grnhse_iframe, #application_form[action*='greenhouse'], [data-provides='greenhouse'], .application--form [class*='greenhouse']"],
-  ["lever", ".lever-application-form, form[action*='lever.co'], .posting-apply [data-qa='btn-apply'], #lever-jobs-container"],
+  ["lever", ".lever-application-form, form[action*='lever.co'], .posting-apply [data-qa='btn-apply'], #lever-jobs-container, .postings-btn, .posting-headline, form.application-form, .application-question, .application-confirmation"],
   ["ashby", "#ashby_embed, [class*='ashby-application-form'], [class*='_ashby'], iframe[src*='ashbyhq.com']"],
   ["smartrecruiters", "oc-oneclick-form, spl-form-element, [class*='smartrecruiters'], iframe[src*='smartrecruiters.com']"],
   ["icims", "#icims_content_iframe, iframe[src*='icims.com'], [class*='iCIMS_']"],

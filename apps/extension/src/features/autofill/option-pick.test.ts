@@ -47,3 +47,15 @@ describe("no meaning-changing partial matches (v0.8 QA defects)", () => {
     expect(pickOption(["CA - Canada", "US - United States"], "Canada")).toEqual({ index: 0 });
   });
 });
+
+import { canonPlace } from "./option-pick";
+describe("places with abbreviations", () => {
+  it("matches state and country abbreviations, refusing ambiguity", () => {
+    expect(canonPlace("Austin, TX, USA")).toBe("austin, texas, united states");
+    const opts = ["Austin, Texas, United States", "Austin, Minnesota, United States", "Boston, Massachusetts, United States"];
+    expect(pickOption(opts, "Austin, TX, United States")).toEqual({ index: 0 });
+    expect(pickOption(opts, "Austin, MN")).toEqual({ index: 1 });
+    expect(pickOption(["Portland, Oregon, United States", "Portland, Oregon, US"], "Portland, OR")).toEqual({ index: 0 });
+    expect(pickOption(["Springfield, Illinois", "Springfield, Missouri"], "Springfield, United States")).toBeUndefined();
+  });
+});

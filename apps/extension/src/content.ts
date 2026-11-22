@@ -53,6 +53,8 @@ type Field = {
   segments?: Segment[];
   /** Workday-style multi-select prompt: `element` is the search input, this is the widget container. */
   prompt?: HTMLElement;
+  /** ARIA radio group (role=radiogroup of role=radio buttons, e.g. Ashby yes/no): `element` is the group. */
+  aria?: HTMLElement[];
 };
 type StyleSnapshot = { outline: string; outlineOffset: string; boxShadow: string };
 type OriginalValue = { value: string; filledValue: string; checkedId?: string; selectIndex?: number; checked?: boolean[] };
@@ -230,6 +232,18 @@ function optionText(input: HTMLInputElement): string {
 }
 
 function excluded(signal: string): boolean { return EXCLUDED.test(signal); }
+
+// Radio groups are native radios (field.group) or ARIA radios (field.aria); these read both.
+const ariaChecked = (el: Element) => el.getAttribute("aria-checked") === "true";
+const ariaOptionText = (el: Element) => squash(el.getAttribute("aria-label") || el.textContent);
+function radioFirst(field: Field): HTMLElement { return field.aria ? field.element as HTMLElement : field.group![0]; }
+function radioQuestion(field: Field): string { return field.aria ? labelFor(field.element).question : groupQuestion(field.group!); }
+function radioChecked(field: Field): string {
+  if (field.aria) { const c = field.aria.find(ariaChecked); return c ? ariaOptionText(c) : ""; }
+  const checked = field.group!.find((g) => g.checked); return checked ? optionText(checked) : "";
+}
+const radioTexts = (field: Field) => (field.aria ? field.aria.map(ariaOptionText) : field.group!.map(optionText));
+const radioRequired = (field: Field) => (field.aria ? field.element.getAttribute("aria-required") === "true" : field.group!.some((g) => g.required));
 
 function fieldId(el: Element): string {
   const existing = state.ids.get(el);
@@ -701,7 +715,7 @@ async function chooseFromMenu(fieldId: string, start: HTMLElement, value: string
 }
 
 function currentValue(field: Field): string {
-  if (field.kind === "radio") { const checked = field.group!.find((g) => g.checked); return checked ? optionText(checked) : ""; }
+  if (field.kind === "radio") return radioChecked(field);
   if (field.kind === "checkbox") {
     const boxes = boxesOf(field);
     return boxes.length > 1 ? boxes.filter((g) => g.checked).map(optionText).join("; ") : boxes[0].checked ? "checked" : "";
@@ -722,6 +736,14 @@ async function writeField(fieldId: string, field: Field, value: string, key?: Ch
     const chosen = await choosePrompt(field, value);
     const box = field.prompt;
     return { expected: chosen, check: () => chosen.split("; ").every((c) => promptShows(box, c)) };
+  }
+  if (field.kind === "radio" && field.aria) {
+    const target = normalize(value);
+    const opts = field.aria;
+    const choice = opts.find((o) => normalize(ariaOptionText(o)) === target) ?? opts.find((o) => normalize(o.getAttribute("data-value") ?? o.getAttribute("data-v") ?? o.getAttribute("value") ?? "") === target);
+    if (!choice) throw new Error("No matching choice was found.");
+    if (!ariaChecked(choice)) { if (isSubmitLike(choice)) throw new Error("This choice is a submit button; choose it yourself."); pointerClick(choice); }
+    return { expected: ariaOptionText(choice), check: () => ariaChecked(choice) };
   }
   if (field.kind === "radio") {
     const target = normalize(value);
@@ -1021,6 +1043,16 @@ function restoreBoxes(field: Field, checked: boolean[]) {
 
 // ----- discovery -----
 
+/** The role=radio options of an ARIA radio group (none when it holds native radios). */
+function ariaRadios(holder: HTMLElement): HTMLElement[] {
+  if (holder.querySelector("input[type=radio]")) return [];
+  return Array.from(holder.querySelectorAll<HTMLElement>("[role=radio]")).filter((o) => isVisible(o) && o.getAttribute("aria-disabled") !== "true" && !(o as HTMLButtonElement).disabled);
+}
+/** A label element (aria-labelledby) marked required by class (".req", "required"). */
+function labelledByRequired(el: Element): boolean {
+  return (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean).some((id) => { const n = byIdIn(el, id); return Boolean(n && (n.matches(".req, [class*='required' i]") || /\*\s*$/.test(n.textContent ?? ""))); });
+}
+
 function scan(guarded = true): Descriptor[] {
   clearHighlights();
   state.fields.clear();
@@ -1119,6 +1151,26 @@ function discover(scopes: ParentNode[], guarded: boolean): Descriptor[] {
       out.push({ id, label, question, context: contextFor(box), inputType: "combobox", kind: "combobox",
         required: box.getAttribute("aria-required") === "true" || /\*\s*$/.test(question),
         options: comboboxOptions(box), hasValue: Boolean(shownValue(box)), ...verdictProps(verdict) });
+    }
+  }
+
+  // ARIA radio groups: role=radio buttons (no native radios inside), e.g. yes/no toggles.
+  for (const scope of scopes) {
+    for (const holder of Array.from(scope.querySelectorAll<HTMLElement>("[role=radiogroup]"))) {
+      const options = ariaRadios(holder);
+      if (!options.length || !isVisible(holder) || holder.getAttribute("aria-disabled") === "true") continue;
+      const { label, question } = labelFor(holder);
+      const signal = `radio ${question} ${label} ${options.map(ariaOptionText).join(" ")}`;
+      const verdict = verdictFor(`${question} ${label}`, "radio");
+      if (verdict.qclass === "secret" || (!guarded && excluded(signal))) continue;
+      const v = verdict.qclass === "normal" && excluded(signal) ? { qclass: "sensitive" as QuestionClass } : verdict;
+      const id = fieldId(holder);
+      state.fields.set(id, { kind: "radio", element: holder, aria: options });
+      out.push({
+        id, label: label || question, question, context: contextFor(holder), inputType: "radio", kind: "radio",
+        required: holder.getAttribute("aria-required") === "true" || /\*\s*$/.test(question) || Boolean(holder.closest(".req, [class*='required' i]")) || Boolean(labelledByRequired(holder)),
+        options: options.map(ariaOptionText), hasValue: options.some(ariaChecked), ...verdictProps(v),
+      });
     }
   }
 
@@ -1394,16 +1446,20 @@ const undoCount = () => state.originals.size + (state.attached?.size ?? 0);
 type FillItem = { fieldId: string; value: string; key?: string; decline?: boolean; eeoDecline?: boolean };
 
 /** The element that stands for a field on screen (first radio / box of a group, or the control). */
-const anchorElement = (field: Field): HTMLElement => (field.kind === "radio" ? field.group![0] : field.element) as HTMLElement;
+const anchorElement = (field: Field): HTMLElement => (field.kind === "radio" ? radioFirst(field) : field.element) as HTMLElement;
 function fieldShown(field: Field): boolean {
-  if (field.kind === "radio") return isVisible(field.group![0]);
+  if (field.kind === "radio") return isVisible(radioFirst(field));
   if (field.kind === "checkbox") return boxVisible(field.element as HTMLInputElement);
   return isVisible(field.element);
 }
 
 /** Puts a field back to a value read with currentValue() before a write (best effort). */
 async function restoreValue(fieldId: string, field: Field, original: OriginalValue) {
-  if (field.kind === "radio") {
+  if (field.kind === "radio" && field.aria) {
+    const previous = field.aria.find((o) => ariaOptionText(o) === original.value);
+    if (previous && !ariaChecked(previous)) pointerClick(previous);
+    else if (!previous) throw new Error(`${radioQuestion(field).slice(0, 60) || "This question"} can't be cleared automatically — change it yourself if needed.`);
+  } else if (field.kind === "radio") {
     const previous = field.group!.find((g) => g.value === original.checkedId);
     if (previous) previous.click(); else field.group!.forEach((g) => { g.checked = false; g.dispatchEvent(new Event("change", { bubbles: true })); });
   } else if (field.kind === "checkbox") restoreBoxes(field, original.checked ?? []);
@@ -1418,7 +1474,7 @@ async function restoreValue(fieldId: string, field: Field, original: OriginalVal
 
 /** The choices a question offers, for picking its "decline to answer" option. Opens a custom dropdown to read them. */
 async function choicesOf(fieldId: string, field: Field): Promise<string[]> {
-  if (field.kind === "radio") return field.group!.map(optionText);
+  if (field.kind === "radio") return radioTexts(field);
   if (field.kind === "checkbox") return boxesOf(field).map(optionText);
   if (isSelect(field.element)) return Array.from(field.element.options).filter((o) => o.value !== "" && !o.disabled).map((o) => squash(o.text));
   if (field.prompt) {
@@ -1461,7 +1517,7 @@ async function fill(items: FillItem[], final = true) {
     anchor.scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });
     await moveGuideTo(anchor);
     const original = currentValue(field);
-    const checkedId = field.kind === "radio" ? field.group!.find((g) => g.checked)?.value : undefined;
+    const checkedId = field.kind === "radio" && field.group ? field.group.find((g) => g.checked)?.value : undefined;
     const checked = field.kind === "checkbox" ? boxesOf(field).map((g) => g.checked) : undefined;
     const selectIndex = isSelect(field.element) ? field.element.selectedIndex : undefined;
     const before: OriginalValue = { value: original, filledValue: original, checkedId, selectIndex, checked };
@@ -1505,11 +1561,11 @@ async function fill(items: FillItem[], final = true) {
 function finishFill(results: Array<{ fieldId: string; ok: boolean }> = []) {
   removeGuide();
   const scanned = [...state.fields.entries()];
-  const next = scanned.find(([, f]) => (f.kind === "radio" ? f.group!.some((g) => g.required) : (isControl(f.element) && f.element.required) || f.element.getAttribute("aria-required") === "true") && !currentValue(f).trim());
+  const next = scanned.find(([, f]) => (f.kind === "radio" ? radioRequired(f) : (isControl(f.element) && f.element.required) || f.element.getAttribute("aria-required") === "true") && !currentValue(f).trim());
   const firstOk = results.find((r) => r.ok);
   const target = next?.[1] ?? (firstOk ? state.fields.get(firstOk.fieldId) : undefined);
-  (target?.kind === "radio" ? target.group![0] : target?.element)?.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
-  const nextLabel = next ? (next[1].kind === "radio" ? groupQuestion(next[1].group!) : labelFor(next[1].element).question) : undefined;
+  (target?.kind === "radio" ? radioFirst(target) : target?.element)?.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
+  const nextLabel = next ? (next[1].kind === "radio" ? radioQuestion(next[1]) : labelFor(next[1].element).question) : undefined;
   return { undoAvailable: undoCount(), nextRequiredLabel: nextLabel?.slice(0, 80) };
 }
 
@@ -1527,7 +1583,7 @@ function focusField(fieldId: string): boolean {
     return true;
   }
   const field = state.fields.get(fieldId);
-  const el = field ? (field.kind === "radio" ? field.group![0] : field.element) : undefined;
+  const el = field ? (field.kind === "radio" ? radioFirst(field) : field.element) : undefined;
   if (!el?.isConnected) return false;
   el.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
   const box = (field!.kind === "radio" ? el.closest("fieldset, [role=radiogroup], div") : el) as HTMLElement | null;
@@ -1575,7 +1631,7 @@ async function undo() {
 
 /** Question text for a scanned field (radio groups use their group question). */
 function questionOf(field: Field): string {
-  return (field.kind === "radio" ? groupQuestion(field.group!) : labelFor(field.element).question).replace(/\s*\*\s*$/, "").slice(0, 200);
+  return (field.kind === "radio" ? radioQuestion(field) : labelFor(field.element).question).replace(/\s*\*\s*$/, "").slice(0, 200);
 }
 
 /** Fields we filled whose value the user has since changed or cleared (compared with what we filled). */
@@ -1583,7 +1639,7 @@ function userEdits(): UserEdit[] {
   const edits: UserEdit[] = [];
   for (const [id, original] of state.originals) {
     const field = state.fields.get(id);
-    if (!field || !(field.kind === "radio" ? field.group![0] : field.element).isConnected) continue;
+    if (!field || !(field.kind === "radio" ? radioFirst(field) : field.element).isConnected) continue;
     const current = currentValue(field);
     if (normalize(current) === normalize(original.filledValue)) continue;
     const question = questionOf(field);
@@ -1682,7 +1738,7 @@ function openApplication(): OpenApplicationResult {
 function capture() {
   return [...state.fields.entries()]
     .map(([id, field]) => {
-      const question = field.kind === "radio" ? groupQuestion(field.group!) : labelFor(field.element).question;
+      const question = field.kind === "radio" ? radioQuestion(field) : labelFor(field.element).question;
       return { fieldId: id, question: question.slice(0, 200), kind: field.kind, value: currentValue(field).slice(0, 2000) };
     })
     .filter((item) => item.question && item.value.trim() && !excluded(item.question));
@@ -1695,7 +1751,7 @@ function snapshot(el: HTMLElement): StyleSnapshot { return { outline: el.style.o
 function clearHighlights() {
   for (const [id, original] of state.highlights) {
     const field = state.fields.get(id);
-    const el = (field?.kind === "radio" ? field.group![0].closest("fieldset, [role=radiogroup], div") : field?.element) as HTMLElement | null | undefined;
+    const el = (field?.kind === "radio" ? radioFirst(field).closest("fieldset, [role=radiogroup], div") : field?.element) as HTMLElement | null | undefined;
     if (el) { el.style.outline = original.outline; el.style.outlineOffset = original.outlineOffset; el.style.boxShadow = original.boxShadow; }
   }
   state.highlights.clear();
@@ -1705,7 +1761,7 @@ function highlight(items: Array<{ fieldId: string; confidence: number; selected:
   clearHighlights();
   for (const item of items) {
     const field = state.fields.get(item.fieldId);
-    const el = (field?.kind === "radio" ? field.group![0].closest("fieldset, [role=radiogroup], div") : field?.element) as HTMLElement | null | undefined;
+    const el = (field?.kind === "radio" ? radioFirst(field).closest("fieldset, [role=radiogroup], div") : field?.element) as HTMLElement | null | undefined;
     if (!el || !isVisible(el)) continue;
     state.highlights.set(item.fieldId, snapshot(el));
     const strong = item.confidence >= 0.9 && item.selected;
@@ -1801,7 +1857,7 @@ let badgeFrame = 0;
 function anchorOf(fieldId: string): HTMLElement | undefined {
   const field = state.fields.get(fieldId);
   if (!field) return undefined;
-  const el = (field.kind === "radio" ? field.group![0].closest("fieldset, [role=radiogroup], div") : field.element) as HTMLElement | null;
+  const el = (field.kind === "radio" ? radioFirst(field).closest("fieldset, [role=radiogroup], div") : field.element) as HTMLElement | null;
   return el && el.isConnected ? (isVisible(el) ? el : containerOf(el) as HTMLElement) : undefined;
 }
 function placeBadges() {
@@ -1951,7 +2007,8 @@ function captchaVisible(): boolean {
   for (const root of roots()) {
     for (const frame of Array.from(root.querySelectorAll<HTMLIFrameElement>("iframe"))) {
       const src = frame.getAttribute("src") ?? "";
-      if (!CAPTCHA_FRAME.test(src) || /size=invisible/i.test(src) || frame.closest(".grecaptcha-badge")) continue;
+      const title = frame.getAttribute("title") ?? "";
+      if (!(CAPTCHA_FRAME.test(src) || /captcha|security challenge|bot check/i.test(title)) || /size=invisible/i.test(src) || frame.closest(".grecaptcha-badge")) continue;
       if (!isVisible(frame)) continue;
       const r = frame.getBoundingClientRect();
       if (r.width >= 60 && r.height >= 50 && r.bottom > 0 && r.right > 0) return true;
@@ -2063,6 +2120,14 @@ function readPage(): PageRead {
       if (isRequiredControl(box, () => labelFor(box).question)) need(!shownValue(box), () => labelFor(box).question);
     }
   }
+  for (const root of roots()) {
+    for (const holder of Array.from(root.querySelectorAll<HTMLElement>("[role=radiogroup]"))) {
+      const options = ariaRadios(holder);
+      if (!options.length || holder.closest(OUR_UI) || !isVisible(holder)) continue;
+      inputs += 1; fieldKeys.push(fieldId(holder));
+      if (holder.getAttribute("aria-required") === "true" || labelledByRequired(holder)) need(!options.some(ariaChecked), () => labelFor(holder).question);
+    }
+  }
   if (singleChar.length >= 4) otpInputs += singleChar.length;
   else for (const el of singleChar) { inputs += 1; textInputs += 1; fieldKeys.push(fieldId(el)); if (isRequiredControl(el, () => labelFor(el).question)) need(!el.value.trim(), () => labelFor(el).question); }
   for (const group of radios.values()) {
@@ -2072,6 +2137,7 @@ function readPage(): PageRead {
 
   const controls = clickables().filter((c) => !c.el.closest(BANNER_UI));
   const applyEntries: string[] = [];
+  const riskyApply: string[] = [];
   const submits: Clickable[] = [];
   const nexts: Clickable[] = [];
   const buttons: string[] = [];
@@ -2080,6 +2146,7 @@ function readPage(): PageRead {
     if (buttons.length < 60) buttons.push(c.text);
     const entry = classifyApplyEntry(c.text);
     if (entry === "open" && !c.submitsForm) { applyEntries.push(c.text); continue; }
+    if (entry === "risky" && !c.submitsForm && /\b(one|1)[ -]?click\b|\b(quick|instant|express) apply\b|\bapply (with|using|via)\b/i.test(c.text)) { riskyApply.push(c.text); continue; }
     if (c.isLink) continue;
     const nav = classifyNavButton(c.text);
     if (nav === "submit" && !NOT_A_SUBMIT.test(c.text)) {
@@ -2105,7 +2172,7 @@ function readPage(): PageRead {
   const { ats, via } = detectAts({ host: location.hostname, path: `${location.pathname}${location.search}`, embedHosts: [...embedHosts].filter((h) => h !== location.hostname), markers });
   const features: PageFeatures = {
     url: location.href, title: document.title, headings, text, inputs, textInputs, passwordInputs, confirmPassword, otpInputs,
-    captcha: captchaVisible(), buttons, applyEntries, submitLabels: submits.map((s) => s.text), nextLabels: nexts.map((n) => n.text),
+    captcha: captchaVisible(), buttons, applyEntries, riskyApplyEntries: riskyApply, submitLabels: submits.map((s) => s.text), nextLabels: nexts.map((n) => n.text),
     mailtoLinks: mailto, fileInputs,
   };
   return {
@@ -2219,7 +2286,8 @@ async function submitPage(request: { gateToken?: unknown; expectLabel?: unknown 
       await pause(300);
       const elapsed = Date.now() - start;
       if (unloading) return { ok: true, outcome: "navigated_unconfirmed", pressed, reason: "The page is loading a new document; read its moment to confirm.", gateToken: token, checks };
-      const final = elapsed >= 15000;
+      // Answer well within the caller's own timeout (the background waits ~12 s).
+      const final = elapsed >= 9500;
       const judged = judgeSubmit(before, snapshotPage(), elapsed, final);
       if (judged) {
         const ok = judged.outcome === "confirmed" || judged.outcome === "step_advanced" || judged.outcome === "navigated_unconfirmed";

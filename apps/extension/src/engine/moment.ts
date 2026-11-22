@@ -24,6 +24,8 @@ export interface PageFeatures {
   buttons: string[];
   /** Controls that open an application from a posting ("Apply now"). */
   applyEntries: string[];
+  /** Apply doors the engine never presses ("1-Click Apply", "Apply with Indeed"): still a posting. */
+  riskyApplyEntries?: string[];
   /** Submit-like controls (classifyNavButton === "submit", minus one-click/profile-sharing apply doors). */
   submitLabels: string[];
   /** Next/Continue controls. */
@@ -38,7 +40,7 @@ export interface MomentVerdict { moment: PageMoment; confidence: "high" | "mediu
 const squash = (s: string) => (s ?? "").normalize("NFKC").replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
 const lower = (s: string) => squash(s).toLowerCase();
 
-export const CONFIRMATION_TEXT = /thank(s| you) for (applying|your (application|submission)|submitting)|application (has been |was |is )?(successfully )?(received|submitted|sent|complete(d)?)|we('ve| have) (successfully )?received your application|successfully (applied|submitted)|your application (is|has been) (in|on its way|submitted|received)|application submitted|you('ve| have) (successfully )?applied|submission (was )?successful/i;
+export const CONFIRMATION_TEXT = /thank(s| you) for (applying|your (application|submission)|submitting)|application (has been |was |is )?(successfully )?(received|submitted|sent|complete(d)?)|we('ve| have) (successfully )?received your application|successfully (applied|submitted)|your application (is|has been) (in|on its way|submitted|received)|application submitted|you('ve| have) (successfully )?applied|submission (was )?successful|your application\b[^.!?]{0,80}\b(has been|was|is) (successfully )?(received|submitted|sent)|we (have )?received your application/i;
 export const CONFIRMATION_URL = /(thank-?you|thanks|confirmation|application-?(submitted|complete|received|success)|apply-?success|\/success(\/|$|\?)|submitted(\/|$|\?))/i;
 const CLOSED_TEXT = /no longer (accepting|available|open|active)|(job|position|posting|role|requisition|vacancy) (has been |is |was )?(closed|filled|expired|removed)|(posting|job|listing) (has )?expired|this (job|position|role|opening) (is|has been) (no longer|closed|filled)|applications? (are |is )?(now )?closed|not accepting applications|the page you (are looking for|requested) (does not|doesn't) exist|job not found/i;
 const EMAIL_APPLY = /(apply|applications?) (by|via) e-?mail|e-?mail (your|a|the) (cv|resume|résumé|application)|send (your|a|the) (cv|resume|résumé|application)( and [\w ]+)? to|forward your (cv|resume)/i;
@@ -160,6 +162,11 @@ export function classifyMoment(f: PageFeatures): MomentVerdict {
   if (f.applyEntries.length) {
     signals.push(`apply: ${f.applyEntries[0]}`);
     return say("posting", "high");
+  }
+
+  if (f.riskyApplyEntries?.length && fillable === 0) {
+    signals.push(`apply (not pressed automatically): ${f.riskyApplyEntries[0]}`);
+    return say("posting", "medium");
   }
 
   if (f.mailtoLinks > 0 && EMAIL_APPLY.test(text)) {

@@ -23,3 +23,10 @@ describe("mapFields and guarded questions", () => {
     expect(mapFields([field({ kind: "checkbox", inputType: "checkbox" })], profile as never).candidates).toHaveLength(0);
   });
 });
+
+describe("phone device type", () => {
+  it("is not the phone number", () => {
+    const f = { id: "d", label: "Phone Device Type", question: "Phone Device Type", inputType: "combobox", kind: "combobox" as const, required: true, hasValue: false, options: ["Home", "Mobile", "Work"] };
+    expect(mapFields([f], profile as never).candidates.find((c) => c.fieldId === "d")?.value ?? "").not.toMatch(/555/);
+  });
+});

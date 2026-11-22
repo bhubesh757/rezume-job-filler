@@ -82,6 +82,19 @@ export function boundaryMatch(o: string, v: string): boolean {
 
 const countryFamily = (v: string) => COUNTRY_ALIASES.find((names) => names.includes(v));
 
+/**
+ * A place written the same way however it is abbreviated: each comma part that is a US state code becomes the
+ * state name, each country alias becomes its first name. "Austin, TX, USA" → "austin, texas, united states".
+ */
+export function canonPlace(text: string): string {
+  return norm(text).split(/\s*,\s*/).map((part) => {
+    const p = part.replace(/\.$/, "");
+    const state = US_STATES[p.toUpperCase()];
+    if (state && p.length === 2) return norm(state);
+    return countryFamily(p)?.[0] ?? p;
+  }).join(", ");
+}
+
 /** Text worth typing into a searchable dropdown, most specific first; "" (show everything) last. */
 export function searchTerms(value: string, key?: ChoiceKey): string[] {
   const v = value.trim();
@@ -132,6 +145,15 @@ export function pickOption(texts: string[], value: string, key?: ChoiceKey): Pic
       return [];
     },
     () => (/^(yes|no)\b/.test(v) ? where((o) => o.split(/\W/)[0] === v.split(/\W/)[0]) : []),
+    // Places with abbreviated parts ("Austin, TX" ↔ "Austin, Texas, United States"): the same place, written out.
+    () => {
+      if (!v.includes(",")) return [];
+      const cv = canonPlace(value);
+      const same = where((o) => canonPlace(o) === cv);
+      const hits = same.length ? same : all.filter((i) => boundaryMatch(canonPlace(texts[i]), cv));
+      // Options that are the same place written differently are one answer.
+      return new Set(hits.map((i) => canonPlace(texts[i]))).size === 1 ? hits.slice(0, 1) : hits;
+    },
     () => (v.length >= 2 ? where((o) => boundaryMatch(o, v)) : []),
   ];
   for (const strategy of strategies) {

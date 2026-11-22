@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Application - Synthetic Workday-like tenant</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 24px; }
+  [data-automation-id^="formField"] { margin: 12px 0; }
+  label { display: block; font-weight: 600; }
+  .popup { position: absolute; background: #fff; border: 1px solid #999; min-width: 220px; z-index: 10; }
+  .popup [data-automation-id="promptOption"], .popup [role=option] { padding: 4px 8px; cursor: pointer; }
+  [data-automation-id="dateInputWrapper"] input { width: 40px; }
+</style>
+</head>
+<body>
+<!-- Synthetic page modelled on Workday's markup (data-automation-id). Fictional data only. -->
+<div data-automation-id="progressBar">current step 2 of 5</div>
+<h2 data-automation-id="pageHeaderText">My Information</h2>
+<div data-automation-id="applyFlowPage">
+  <div data-automation-id="formField-legalNameSection_firstName">
+    <label for="input-1">First Name<abbr title="required">*</abbr></label>
+    <input id="input-1" type="text" data-automation-id="legalNameSection_firstName" aria-required="true">
+  </div>
+  <div data-automation-id="formField-legalNameSection_lastName">
+    <label for="input-2">Last Name<abbr title="required">*</abbr></label>
+    <input id="input-2" type="text" data-automation-id="legalNameSection_lastName" aria-required="true">
+  </div>
+  <div data-automation-id="formField-countryDropdown">
+    <label for="input-3">Country<abbr title="required">*</abbr></label>
+    <button id="input-3" type="button" aria-haspopup="listbox" data-automation-id="countryDropdown" aria-label="Country Select One Required" aria-required="true">Select One</button>
+    <input type="hidden" id="country-value">
+  </div>
+  <div data-automation-id="formField-source">
+    <label id="source-label">How Did You Hear About Us?<abbr title="required">*</abbr></label>
+    <div data-automation-id="multiSelectContainer">
+      <ul data-automation-id="selectedItemList" role="listbox" aria-labelledby="source-label"></ul>
+      <div data-automation-id="multiselectInputContainer">
+        <input id="input-4" type="text" data-automation-id="searchBox" placeholder="Search" aria-labelledby="source-label" aria-required="true">
+      </div>
+    </div>
+  </div>
+  <div data-automation-id="formField-startDate">
+    <label for="start-date-group">Available Start Date<abbr title="required">*</abbr></label>
+    <div data-automation-id="dateInputWrapper" id="start-date-group" role="group">
+      <input type="text" role="spinbutton" data-automation-id="dateSectionMonth-input" aria-label="Month" aria-required="true">
+      <input type="text" role="spinbutton" data-automation-id="dateSectionDay-input" aria-label="Day" aria-required="true">
+      <input type="text" role="spinbutton" data-automation-id="dateSectionYear-input" aria-label="Year" aria-required="true">
+    </div>
+  </div>
+  <fieldset data-automation-id="formField-previousWorker">
+    <legend>Have you previously worked for this company?<abbr>*</abbr></legend>
+    <label><input type="radio" name="previousWorker" value="true" required> Yes</label>
+    <label><input type="radio" name="previousWorker" value="false" required> No</label>
+  </fieldset>
+  <div data-automation-id="formField-privacy">
+    <input type="checkbox" id="privacy" data-automation-id="agreementCheckbox" required>
+    <label for="privacy">I have read and agree to the Privacy Notice</label>
+  </div>
+  <div data-automation-id="formField-alerts">
+    <input type="checkbox" id="alerts">
+    <label for="alerts">Send me job alerts for similar positions</label>
+  </div>
+</div>
+<div data-automation-id="pageFooter">
+  <button type="button" data-automation-id="bottom-navigation-back-button">Back</button>
+  <button type="button" data-automation-id="bottom-navigation-next-button" id="next">Save and Continue</button>
+</div>
+<script>
+  window.__clicks = [];
+  document.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) window.__clicks.push(b.textContent.trim()); }, true);
+  const close = () => document.querySelectorAll(".popup").forEach((p) => p.remove());
+  const place = (popup, anchor) => { const r = anchor.getBoundingClientRect(); popup.style.left = r.left + scrollX + "px"; popup.style.top = r.bottom + scrollY + "px"; document.body.appendChild(popup); };
+
+  // Listbox button (portal menu, no aria-controls).
+  const country = document.getElementById("input-3");
+  country.addEventListener("click", () => {
+    if (document.querySelector(".popup[data-for=country]")) { close(); return; }
+    close();
+    setTimeout(() => {
+      const list = document.createElement("div");
+      list.className = "popup"; list.dataset.for = "country"; list.setAttribute("role", "listbox");
+      for (const name of ["Australia", "Canada", "India", "United Kingdom", "United States of America"]) {
+        const o = document.createElement("div"); o.setAttribute("role", "option"); o.textContent = name;
+        o.addEventListener("click", () => { country.textContent = name; document.getElementById("country-value").value = name; close(); });
+        list.appendChild(o);
+      }
+      place(list, country);
+      country.setAttribute("aria-expanded", "true");
+    }, 150);
+  });
+
+  // Prompt (search + categories).
+  const TREE = { "Job Board": ["Indeed", "Glassdoor"], "Social Media": ["LinkedIn", "Twitter / X"], "Referral": ["Employee Referral"] };
+  const search = document.getElementById("input-4");
+  const chips = document.querySelector("[data-automation-id=selectedItemList]");
+  function showOptions(names, isCategory) {
+    close();
+    const list = document.createElement("div");
+    list.className = "popup"; list.dataset.automationId = "activeListContainer";
+    list.setAttribute("data-automation-id", "activeListContainer");
+    for (const name of names) {
+      const row = document.createElement("div");
+      row.setAttribute("data-automation-id", "menuItem");
+      const opt = document.createElement("div");
+      opt.setAttribute("data-automation-id", "promptOption"); opt.setAttribute("data-automation-label", name); opt.textContent = name + (isCategory ? " ›" : "");
+      row.appendChild(opt);
+      row.addEventListener("click", () => {
+        if (isCategory) { setTimeout(() => showOptions(TREE[name], false), 120); return; }
+        const li = document.createElement("li"); li.setAttribute("data-automation-id", "selectedItem");
+        const p = document.createElement("div"); p.setAttribute("data-automation-id", "promptOption"); p.setAttribute("data-automation-label", name); p.textContent = name;
+        const del = document.createElement("button"); del.type = "button"; del.setAttribute("data-automation-id", "DELETE_charm"); del.setAttribute("aria-label", "Remove " + name); del.textContent = "×";
+        del.addEventListener("click", () => li.remove());
+        li.append(p, del); chips.appendChild(li); close(); search.value = "";
+      });
+      list.appendChild(row);
+    }
+    place(list, search);
+  }
+  search.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const q = search.value.trim().toLowerCase();
+      const leaves = Object.values(TREE).flat().filter((n) => n.toLowerCase().includes(q));
+      setTimeout(() => (q ? showOptions(leaves.length ? leaves : ["No Items."], false) : showOptions(Object.keys(TREE), true)), 200);
+    } else if (e.key === "ArrowDown") setTimeout(() => showOptions(Object.keys(TREE), true), 150);
+    else if (e.key === "Escape") close();
+  });
+  search.addEventListener("click", () => setTimeout(() => showOptions(Object.keys(TREE), true), 150));
+
+  // Date boxes that only take typed digits (the widget owns its value; programmatic values are re-rendered away).
+  for (const box of document.querySelectorAll("[data-automation-id=dateInputWrapper] input")) {
+    const max = box.getAttribute("aria-label") === "Year" ? 4 : 2;
+    let state = "";
+    box.addEventListener("keydown", (e) => {
+      if (/^\d$/.test(e.key)) { e.preventDefault(); state = (state + e.key).slice(-max); box.value = state; }
+      else if (e.key === "Backspace") { e.preventDefault(); state = state.slice(0, -1); box.value = state; }
+    });
+    box.addEventListener("input", (e) => { if (e.inputType === "deleteContentBackward" && box.value === "") state = ""; box.value = state; });
+  }
+
+  window.__engineTest = async ({ call, sleep }) => {
+    const rows = [];
+    const check = (name, pass, got) => rows.push({ name, pass: Boolean(pass), got });
+    let m = await call({ type: "RJF_PAGE_MOMENT" });
+    check("moment is form", m.moment === "form", m.moment);
+    check("ats is workday", m.ats === "workday", m.ats);
+    check("step 2 of 5", m.step?.index === 2 && m.step?.total === 5, m.step);
+    check("no submit control on a Next page", m.submitLabel === undefined, m.submitLabel);
+    check("required empty counted", m.counts.requiredEmpty >= 6, m.counts);
+
+    const plain = await call({ type: "RJF_SCAN_PAGE", reveal: false });
+    check("default scan lists no checkbox", !plain.fields.some((f) => f.kind === "checkbox"), plain.fields.map((f) => f.kind));
+    const scan = await call({ type: "RJF_SCAN_PAGE", reveal: false, includeGuarded: true });
+    const by = (re) => scan.fields.find((f) => re.test(f.question || f.label));
+    const first = by(/^first name/i), countryF = by(/^country/i), source = by(/hear about/i), date = by(/start date/i), worked = by(/previously worked/i), privacy = by(/privacy/i), alerts = by(/job alerts/i);
+    check("fields found", first && countryF && source && date && worked && privacy && alerts, scan.fields.map((f) => `${f.kind}:${f.question}`));
+    check("country question is the label", countryF?.question === "Country*", countryF?.question);
+    check("prompt is a multi combobox", source?.kind === "combobox" && source?.multi === true, source);
+    check("segmented date", date?.inputType === "date" && date?.dateFormat === "MM/DD/YYYY" && date?.required, date);
+    check("privacy is a dataProcessing declaration", privacy?.qclass === "declaration" && privacy?.declaration === "dataProcessing", privacy);
+    check("alerts is marketing", alerts?.qclass === "marketing" && alerts?.declaration === "marketing", alerts);
+    check("names are normal", first?.qclass === "normal", first?.qclass);
+
+    const fill = await call({ type: "RJF_FILL_FIELDS", final: false, fields: [
+      { fieldId: first.id, value: "Jordan" }, { fieldId: by(/^last name/i).id, value: "Avery" },
+      { fieldId: countryF.id, value: "Canada", key: "country" }, { fieldId: source.id, value: "LinkedIn" },
+      { fieldId: date.id, value: "2026-12-01" }, { fieldId: worked.id, value: "No" }, { fieldId: privacy.id, value: "checked" },
+    ] });
+    check("every fill ok", fill.results.every((r) => r.ok), fill.results);
+    check("country shows Canada", document.getElementById("input-3").textContent.trim() === "Canada", document.getElementById("input-3").textContent);
+    check("LinkedIn chip", [...chips.querySelectorAll("[data-automation-id=selectedItem]")].map((c) => c.textContent).join() === "LinkedIn×", chips.textContent);
+    const boxes = [...document.querySelectorAll("[data-automation-id=dateInputWrapper] input")].map((b) => b.value).join("/");
+    check("date typed", boxes === "12/01/2026", boxes);
+    check("privacy ticked, alerts not", document.getElementById("privacy").checked && !document.getElementById("alerts").checked);
+
+    // Category walk: a value given as a path.
+    const scan2 = await call({ type: "RJF_SCAN_PAGE", reveal: false, includeGuarded: true });
+    const src2 = scan2.fields.find((f) => /hear about/i.test(f.question));
+    const path = await call({ type: "RJF_FILL_FIELDS", final: false, fields: [{ fieldId: src2.id, value: "Referral > Employee Referral" }] });
+    check("path pick (search finds the leaf)", path.results[0]?.ok && chips.textContent.includes("Employee Referral"), path.results);
+
+    m = await call({ type: "RJF_PAGE_MOMENT" });
+    check("nothing required left", m.counts.requiredEmpty === 0, m.counts);
+
+    const undo = await call({ type: "RJF_UNDO_FIELDS" });
+    await sleep(200);
+    const after = [...document.querySelectorAll("[data-automation-id=dateInputWrapper] input")].map((b) => b.value).join("");
+    check("undo cleared date, chips, box", after === "" && !chips.children.length && !document.getElementById("privacy").checked, { after, chips: chips.textContent, undo: undo.results });
+
+    window.__clicks = [];
+    const cont = await call({ type: "RJF_CONTINUE_PAGE" });
+    check("continue presses Save and Continue", cont.ok && cont.clicked === "Save and Continue" && window.__clicks.join() === "Save and Continue", { cont, clicks: window.__clicks });
+    const sub = await call({ type: "RJF_SUBMIT_PAGE", gateToken: "t-1" });
+    check("submit refused: no submit control", sub.outcome === "refused" && !sub.ok, sub);
+    return rows;
+  };
+</script>
+</body>
+</html>

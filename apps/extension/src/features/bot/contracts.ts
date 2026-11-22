@@ -102,8 +102,11 @@ export interface MomentResult {
   errors: string[];
 }
 
-/** Panel/background → page (top frame + frames): classify the current page. */
-export interface MomentRequest { type: "RJF_PAGE_MOMENT" }
+/**
+ * Background → page (top frame): classify the current page. Response: `{ ok: true, moment: MomentResult }`.
+ * When `gateToken` is present the engine ARMS it for one RJF_SUBMIT_PAGE on the same URL within 60 s.
+ */
+export interface MomentRequest { type: "RJF_PAGE_MOMENT"; gateToken?: string }
 
 // ---------- submit (engine side) ----------
 
@@ -113,6 +116,13 @@ export interface MomentRequest { type: "RJF_PAGE_MOMENT" }
  * is shown; otherwise it refuses. `gateToken` must equal the token the background computed for this run/page.
  */
 export interface SubmitRequest { type: "RJF_SUBMIT_PAGE"; gateToken: string; expectLabel?: string }
+// Token handshake: the engine refuses unless gateToken equals the token armed by the last RJF_PAGE_MOMENT,
+// armed ≤ 60 s ago on the same location.href; the token is consumed by the press.
+//
+// RJF_FILL_FIELDS item semantics for Autopilot: a checkbox takes value "true" (tick) / "false" (untick);
+// an EEO select/radio/combobox item may carry `eeoDecline: true` to pick the decline / prefer-not-to-say option.
+// Scans report declaration/EEO/sensitive questions with `qclass` (+ `declaration` for checkboxes); secrets are
+// never fillable, and the manual panel flow never pre-selects non-"normal" classes.
 export type SubmitOutcome = "confirmed" | "step_advanced" | "validation_error" | "captcha" | "navigated_unconfirmed" | "no_change" | "refused";
 export interface SubmitResult { ok: boolean; outcome: SubmitOutcome; pressed?: string; reason?: string; errors?: string[] }
 

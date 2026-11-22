@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // End-to-end autofill tests: real page engine + matcher against every fixture in headless Chrome.
 // Usage: node apps/extension/e2e/run.mjs [filter | 01-18]   (CHROME_PATH to override the browser)
+//        node apps/extension/e2e/run.mjs autopilot [filter]   (the autopilot suite: e2e/autopilot/run.mjs)
 import { createServer } from "node:http";
 import { readFileSync, readdirSync, existsSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -10,6 +11,8 @@ import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 
 const here = dirname(fileURLToPath(import.meta.url));
+// The autopilot suite has its own runner (it exits the process when done).
+if (process.argv[2] === "autopilot" || process.argv[2] === "--autopilot") await import("./autopilot/run.mjs");
 const require = createRequire(realpathSync(join(here, "..", "node_modules", "vite", "package.json")));
 const { build } = await import(require.resolve("esbuild"));
 const bundle = await build({

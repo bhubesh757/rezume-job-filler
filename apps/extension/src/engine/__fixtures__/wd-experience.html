@@ -89,7 +89,7 @@
   window.__engineTest = async ({ call }) => {
     const rows = [];
     const check = (name, pass, got) => rows.push({ name, pass: Boolean(pass), got });
-    const m = await call({ type: "RJF_PAGE_MOMENT" });
+    const m = (await call({ type: "RJF_PAGE_MOMENT" })).moment;
     check("moment form (empty sections, Next present)", m.moment === "form" || m.moment === "unknown", m);
     const jobs = [
       { title: "Senior Engineer", company: "Northwind Test Co", location: "Austin, TX", startDate: "2021-03", endDate: "", current: "true", description: "Built web products." },

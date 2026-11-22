@@ -24,6 +24,7 @@ const TRUTH = /true|accurate|correct|complete|certify|attest|declare|affirm|fals
 const DEMOGRAPHIC_CONSENT = /demographic|self.?identif|voluntary|\beeo|diversity|ethnic|gender|disabilit|veteran/i;
 const DATA = /data|privacy|gdpr|personal information|process|retain|store|terms|policy|notice/i;
 
+const TYPED = new Set(["text", "textarea", "email", "tel", "url", "number", "date"]);
 const squash = (s: string) => (s ?? "").normalize("NFKC").replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
 
 function declarationKind(text: string): DeclarationKind {
@@ -52,7 +53,8 @@ export function classifyQuestion(text: string, kind = "text"): QuestionVerdict {
     return { qclass: "declaration", declaration: declarationKind(t) };
   }
   if (EEO.test(t)) return { qclass: "eeo" };
-  if (MARKETING.test(t)) return { qclass: "marketing", ...(box ? { declaration: "marketing" as const } : {}) };
+  // Typed fields ("Newsletter email") are answers, not opt-ins: only a choice can be a marketing opt-in.
+  if (MARKETING.test(t) && !TYPED.has(kind)) return { qclass: "marketing", ...(box ? { declaration: "marketing" as const } : {}) };
   return { qclass: "normal" };
 }
 

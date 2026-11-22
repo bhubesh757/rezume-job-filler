@@ -32,6 +32,7 @@ describe("classifyQuestion", () => {
     expect(classifyQuestion("Sign me up for job alerts", "checkbox")).toEqual({ qclass: "marketing", declaration: "marketing" });
     expect(classifyQuestion("I agree to receive emails about future opportunities", "checkbox")).toEqual({ qclass: "marketing", declaration: "marketing" });
     expect(classifyQuestion("Join our talent community", "checkbox").qclass).toBe("marketing");
+    expect(classifyQuestion("Newsletter email", "text").qclass).toBe("normal");
   });
 
   it.each(["First name", "Email", "Expected salary", "Notice period", "How did you hear about us?", "LinkedIn profile", "Page title", "Language", "Why do you want to work here?", "Website"])(

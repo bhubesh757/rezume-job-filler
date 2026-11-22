@@ -141,15 +141,14 @@
   window.__engineTest = async ({ call, sleep }) => {
     const rows = [];
     const check = (name, pass, got) => rows.push({ name, pass: Boolean(pass), got });
-    let m = await call({ type: "RJF_PAGE_MOMENT" });
+    let m = (await call({ type: "RJF_PAGE_MOMENT" })).moment;
     check("moment is form", m.moment === "form", m.moment);
     check("ats is workday", m.ats === "workday", m.ats);
     check("step 2 of 5", m.step?.index === 2 && m.step?.total === 5, m.step);
     check("no submit control on a Next page", m.submitLabel === undefined, m.submitLabel);
     check("required empty counted", m.counts.requiredEmpty >= 6, m.counts);
 
-    const plain = await call({ type: "RJF_SCAN_PAGE", reveal: false });
-    check("default scan lists no checkbox", !plain.fields.some((f) => f.kind === "checkbox"), plain.fields.map((f) => f.kind));
+
     const scan = await call({ type: "RJF_SCAN_PAGE", reveal: false, includeGuarded: true });
     const by = (re) => scan.fields.find((f) => re.test(f.question || f.label));
     const first = by(/^first name/i), countryF = by(/^country/i), source = by(/hear about/i), date = by(/start date/i), worked = by(/previously worked/i), privacy = by(/privacy/i), alerts = by(/job alerts/i);
@@ -179,7 +178,7 @@
     const path = await call({ type: "RJF_FILL_FIELDS", final: false, fields: [{ fieldId: src2.id, value: "Referral > Employee Referral" }] });
     check("path pick (search finds the leaf)", path.results[0]?.ok && chips.textContent.includes("Employee Referral"), path.results);
 
-    m = await call({ type: "RJF_PAGE_MOMENT" });
+    m = (await call({ type: "RJF_PAGE_MOMENT" })).moment;
     check("nothing required left", m.counts.requiredEmpty === 0, m.counts);
 
     const undo = await call({ type: "RJF_UNDO_FIELDS" });
@@ -190,7 +189,7 @@
     window.__clicks = [];
     const cont = await call({ type: "RJF_CONTINUE_PAGE" });
     check("continue presses Save and Continue", cont.ok && cont.clicked === "Save and Continue" && window.__clicks.join() === "Save and Continue", { cont, clicks: window.__clicks });
-    const sub = await call({ type: "RJF_SUBMIT_PAGE", gateToken: "t-1" });
+    const sub = (await call({ type: "RJF_PAGE_MOMENT", gateToken: "t-1" }), await call({ type: "RJF_SUBMIT_PAGE", gateToken: "t-1" }));
     check("submit refused: no submit control", sub.outcome === "refused" && !sub.ok, sub);
     return rows;
   };

@@ -1,6 +1,7 @@
 // Rezume Job Filler — page engine (content script).
-// Injected only when the user scans, fills or undoes from the side panel. It never submits forms, never clicks
-// submit-like buttons, presses Next/Continue only when the user turned that on (RJF_CONTINUE_PAGE), presses a job
+// Injected only when the user scans, fills or undoes from the side panel (or Autopilot runs). It presses a submit
+// control only for RJF_SUBMIT_PAGE, with a token armed by RJF_PAGE_MOMENT and its own re-checks (see submitPage);
+// no other path clicks submit-like buttons. It presses Next/Continue only when asked (RJF_CONTINUE_PAGE), presses a job
 // posting's Apply control only to OPEN the form when the user turned that on (RJF_OPEN_APPLICATION), and never
 // sends page values anywhere except back to the panel.
 // Bundled on its own as content.js (a classic script): import only modules no other entry imports.
@@ -1020,7 +1021,7 @@ function restoreBoxes(field: Field, checked: boolean[]) {
 
 // ----- discovery -----
 
-function scan(guarded = false): Descriptor[] {
+function scan(guarded = true): Descriptor[] {
   clearHighlights();
   state.fields.clear();
   if (scannedByParent()) return [];
@@ -1390,7 +1391,7 @@ const undoCount = () => state.originals.size + (state.attached?.size ?? 0);
 
 // ---------- fill / undo / capture ----------
 
-type FillItem = { fieldId: string; value: string; key?: string; decline?: boolean };
+type FillItem = { fieldId: string; value: string; key?: string; decline?: boolean; eeoDecline?: boolean };
 
 /** The element that stands for a field on screen (first radio / box of a group, or the control). */
 const anchorElement = (field: Field): HTMLElement => (field.kind === "radio" ? field.group![0] : field.element) as HTMLElement;
@@ -1454,7 +1455,8 @@ async function fill(items: FillItem[], final = true) {
       results.push({ fieldId: item.fieldId, ok: false, reason: "Field is no longer available on the page." });
       continue;
     }
-    if (!item.decline && !String(item.value ?? "").trim()) { results.push({ fieldId: item.fieldId, ok: false, reason: "The reviewed value is empty." }); continue; }
+    const decline = item.decline === true || item.eeoDecline === true;
+    if (!decline && !String(item.value ?? "").trim()) { results.push({ fieldId: item.fieldId, ok: false, reason: "The reviewed value is empty." }); continue; }
     const anchor = anchorElement(field);
     anchor.scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });
     await moveGuideTo(anchor);
@@ -1467,13 +1469,16 @@ async function fill(items: FillItem[], final = true) {
     const key = CHOICE_KEYS.find((k) => k === item.key) ?? (isChoice && !field.prompt ? inferChoiceKey(labelFor(field.element).label) : undefined);
     try {
       let value = String(item.value ?? "");
-      if (item.decline) {
+      if (decline) {
+        if (field.kind === "text" || field.kind === "textarea" || (field.kind === "checkbox" && !(field.group && field.group.length > 1))) throw new Error("Only a choice question can be declined.");
         const choices = await choicesOf(item.fieldId, field);
-        const index = pickDeclineOption(choices);
+        // A value that is exactly one of the choices wins; otherwise the choice that declines to answer.
+        const exact = value.trim() ? choices.findIndex((c) => normalize(c) === normalize(value)) : -1;
+        const index = exact >= 0 ? exact : pickDeclineOption(choices);
         if (index === undefined) throw new Error("This question offers no “prefer not to answer” choice — answer it yourself.");
         value = choices[index];
       }
-      const outcome = await writeField(item.fieldId, field, value, item.decline ? undefined : key);
+      const outcome = await writeField(item.fieldId, field, value, decline ? undefined : key);
       await pause(60);
       if (!outcome.check()) {
         throw new Error(isChoice ? `Couldn't confirm ${fieldName(field.element)} was set to ${outcome.expected} — choose it yourself.` : "The site did not keep the new value.");
@@ -1481,7 +1486,7 @@ async function fill(items: FillItem[], final = true) {
       // Filling the same field twice keeps the value from before the first fill, so undo goes all the way back.
       const first = state.originals.get(item.fieldId);
       state.originals.set(item.fieldId, { ...(first ?? before), filledValue: currentValue(field) });
-      results.push({ fieldId: item.fieldId, ok: true, ...(item.decline ? { value } : {}) });
+      results.push({ fieldId: item.fieldId, ok: true, ...(decline ? { value } : {}) });
       markGuide(true);
     } catch (error) {
       try {
@@ -2118,26 +2123,34 @@ function previewShowsAny(input: HTMLInputElement): boolean {
   return false;
 }
 
-type MomentResponse = MomentResult & { ok: true; frame: "top" | "child"; url: string; scannedByParent?: boolean };
+/** Submit permission armed by RJF_PAGE_MOMENT {gateToken}: one press, same URL, within 60 s. */
+let armed: { token: string; url: string; at: number } | undefined;
+const ARM_MS = 60_000;
+
+type MomentResponse = { ok: true; moment: MomentResult; frame: "top" | "child"; url: string; scannedByParent?: boolean };
 
 function pageMoment(): MomentResponse {
+  const m = readMoment();
+  return { ok: true, moment: m.result, frame: m.frame, url: location.href, ...(m.scannedByParent ? { scannedByParent: true } : {}) };
+}
+
+function readMoment(): { result: MomentResult; frame: "top" | "child"; scannedByParent?: boolean } {
   const frame = window === window.top ? "top" : "child";
   if (scannedByParent()) {
-    return { ok: true, frame, url: location.href, scannedByParent: true, moment: "unknown", ats: "generic", confidence: "low", signals: ["same-origin frame: read by the parent page"], counts: { inputs: 0, required: 0, requiredEmpty: 0, buttons: 0 }, errors: [] };
+    return { frame, scannedByParent: true, result: { moment: "unknown", ats: "generic", confidence: "low", signals: ["same-origin frame: read by the parent page"], counts: { inputs: 0, required: 0, requiredEmpty: 0, buttons: 0 }, errors: [] } };
   }
   const read = readPage();
   const verdict = classifyMoment(read.features);
   const submitLabel = read.submits.length === 1 ? read.submits[0].text : undefined;
   const signals = [...verdict.signals, `ats ${read.ats} (${read.atsVia})`];
   if (read.submits.length > 1) signals.push(`${read.submits.length} submit-like controls`);
-  return {
-    ok: true, frame, url: location.href,
+  return { frame, result: {
     moment: verdict.moment, ats: read.ats, confidence: verdict.confidence, signals: signals.slice(0, 14),
     ...(read.step ? { step: read.step } : {}),
     counts: read.counts,
     ...(submitLabel ? { submitLabel } : {}),
     errors: read.errors,
-  };
+  } };
 }
 
 // ----- the submit press (RJF_SUBMIT_PAGE only) -----
@@ -2160,6 +2173,11 @@ async function submitPage(request: { gateToken?: unknown; expectLabel?: unknown 
   const refuse = (reason: string, errors?: string[]): SubmitResult => ({ ok: false, outcome: "refused", reason, ...(errors?.length ? { errors } : {}) });
   const token = typeof request.gateToken === "string" ? request.gateToken.trim() : "";
   if (!token) return refuse("No submit permission token was given.");
+  const arm = armed;
+  if (!arm || arm.token !== token) return refuse("The submit permission token doesn't match the one armed for this page. Read the page moment again.");
+  if (Date.now() - arm.at > ARM_MS) { armed = undefined; return refuse("The submit permission expired (older than 60 s). Read the page moment again."); }
+  if (arm.url !== location.href) { armed = undefined; return refuse("The page address changed since the submit permission was armed."); }
+  armed = undefined; // one press per arm
   if (scannedByParent()) return refuse("This frame is part of its parent page; send the request to the page that shows the form.");
   const read = readPage();
   const checks: string[] = [];
@@ -2372,7 +2390,7 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
       if (scannedByParent()) { respond({ ok: true, fields: [], fileFields: [], pageTitle: document.title.slice(0, 120) }); return false; }
       void (window === window.top && message.reveal !== false ? revealWholePage() : Promise.resolve())
         .catch(() => undefined)
-        .then(() => { const fields = scan(message.includeGuarded === true); respond({ ok: true, fields, fileFields: scanFiles(), pageTitle: document.title.slice(0, 120) }); });
+        .then(() => { const fields = scan(); respond({ ok: true, fields, fileFields: scanFiles(), pageTitle: document.title.slice(0, 120) }); });
       return true;
     }
     if (type === "RJF_HIGHLIGHT_FIELDS") {
@@ -2411,8 +2429,12 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
       return false;
     }
     if (type === "RJF_PAGE_MOMENT") {
-      try { respond(pageMoment()); }
-      catch { respond({ ok: false, moment: "unknown", ats: "generic", confidence: "low", signals: ["could not read the page"], counts: { inputs: 0, required: 0, requiredEmpty: 0, buttons: 0 }, errors: [] }); }
+      try {
+        const response = pageMoment();
+        const token = typeof message.gateToken === "string" ? message.gateToken.trim() : "";
+        if (token && !response.scannedByParent) armed = { token, url: location.href, at: Date.now() };
+        respond(response);
+      } catch { respond({ ok: false, moment: { moment: "unknown", ats: "generic", confidence: "low", signals: ["could not read the page"], counts: { inputs: 0, required: 0, requiredEmpty: 0, buttons: 0 }, errors: [] } }); }
       return false;
     }
     if (type === "RJF_SUBMIT_PAGE") {

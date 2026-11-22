@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Job Application for Robotics Software Engineer at Acme Fieldworks</title>
+<style>[hidden]{display:none!important}body{font:14px Arial,sans-serif;margin:0;padding:1rem 1.5rem;color:#333}#app_body{max-width:640px}.field{margin:.9rem 0}.field label{display:block;font-weight:bold;margin-bottom:.25rem}
+.field input[type=text],.field input[type=email],.field input[type=tel],.field select{width:100%;padding:.45rem;box-sizing:border-box}.asterisk{color:#c00}
+#eeoc_fields{border-top:1px solid #ddd;margin-top:1.5rem;padding-top:.5rem}.error{color:#c00}
+.grecaptcha-badge{position:fixed;right:4px;bottom:14px;width:256px;height:60px;box-shadow:0 0 5px gray;overflow:hidden}
+.g-recaptcha{width:304px;height:78px;border:1px solid #d3d3d3;background:#f9f9f9;display:flex;align-items:center;gap:.6rem;padding:0 .8rem;box-sizing:border-box}
+#challenge{position:fixed;left:50%;top:80px;transform:translateX(-50%);width:400px;height:520px;background:#fff;border:1px solid #ccc;box-shadow:0 4px 18px rgba(0,0,0,.3)}
+#challenge iframe,.grecaptcha-badge iframe,.g-recaptcha iframe{border:0;width:100%;height:100%}
+</style></head>
+<body><div id="app_body">
+<section data-rjf-page="gh-form" id="form-page">
+<div id="header"><h1 class="app-title">Robotics Software Engineer</h1><div class="company-name">at Acme Fieldworks</div><div class="location">Pittsburgh, PA or remote (US)</div></div>
+<form id="application-form" class="application--form" action="#" method="post" novalidate>
+ <div id="main_fields">
+  <h2>Submit your application</h2>
+  <div class="field"><label for="first_name">First Name <span class="asterisk">*</span></label><input type="text" id="first_name" name="first_name" aria-required="true" autocomplete="given-name"></div>
+  <div class="field"><label for="last_name">Last Name <span class="asterisk">*</span></label><input type="text" id="last_name" name="last_name" aria-required="true" autocomplete="family-name"></div>
+  <div class="field"><label for="email">Email <span class="asterisk">*</span></label><input type="email" id="email" name="email" aria-required="true" autocomplete="email"></div>
+  <div class="field"><label for="phone">Phone</label><input type="tel" id="phone" name="phone" autocomplete="tel"></div>
+  <div class="field"><label for="resume">Resume/CV <span class="asterisk">*</span></label><input type="file" id="resume" name="resume" accept=".pdf,.doc,.docx,.txt,.rtf" required><span id="resume_filename"></span></div>
+  <div class="field"><label for="cover_letter">Cover Letter</label><input type="file" id="cover_letter" name="cover_letter" accept=".pdf,.doc,.docx,.txt,.rtf"></div>
+ </div>
+ <div id="custom_fields">
+  <div class="field"><label for="linkedin">LinkedIn Profile</label><input type="text" id="linkedin" name="linkedin"></div>
+  <div class="field"><label for="heard">How did you hear about this job? <span class="asterisk">*</span></label><select id="heard" name="heard" required><option value="">--</option><option>Company careers page</option><option>Job board</option><option>Referral</option><option>Conference</option></select></div>
+  <div class="field"><label for="work_auth">Are you legally authorized to work in the United States? <span class="asterisk">*</span></label><select id="work_auth" name="work_auth" required><option value="">--</option><option>Yes</option><option>No</option></select></div>
+  <div class="field"><label for="sponsorship">Will you now or in the future require visa sponsorship to work in the United States? <span class="asterisk">*</span></label><select id="sponsorship" name="sponsorship" required><option value="">--</option><option>Yes</option><option>No</option></select></div>
+ </div>
+ <div id="eeoc_fields"><h3>U.S. Equal Employment Opportunity information (voluntary)</h3>
+  <div class="field"><label for="gender">Gender</label><select id="gender" name="gender"><option value="">Please select</option><option>Male</option><option>Female</option><option>Decline To Self Identify</option></select></div>
+  <div class="field"><label for="hispanic_ethnicity">Are you Hispanic/Latino?</label><select id="hispanic_ethnicity" name="hispanic_ethnicity"><option value="">Please select</option><option>Yes</option><option>No</option><option>Decline To Self Identify</option></select></div>
+  <div class="field"><label for="veteran_status">Veteran Status</label><select id="veteran_status" name="veteran_status"><option value="">Please select</option><option>I am not a protected veteran</option><option>I identify as one or more of the classifications of protected veteran</option><option>I don't wish to answer</option></select></div>
+  <div class="field"><label for="disability_status">Disability Status</label><select id="disability_status" name="disability_status"><option value="">Please select</option><option>Yes, I have a disability (or previously had a disability)</option><option>No, I don't have a disability</option><option>I do not want to answer</option></select></div>
+ </div>
+ <div class="field"><label><input type="checkbox" id="privacy_consent" name="privacy_consent" value="1" required> I acknowledge that I have read the Applicant Privacy Notice and consent to the processing of my personal data for this application. <span class="asterisk">*</span></label></div>
+ <div class="field"><label><input type="checkbox" id="job_alerts" name="job_alerts" value="1"> Keep me informed about future openings at Acme Fieldworks (talent community).</label></div>
+ <div class="field" id="captcha-slot"></div>
+ <p class="error" id="form-error" role="alert" hidden></p>
+ <input type="submit" id="submit_app" value="Submit Application">
+</form>
+</section>
+<section data-rjf-page="gh-confirmation" id="confirmation" hidden><h2>Thank you for applying.</h2><p>Your application has been received. If your experience is a good fit, our team will contact you.</p></section>
+</div>
+<div id="challenge" hidden></div>
+<script>
+var params=new URLSearchParams(location.search),mode=params.get("captcha")||"invisible";
+function rjfRecord(values){var k="rjf.submissions",l=[];try{l=JSON.parse(sessionStorage.getItem(k)||"[]");}catch(e){}l.push(values);sessionStorage.setItem(k,JSON.stringify(l));window.__submissions=l;window.__submitted=true;try{parent.__submissions=l;}catch(e){}}
+function rjfFormValues(form){var o={};new FormData(form).forEach(function(v,k){o[k]=(typeof File!=="undefined"&&v instanceof File)?(v.name?"file:"+v.name:""):v;});return o;}
+// Bot check widgets (synthetic, same-origin srcdoc frames; no external scripts).
+if(mode==="invisible"||mode==="onsubmit"){var badge=document.createElement("div");badge.className="grecaptcha-badge";badge.setAttribute("data-style","bottomright");
+  badge.innerHTML='<iframe title="reCAPTCHA" srcdoc="<p style=&quot;font:11px Arial;margin:6px&quot;>protected by a bot check · Privacy · Terms</p>"></iframe>';document.body.appendChild(badge);}
+if(mode==="visible"){var w=document.createElement("div");w.className="g-recaptcha";w.id="robot-check";w.setAttribute("data-sitekey","synthetic-test-key");
+  w.innerHTML='<iframe title="reCAPTCHA" srcdoc="<label style=&quot;font:14px Arial&quot;><input type=checkbox> I&#39;m not a robot</label>"></iframe>';document.getElementById("captcha-slot").appendChild(w);}
+document.getElementById("resume").addEventListener("change",function(){var f=this.files[0];document.getElementById("resume_filename").textContent=f?f.name:"";});
+document.getElementById("application-form").addEventListener("submit",function(e){e.preventDefault();var form=this,err=document.getElementById("form-error"),missing=[];
+  form.querySelectorAll("[required],[aria-required=true]").forEach(function(el){if(el.type==="checkbox"?!el.checked:el.type==="file"?!el.files.length:!el.value.trim())missing.push(el.id);});
+  if(missing.length){err.textContent="Please complete the required fields: "+missing.join(", ");err.hidden=false;return;}
+  if(mode==="visible"&&!document.getElementById("robot-check").classList.contains("done")){err.textContent="Please complete the bot check.";err.hidden=false;return;}
+  if(mode==="onsubmit"){var c=document.getElementById("challenge");c.innerHTML='<iframe title="reCAPTCHA challenge" srcdoc="<p style=&quot;font:16px Arial;margin:1rem&quot;>Select all images with traffic lights</p>"></iframe>';c.hidden=false;return;}
+  rjfRecord(rjfFormValues(form));setTimeout(function(){document.getElementById("form-page").hidden=true;document.getElementById("confirmation").hidden=false;},300);});
+</script>
+</body></html>

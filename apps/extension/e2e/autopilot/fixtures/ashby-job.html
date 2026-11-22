@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Product Engineer @ Quillstone</title>
+<style>[hidden]{display:none!important}body{font:15px system-ui,sans-serif;margin:0;background:#fbfbfd;color:#222}.wrap{max-width:720px;margin:1.5rem auto;padding:0 1rem}
+[role=tablist]{display:flex;gap:1rem;border-bottom:1px solid #ddd}[role=tab]{background:none;border:0;padding:.6rem 0;font:inherit;cursor:pointer}[role=tab][aria-selected=true]{border-bottom:2px solid #5b4cdb;font-weight:600}
+.ashby-application-form-field-entry{margin:1rem 0}.ashby-application-form-question-title{display:block;font-weight:600;margin-bottom:.3rem}.req::after{content:" *";color:#d33}
+input[type=text],input[type=email],input[type=tel]{width:100%;padding:.5rem;box-sizing:border-box;border:1px solid #ccc;border-radius:6px}
+.yesno{display:flex;gap:.5rem}.yesno [role=radio]{padding:.45rem 1.4rem;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer}.yesno [aria-checked=true]{background:#5b4cdb;color:#fff;border-color:#5b4cdb}
+.drop{border:1px dashed #999;border-radius:8px;padding:1rem;text-align:center}.loc-menu{border:1px solid #ccc;border-radius:6px;background:#fff;margin-top:2px}.loc-menu [role=option]{padding:.4rem .6rem;cursor:pointer}
+.btn{background:#5b4cdb;color:#fff;border:0;border-radius:6px;padding:.65rem 1.3rem;font:inherit;cursor:pointer}.err{color:#d33}</style></head>
+<body><div class="wrap"><h1>Product Engineer</h1><p>Quillstone · Engineering · Remote (US)</p>
+<div role="tablist"><button role="tab" id="tab-overview" aria-selected="true" aria-controls="overview">Overview</button><button role="tab" id="tab-application" aria-selected="false" aria-controls="application">Application</button></div>
+<div role="tabpanel" id="overview" data-rjf-page="overview"><p>Quillstone makes writing tools for legal teams. You'll ship features across our React front end and Node.js services.</p>
+<h3>Requirements</h3><ul><li>Strong TypeScript</li><li>Product sense</li></ul><button type="button" class="btn" id="apply-btn">Apply for this Job</button></div>
+<div role="tabpanel" id="application" data-rjf-page="application" hidden>
+<form id="ashby-form" class="ashby-application-form-container" novalidate>
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title req" for="_systemfield_name">Name</label><input type="text" id="_systemfield_name" name="_systemfield_name" required></div>
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title req" for="_systemfield_email">Email</label><input type="email" id="_systemfield_email" name="_systemfield_email" required></div>
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="phone">Phone Number</label><input type="tel" id="phone" name="phone"></div>
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title req" id="lbl-resume" for="_systemfield_resume">Resume</label>
+  <div class="drop"><button type="button" id="upload-btn">Upload File</button> or drag and drop here<input type="file" id="_systemfield_resume" name="_systemfield_resume" accept=".pdf,.doc,.docx" required hidden></div><div id="resume-name"></div></div>
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title req" for="_systemfield_location" id="lbl-loc">Location</label>
+  <input type="text" id="_systemfield_location" name="_systemfield_location" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="loc-menu" placeholder="Start typing..." required autocomplete="off">
+  <div class="loc-menu" id="loc-menu" role="listbox" hidden></div></div>
+ <div class="ashby-application-form-field-entry"><label class="ashby-application-form-question-title" for="linkedin">LinkedIn</label><input type="text" id="linkedin" name="linkedin"></div>
+ <div class="ashby-application-form-field-entry"><span class="ashby-application-form-question-title req" id="lbl-spons">Will you now or in the future require visa sponsorship to work in the United States?</span>
+  <div class="yesno" role="radiogroup" aria-labelledby="lbl-spons" aria-required="true"><button type="button" role="radio" aria-checked="false" data-v="Yes">Yes</button><button type="button" role="radio" aria-checked="false" data-v="No">No</button></div>
+  <input type="hidden" name="sponsorship" id="sponsorship"></div>
+ <p class="err" id="err" role="alert" hidden></p>
+ <button type="submit" class="btn" id="submit">Submit Application</button>
+</form></div>
+<div id="success" data-rjf-page="success" hidden><h2>Thanks for submitting your application!</h2><p>We'll be in touch soon.</p></div>
+</div>
+<script>
+function rjfRecord(values){var k="rjf.submissions",l=[];try{l=JSON.parse(sessionStorage.getItem(k)||"[]");}catch(e){}l.push(values);sessionStorage.setItem(k,JSON.stringify(l));window.__submissions=l;window.__submitted=true;}
+function rjfFormValues(form){var o={};new FormData(form).forEach(function(v,k){o[k]=(typeof File!=="undefined"&&v instanceof File)?(v.name?"file:"+v.name:""):v;});return o;}
+var $=function(id){return document.getElementById(id);};
+function tab(which){["overview","application"].forEach(function(t){$(t).hidden=t!==which;$("tab-"+t).setAttribute("aria-selected",String(t===which));});}
+$("tab-overview").onclick=function(){tab("overview");};$("tab-application").onclick=function(){tab("application");};$("apply-btn").onclick=function(){setTimeout(function(){tab("application");},150);};
+$("upload-btn").onclick=function(){$("_systemfield_resume").click();};$("_systemfield_resume").onchange=function(){var f=this.files[0];$("resume-name").textContent=f?f.name:"";};
+document.querySelectorAll(".yesno [role=radio]").forEach(function(b){b.onclick=function(){b.parentNode.querySelectorAll("[role=radio]").forEach(function(x){x.setAttribute("aria-checked",String(x===b));});$("sponsorship").value=b.getAttribute("data-v");};});
+// Location typeahead: suggestions ~250ms after typing; only a picked suggestion counts.
+var CITIES=["Austin, Texas, United States","Austin, Minnesota, United States","Boston, Massachusetts, United States","Toronto, Ontario, Canada"],locPicked="",lt;
+$("_systemfield_location").addEventListener("input",function(){locPicked="";var q=this.value.toLowerCase().split(",")[0].trim();clearTimeout(lt);lt=setTimeout(function(){var m=$("loc-menu");m.innerHTML="";
+  CITIES.filter(function(c){return q&&c.toLowerCase().indexOf(q)===0;}).forEach(function(c){var o=document.createElement("div");o.setAttribute("role","option");o.textContent=c;o.onmousedown=function(e){e.preventDefault();$("_systemfield_location").value=c;locPicked=c;m.hidden=true;};m.appendChild(o);});
+  m.hidden=!m.children.length;$("_systemfield_location").setAttribute("aria-expanded",String(!m.hidden));},250);});
+$("_systemfield_location").addEventListener("blur",function(){setTimeout(function(){$("loc-menu").hidden=true;if(!locPicked)$("_systemfield_location").value="";},150);});
+$("ashby-form").addEventListener("submit",function(e){e.preventDefault();var miss=[];
+  ["_systemfield_name","_systemfield_email","_systemfield_location"].forEach(function(id){if(!$(id).value.trim())miss.push(id);});if(!$("_systemfield_resume").files.length)miss.push("resume");if(!$("sponsorship").value)miss.push("sponsorship");
+  if(miss.length){$("err").textContent="Missing entry for required field: "+miss.join(", ");$("err").hidden=false;return;}
+  rjfRecord(rjfFormValues(this));setTimeout(function(){$("application").hidden=true;document.querySelector("[role=tablist]").hidden=true;$("overview").hidden=true;$("success").hidden=false;},300);});
+</script>
+<script type="application/json" id="rjf-autopilot">{
+  "name": "Ashby-like: Overview tab → Application tab (in-page), location typeahead, yes/no radio buttons for sponsorship",
+  "host": "jobs.ashbyhq.example.test",
+  "pages": [{"page": "overview", "moment": "posting", "ats": "ashby"}, {"page": "application", "moment": "form", "ats": "ashby"}, {"page": "success", "moment": "confirmation", "ats": "ashby"}],
+  "outcome": {"kind": "submitted", "submitOutcome": ["confirmed", "step_advanced"],
+    "values": {"_systemfield_name": "Jordan Lee Avery", "_systemfield_email": "jordan.avery@example.test", "phone": "/555[\\s-]?010[\\s-]?0142$/", "_systemfield_resume": "file:Jordan_Avery_Resume.pdf",
+      "_systemfield_location": "Austin, Texas, United States", "linkedin": "https://www.linkedin.com/in/jordan-avery-test", "sponsorship": "No"}},
+  "variants": [
+    {"name": "already-applied", "runner": {"alreadyApplied": true}, "stopAt": "application", "outcome": {"kind": "paused", "reason": "duplicate"}}
+  ]
+}</script>
+</body></html>

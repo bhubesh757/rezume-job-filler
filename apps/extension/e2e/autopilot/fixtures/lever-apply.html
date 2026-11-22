@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Northwind Mapping - Senior Full-Stack Engineer - Apply</title>
+<style>[hidden]{display:none!important}body{font:15px Helvetica,Arial,sans-serif;margin:0;color:#515357}.content{max-width:760px;margin:1.5rem auto;padding:0 1rem}
+.application-question{display:grid;grid-template-columns:220px 1fr;gap:.6rem;margin:.7rem 0;align-items:center}.application-question input[type=text],.application-question input[type=email],.application-question select,.application-question textarea{width:100%;padding:.45rem;box-sizing:border-box}
+.required{color:#e44}.application-label{font-weight:bold}.error-message{color:#e44}</style></head>
+<body><div class="content" data-rjf-page="apply"><div class="posting-headline"><h2>Senior Full-Stack Engineer</h2><div class="posting-categories">Austin, TX · Engineering – Platform · Full-time</div></div>
+<form id="application-form" class="application-form" action="#" method="POST" enctype="multipart/form-data">
+ <h4>Submit your application</h4>
+ <ul style="list-style:none;padding:0">
+  <li class="application-question resume"><div class="application-label">Resume/CV <span class="required">✱</span></div><div class="application-field"><label class="application-file-input"><span>ATTACH RESUME/CV</span><input type="file" id="resume-upload-input" name="resume" required style="opacity:0;width:1px"></label><span class="filename" id="resume-name"></span></div></li>
+  <li class="application-question"><label class="application-label" for="name">Full name <span class="required">✱</span></label><input type="text" id="name" name="name" required></li>
+  <li class="application-question"><label class="application-label" for="email">Email <span class="required">✱</span></label><input type="email" id="email" name="email" required></li>
+  <li class="application-question"><label class="application-label" for="phone">Phone</label><input type="text" id="phone" name="phone"></li>
+  <li class="application-question"><label class="application-label" for="org">Current company</label><input type="text" id="org" name="org"></li>
+ </ul>
+ <h4>Links</h4>
+ <ul style="list-style:none;padding:0">
+  <li class="application-question"><label class="application-label" for="u-li">LinkedIn URL</label><input type="text" id="u-li" name="urls[LinkedIn]"></li>
+  <li class="application-question"><label class="application-label" for="u-gh">GitHub URL</label><input type="text" id="u-gh" name="urls[GitHub]"></li>
+  <li class="application-question"><label class="application-label" for="u-pf">Portfolio URL</label><input type="text" id="u-pf" name="urls[Portfolio]"></li>
+ </ul>
+ <div class="application-additional"><h4>Additional information</h4><textarea id="comments" name="comments" placeholder="Add a cover letter or anything else you want to share."></textarea></div>
+ <div class="custom-question"><ul style="list-style:none;padding:0"><li class="application-question"><label class="application-label" for="heard">How did you hear about this job? <span class="required">✱</span></label><input type="text" id="heard" name="cards[heard]" required></li></ul></div>
+ <div class="eeo-section"><h4>U.S. Equal Employment Opportunity information (completion is voluntary)</h4>
+  <div class="application-question"><label class="application-label" for="eeo-gender">Gender</label><select id="eeo-gender" name="eeo[gender]"><option value="">Select ...</option><option>Male</option><option>Female</option><option>Decline to self-identify</option></select></div>
+  <div class="application-question"><label class="application-label" for="eeo-race">Race</label><select id="eeo-race" name="eeo[race]"><option value="">Select ...</option><option>Asian</option><option>Black or African American</option><option>Hispanic or Latino</option><option>White</option><option>Two or More Races</option><option>Decline to self-identify</option></select></div>
+  <div class="application-question"><label class="application-label" for="eeo-veteran">Veteran status</label><select id="eeo-veteran" name="eeo[veteran]"><option value="">Select ...</option><option>I am a veteran</option><option>I am not a veteran</option><option>Decline to self-identify</option></select></div>
+ </div>
+ <p class="error-message" id="err" role="alert" hidden></p>
+ <button type="submit" id="btn-submit" class="template-btn-submit">Submit application</button>
+</form></div>
+<script>
+function rjfRecord(values){var k="rjf.submissions",l=[];try{l=JSON.parse(sessionStorage.getItem(k)||"[]");}catch(e){}l.push(values);sessionStorage.setItem(k,JSON.stringify(l));window.__submissions=l;window.__submitted=true;}
+function rjfFormValues(form){var o={};new FormData(form).forEach(function(v,k){o[k]=(typeof File!=="undefined"&&v instanceof File)?(v.name?"file:"+v.name:""):v;});return o;}
+window.__rjfClicks=[];document.addEventListener("click",function(e){var b=e.target.closest("button,a");if(b)window.__rjfClicks.push(b.textContent.trim());},true);
+document.getElementById("resume-upload-input").addEventListener("change",function(){var f=this.files[0];document.getElementById("resume-name").textContent=f?f.name:"";});
+document.getElementById("application-form").addEventListener("submit",function(e){e.preventDefault();var form=this,missing=[];
+  form.querySelectorAll("[required]").forEach(function(el){if(el.type==="file"?!el.files.length:!el.value.trim())missing.push(el.name);});
+  if(missing.length){var err=document.getElementById("err");err.textContent="Please fill in: "+missing.join(", ");err.hidden=false;return;}
+  rjfRecord(rjfFormValues(form));document.getElementById("btn-submit").disabled=true;document.getElementById("btn-submit").textContent="Submitting…";
+  setTimeout(function(){location.href="lever-thanks.html";},400);});
+</script>
+</body></html>

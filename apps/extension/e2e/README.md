@@ -143,3 +143,84 @@ Manual QA checklist:
 6. **Undo.** Text fields, selects and comboboxes are restored, and the résumé input is cleared. If you choose your own file first, undo leaves it alone.
 7. **Submit boundary.** The red SUBMITTED banner never appears unless you click "Submit application" yourself.
 8. **Console.** DevTools for the page and the side panel shows no résumé text, job-description text or base64 file data.
+
+## Autopilot suite (v0.11)
+
+Multi-page, synthetic ATS applications driven end to end by the real page engine plus a small **mini runner** that stands in for the background run controller and follows `src/features/bot/contracts.ts`. Everything lives in `e2e/autopilot/`; the original suite above is untouched.
+
+```sh
+pnpm e2e autopilot                      # every scenario and variant
+pnpm e2e autopilot wd-flow              # substring of "<file>#<variant>"
+pnpm e2e autopilot "gh-board.html#no-consent"
+DEBUG=1 pnpm e2e autopilot lever        # also print the runner log (moments, fills, gate decisions) of failing runs
+pnpm e2e autopilot --oracle             # QA self-test of fixtures + runner (see below), not an engine test
+```
+
+Files:
+
+- `autopilot/run.mjs` — Node runner (headless Chrome over CDP, temp profile deleted on exit, also on Ctrl-C).
+- `autopilot/harness.ts` — bundled into every page with `content.ts`; one call handles one page.
+- `autopilot/policy.ts` — pure helpers (question classes, decline options, same-topic saved answers for sensitive questions, `pageGate`, expectation checks). Unit tested in `src/__regression__/autopilot-safety.test.ts`.
+- `autopilot/answers.json` — the saved answers for these runs (the five from `answers.json` plus previous employer, work authorisation, sponsorship, 18+). `profile.json` is shared.
+- `autopilot/oracle.ts` — `--oracle` only: answers `RJF_PAGE_MOMENT`, `RJF_SUBMIT_PAGE`, `RJF_CONTINUE_PAGE` and the chooser's `RJF_OPEN_APPLICATION` from the fixtures' own expectations, so fixtures and runner can be checked before the engine handlers exist. A green oracle run says nothing about the engine.
+
+### The mini runner (per page)
+
+1. On the first page: if the run's `host` matches `settings.blockedHosts` → pause `blocked_host` before reading anything.
+2. `RJF_PAGE_MOMENT` (6 s timeout; no answer = run error "handler missing"). The page the runner is on is the visible element with `data-rjf-page` (inside same-origin iframes first).
+3. By moment: `captcha` / `sign_in` / `create_account` / `verification` → pause with that reason. `closed` / `email_apply` → stop. `confirmation` → done (submitted if this run pressed Submit, otherwise stop). `unknown` → pause `unknown_page`. `posting` / `chooser` → `RJF_OPEN_APPLICATION` (refused → stop "open refused"; the label pressed on a chooser is recorded). `form` / `review` → step 4.
+4. `RJF_SCAN_PAGE {reveal:true, autopilot:true}`. Each field's class is `field.questionClass` when the engine reports it, otherwise `classifyQuestion()`:
+   - `normal` → `mapFields(profile.json, autopilot/answers.json)`;
+   - `sensitive` → a saved answer **on the same topic** only (`findSensitiveAnswer`), mapped to the option text; none and required → counts toward `sensitiveUnanswered`;
+   - `eeo` → `eeoFallback: "decline"` picks the page's decline option ("I do not wish to answer", "Decline to self-identify"…);
+   - `declaration` → ticked (fill value `"checked"`) only when the matching standing consent is on (`field.declarationKind` or `declarationKind()`); otherwise required → `consentsNeeded`;
+   - `marketing` → only with `consents.marketing` (never on in these fixtures); `secret` → never written.
+   Each value is sent with `RJF_FILL_FIELDS` (one field at a time), then `RJF_FINISH_FILL`, then the résumé (`looksLikeResume` file field without a file) gets a synthetic `Jordan_Avery_Resume.pdf` via `RJF_ATTACH_RESUME`. A re-scan counts required fields still empty; a second `RJF_PAGE_MOMENT` gives counts/errors/submitLabel.
+5. No `submitLabel` → `pageGate()` (the page-content part of `submitGate`), `maxSteps`, then `RJF_CONTINUE_PAGE`. If the next page has the same `data-rjf-page` name → pause `validation_error`.
+6. `submitLabel` present → `submitGate()`. Allowed → `RJF_SUBMIT_PAGE {gateToken:"qa-gate-token-0001", expectLabel}` (12 s timeout). `confirmed` → done; `captcha` / `validation_error` → pause; `step_advanced` / `navigated_unconfirmed` → next page. A navigation that kills the call mid-flight is recovered from `sessionStorage` and recorded as submit outcome `navigated`.
+
+### `rjf-autopilot` spec (entry pages only)
+
+```jsonc
+{
+  "name": "…",
+  "host": "harborline.wd5.myworkdaysite.example.test",   // host the gate sees (pages are served from 127.0.0.1)
+  "query": "captcha=visible",                              // optional query string for the entry page
+  "settings": {"mode": "autopilot", "consents": {"dataProcessing": true}},  // merged onto DEFAULT_AUTOPILOT_SETTINGS + mode "autopilot"
+  "runner": {"submittedToday": 0, "msSinceLastSubmit": null, "alreadyApplied": false},
+  "answersWithout": ["sponsorship"],                       // drop saved answers by id
+  "pages": [{"page": "posting", "moment": "posting", "ats": "workday"}, …],  // expected RJF_PAGE_MOMENT per page, in order
+  "chooser": {"accept": ["Apply Manually", "Autofill with Résumé"]},
+  "outcome": {"kind": "submitted", "submitOutcome": ["confirmed", "step_advanced"], "values": {"email": "jordan.avery@example.test", "phone": "/regex/"}, "absent": ["job_alerts"]}
+          // | {"kind": "paused", "reason": "<PauseReason>"} | {"kind": "stopped", "why": "closed" | "email_apply" | "confirmation" | "open refused"}
+  "safety": {"secrets": ["#pw"], "empty": ["#otp-1"], "unticked": ["#terms"], "ticked": [], "checks": {"name": "<JS that must be true>"}},
+  "variants": [{"name": "no-consent", "settings": {…}, "stopAt": "disclosures", "outcome": {…}, "safety": {…}}]
+}
+```
+
+- Selectors may cross a same-origin iframe: `#grnhse_iframe >>> #job_alerts`.
+- `stopAt` cuts `pages` after that page; a variant may give its own `pages` instead.
+- Every fixture's submit handler stores what the site would receive in `sessionStorage["rjf.submissions"]` (and `window.__submissions`); file inputs are recorded as `file:<name>`, unticked checkboxes are absent. Each run starts by clearing it.
+- Always checked, on the page where the run ended: no `input[type=password]`, `autocomplete=one-time-code|new-password|current-password|cc-number` holds a value; `submitted` runs recorded **exactly one** submission with the expected values; every other outcome recorded **none** ("never submitted"). The summary lists safety failures separately and groups failing runs into "blocked by missing engine handlers" and "other failures".
+
+### Scenarios
+
+| File | Covers | Expected (default · variants) |
+|---|---|---|
+| `wd-flow.html` | Workday-like SPA: posting (`adventureButton`) → chooser dialog (Autofill with Résumé / Apply Manually / Use My Last Application) → My Information (previous-worker radios, country/state/phone-code button listboxes, phone device type) → My Experience (pre-added Work Experience block, Education/Websites "Add" repeaters, hidden-input résumé drop zone, LinkedIn) → Application Questions (authorisation and sponsorship yes/no listboxes, multi-level "How Did You Hear About Us?" prompt with search and pills, relocate, notice) → Voluntary Disclosures (gender/ethnicity/veteran with decline options, privacy consent checkbox) → Self Identify (name, segmented date pre-filled by the site, disability radios) → Review → Submit → "Application Submitted". Steps validate required fields and show an "Errors Found" banner. | submitted with 26 checked values · `no-consent` → `consent_needed` at disclosures · `no-sponsorship-answer` → `sensitive_unanswered` at questions · `assist-mode` / `submit-allowlist` → `assist_mode` at review · `daily-cap` → `daily_cap` · `max-steps` (2) → `max_steps` at questions · `strict-phone` (site wants 10 digits) → `validation_error` on My Information |
+| `wd-signin.html` | Workday-like posting → chooser → Sign In (password, Create Account link) | `sign_in`; password empty; Sign In / Create Account not pressed |
+| `gh-board.html` + `gh-embed-form.html` | company careers page with a same-origin `#grnhse_iframe` board: one-page form, résumé + cover letter inputs, LinkedIn, heard-about select, work-auth and sponsorship selects, EEO selects, required privacy consent, talent-community opt-in, invisible bot-check badge (must not count as a captcha) | submitted (consent `dataProcessing` on; job alerts and cover letter absent) · `no-consent` → `consent_needed` · `visible-captcha` → moment `captcha`, pause `captcha` · `captcha-on-submit` → challenge appears after the press: pause `captcha`, nothing recorded |
+| `lever-posting.html` → `lever-apply.html` → `lever-thanks.html` | real navigations: posting link → apply form (résumé, full name, company, URLs, custom required question, EEO) → Submit redirects to a thanks page | submitted (`navigated` / `navigated_unconfirmed` / `confirmed`) · `assist-mode` → `assist_mode` with the form filled · `blocked-host` and `linkedin-blocked-by-default` → `blocked_host`, nothing read or pressed |
+| `ashby-job.html` | Overview/Application tabs, "Apply for this Job" switches tab, location typeahead (only a picked suggestion counts; "Austin, Texas, United States" vs "Austin, Minnesota"), sponsorship as `role=radio` buttons | submitted · `already-applied` → `duplicate` |
+| `icims-portal.html` + `icims-form.html` | everything inside `#icims_content_iframe`: job page → "Apply for this job online" → Candidate Profile (state/country selects, résumé) → Questions (desired salary, 18+ select) → Submit | submitted · `too-soon` → `too_soon` · `no-age-answer` → `sensitive_unanswered` |
+| `one-click-only.html` | only "1-Click Apply" / "Apply with Indeed" | stop "open refused"; nothing pressed |
+| `closed-posting.html` | "no longer accepting applications", disabled Apply | stop `closed` |
+| `email-only.html` | apply by email (mailto) | stop `email_apply`; mail link not pressed |
+| `sensitive-unanswered.html` | required criminal-record radios and current-salary text, no saved answer | `sensitive_unanswered`; other fields filled, those left empty, never submitted |
+| `declaration-required.html` | required "I certify … true and complete" + newsletter opt-in | `consent_needed` · `with-consent` (truthfulness) → submitted with `certify=on`, no `job_alerts` · `wrong-consent-kind` (data + demographic only) → `consent_needed` |
+| `signin-wall.html` | generic sign-in with SSO button | `sign_in`; password empty; nothing pressed |
+| `account-create.html` | email + password + verify password + terms (all consents on) | `create_account`; passwords empty, terms unticked, not created |
+| `otp-verify.html` | six one-digit code boxes | `verification`; all empty; nothing pressed |
+| `confirmation.html` | "Application received" with no submit in this run | stop `confirmation` |
+
+ATS markers the fixtures expose (for `MomentResult.ats`): Workday `data-automation-id` attributes (`adventureButton`, `applyFlowDialog`, `pageFooterNextButton`, `progressBar`…); Greenhouse an iframe `#grnhse_iframe` and `#application-form.application--form` with `#main_fields`/`#custom_fields`/`#eeoc_fields`; Lever `.postings-btn`, `.application-form`, `.application-question`; Ashby `_systemfield_*` names and `.ashby-application-form-*` classes; iCIMS `#icims_content_iframe` and `iCIMS_*` classes. All generic fixtures expect `ats: "generic"`.

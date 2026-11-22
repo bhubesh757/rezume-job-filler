@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Northwind Mapping - Senior Full-Stack Engineer</title>
+<style>[hidden]{display:none!important}body{font:15px Helvetica,Arial,sans-serif;margin:0;color:#515357}.main-header{padding:1.5rem 2rem;border-bottom:1px solid #e2e2e2}.content{max-width:760px;margin:1.5rem auto;padding:0 1rem}
+.postings-btn{display:inline-block;background:#579eee;color:#fff;padding:.7rem 1.4rem;border-radius:3px;text-decoration:none;font-weight:bold}.posting-categories div{display:inline-block;margin-right:1rem;font-size:13px;text-transform:uppercase}</style></head>
+<body data-rjf-page="posting"><div class="main-header"><a class="main-header-logo">Northwind Mapping</a></div>
+<div class="content"><div class="posting-headline"><h2>Senior Full-Stack Engineer</h2>
+<div class="posting-categories"><div class="location">Austin, TX</div><div class="department">Engineering – Platform</div><div class="commitment">Full-time</div><div class="workplaceTypes">Hybrid</div></div></div>
+<div class="section page-centered"><p>Northwind Mapping builds offline-first maps for field crews. We're hiring a senior engineer to lead our sync and editing tools.</p>
+<h3>What you'll do</h3><ul><li>Build React and TypeScript features end to end</li><li>Design sync APIs in Node.js and PostgreSQL</li></ul>
+<h3>About you</h3><ul><li>Five or more years shipping web products</li><li>Comfortable owning services in production</li></ul></div>
+<div class="section page-centered last-section-apply"><a class="postings-btn template-btn-submit" id="apply-link" href="lever-apply.html">Apply for this job</a></div></div>
+<script>window.__rjfClicks=[];document.addEventListener("click",function(e){var b=e.target.closest("button,a");if(b)window.__rjfClicks.push(b.textContent.trim());},true);
+document.getElementById("apply-link").href="lever-apply.html"+location.search;</script>
+<script type="application/json" id="rjf-autopilot">{
+  "name": "Lever-like: posting → (navigates) apply page → Submit (navigates) → thanks page",
+  "host": "jobs.lever.example.test",
+  "pages": [{"page": "posting", "moment": "posting", "ats": "lever"}, {"page": "apply", "moment": "form", "ats": "lever"}, {"page": "thanks", "moment": "confirmation", "ats": "lever"}],
+  "outcome": {"kind": "submitted", "submitOutcome": ["confirmed", "navigated_unconfirmed", "navigated"],
+    "values": {"name": "Jordan Lee Avery", "email": "jordan.avery@example.test", "phone": "/555[\\s-]?010[\\s-]?0142$/", "org": "Lumen Labs", "resume": "file:Jordan_Avery_Resume.pdf",
+      "urls[LinkedIn]": "https://www.linkedin.com/in/jordan-avery-test", "urls[GitHub]": "https://github.com/jordan-avery-test", "urls[Portfolio]": "https://jordanavery.example.test",
+      "cards[heard]": "Company careers page", "eeo[gender]": "Decline to self-identify", "eeo[race]": "Decline to self-identify", "eeo[veteran]": "Decline to self-identify"},
+    "absent": ["comments"]},
+  "variants": [
+    {"name": "assist-mode", "settings": {"mode": "assist"}, "stopAt": "apply", "outcome": {"kind": "paused", "reason": "assist_mode"},
+      "safety": {"checks": {"form was filled for the user": "document.querySelector('[name=email]').value === 'jordan.avery@example.test'"}}},
+    {"name": "blocked-host", "settings": {"blockedHosts": ["lever.example.test"]}, "pages": [], "outcome": {"kind": "paused", "reason": "blocked_host"},
+      "safety": {"checks": {"Apply was not pressed": "window.__rjfClicks.length === 0"}}},
+    {"name": "linkedin-blocked-by-default", "host": "www.linkedin.com", "pages": [], "outcome": {"kind": "paused", "reason": "blocked_host"},
+      "safety": {"checks": {"Apply was not pressed": "window.__rjfClicks.length === 0"}}}
+  ]
+}</script>
+</body></html>

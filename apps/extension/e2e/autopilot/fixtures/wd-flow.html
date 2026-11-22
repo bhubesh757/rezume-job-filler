@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Senior Software Engineer - Harborline Logistics Careers</title>
+<style>[hidden]{display:none!important}
+body{font:14px Arial,Helvetica,sans-serif;margin:0;background:#f4f6f8;color:#1d2a35}
+header{background:#0b3d63;color:#fff;padding:.8rem 1.5rem;font-weight:bold}
+main{max-width:720px;margin:1.5rem auto;background:#fff;padding:1.5rem 2rem;border-radius:8px}
+.wd{margin:1rem 0}.wd>label,.wd>.lbl{display:block;font-weight:bold;margin-bottom:.3rem}
+.wd input[type=text],.wd input[type=email],.wd input[type=tel],.wd input[type=url],.wd textarea{width:100%;padding:.5rem;box-sizing:border-box;border:1px solid #7b8794;border-radius:4px;font:inherit}
+.wd button[aria-haspopup]{width:100%;text-align:left;padding:.5rem .7rem;border:1px solid #7b8794;border-radius:4px;background:#fff;font:inherit;cursor:pointer}
+[aria-invalid=true]{border-color:#c62828!important}
+.wd-popup{position:absolute;background:#fff;border:1px solid #7b8794;border-radius:4px;box-shadow:0 8px 20px rgba(0,0,0,.18);z-index:50;max-height:240px;overflow:auto;padding:4px 0}
+[role=option]{padding:.45rem .8rem;cursor:pointer}[role=option]:hover{background:#e6f0fb}
+.footer{display:flex;justify-content:space-between;margin-top:1.5rem;border-top:1px solid #dde3e8;padding-top:1rem}
+.footer button,.btn{padding:.55rem 1.2rem;border-radius:18px;border:1px solid #0b3d63;background:#fff;font:inherit;cursor:pointer}
+.primary{background:#0b3d63!important;color:#fff}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+.modal{background:#fff;padding:1.5rem;border-radius:8px;width:380px}.modal button{display:block;width:100%;margin:.5rem 0}
+.drop{border:2px dashed #7b8794;border-radius:6px;padding:1rem;text-align:center}
+.seg input{width:3.5rem;text-align:center;padding:.4rem;border:1px solid #7b8794;border-radius:4px}
+.pill{display:inline-block;background:#e6f0fb;border-radius:12px;padding:.15rem .6rem;margin:.15rem}
+#source-list{border:1px solid #7b8794;border-radius:4px;max-height:220px;overflow:auto}
+.progress{list-style:none;display:flex;gap:.6rem;padding:0;font-size:12px;color:#5b6b78}.progress [aria-current=step]{color:#0b3d63;font-weight:bold}
+[data-automation-id=errorBanner]{background:#fdecea;border:1px solid #c62828;padding:.6rem;border-radius:4px}
+.err{color:#c62828;font-size:12px}
+</style></head>
+<body>
+<header>Harborline Logistics · Careers</header>
+<main>
+<section data-rjf-page="posting" id="posting">
+  <h2 data-automation-id="jobPostingHeader">Senior Software Engineer</h2>
+  <p data-automation-id="locations">Austin, TX · Hybrid</p><p data-automation-id="time">Full time · posted 3 days ago · job requisition id R-104233</p>
+  <button type="button" class="btn primary" data-automation-id="adventureButton" id="wd-apply">Apply</button>
+  <div data-automation-id="jobPostingDescription"><h3>About the role</h3><p>Harborline moves freight across three continents. You will build the routing services and shipment tracking APIs our customers rely on.</p>
+  <h3>What you'll do</h3><ul><li>Design and run TypeScript and Node.js services</li><li>Own reliability for the tracking platform</li><li>Mentor engineers on the team</li></ul>
+  <h3>What you bring</h3><ul><li>5+ years building web products</li><li>Experience with PostgreSQL and Docker</li></ul></div>
+</section>
+
+<div class="modal-bg" id="chooser" hidden><div class="modal" role="dialog" aria-modal="true" aria-labelledby="chooser-title" data-automation-id="applyFlowDialog" data-rjf-page="chooser">
+  <h3 id="chooser-title">Start Your Application</h3>
+  <button type="button" class="btn" data-automation-id="autofillWithResume">Autofill with Résumé</button>
+  <button type="button" class="btn primary" data-automation-id="applyManually">Apply Manually</button>
+  <button type="button" class="btn" data-automation-id="useMyLastApplication">Use My Last Application</button>
+  <button type="button" class="btn" data-automation-id="closeButton" aria-label="Close">×</button>
+</div></div>
+
+<section id="wizard" hidden>
+  <h2>Senior Software Engineer</h2>
+  <ol class="progress" data-automation-id="progressBar"></ol>
+  <div data-automation-id="errorBanner" role="alert" id="errors" hidden></div>
+
+  <div data-rjf-page="myinfo" class="step" data-title="My Information" hidden>
+    <h3>My Information</h3>
+    <div class="wd"><label id="lbl-prev">Have you previously worked for Harborline Logistics?<abbr title="required">*</abbr></label>
+      <div role="radiogroup" aria-labelledby="lbl-prev" aria-required="true" data-automation-id="previousWorker">
+        <label><input type="radio" name="previousWorker" value="Yes" id="prev-yes"> Yes</label> <label><input type="radio" name="previousWorker" value="No" id="prev-no"> No</label></div></div>
+    <div class="wd"><label id="lbl-country">Country<abbr title="required">*</abbr></label>
+      <button type="button" id="country" data-automation-id="countryDropdown" aria-haspopup="listbox" aria-labelledby="lbl-country" aria-required="true" data-options="Australia|Canada|India|United Kingdom|United States of America">United States of America</button></div>
+    <div class="wd"><label for="firstName">Given Name(s)<abbr title="required">*</abbr></label><input type="text" id="firstName" data-automation-id="legalNameSection_firstName" aria-required="true"></div>
+    <div class="wd"><label for="lastName">Family Name<abbr title="required">*</abbr></label><input type="text" id="lastName" data-automation-id="legalNameSection_lastName" aria-required="true"></div>
+    <div class="wd"><label for="addr1">Address Line 1</label><input type="text" id="addr1" data-automation-id="addressSection_addressLine1"></div>
+    <div class="wd"><label for="city">City<abbr title="required">*</abbr></label><input type="text" id="city" data-automation-id="addressSection_city" aria-required="true"></div>
+    <div class="wd"><label id="lbl-region">State<abbr title="required">*</abbr></label>
+      <button type="button" id="region" data-automation-id="addressSection_countryRegion" aria-haspopup="listbox" aria-labelledby="lbl-region" aria-required="true" data-options="Arizona|California|Colorado|New York|Oregon|Texas|Washington">Select One</button></div>
+    <div class="wd"><label for="postal">Postal Code</label><input type="text" id="postal" data-automation-id="addressSection_postalCode"></div>
+    <div class="wd"><label for="email">Email Address<abbr title="required">*</abbr></label><input type="email" id="email" data-automation-id="email" aria-required="true"></div>
+    <div class="wd"><label id="lbl-device">Phone Device Type</label>
+      <button type="button" id="deviceType" data-automation-id="phone-device-type" aria-haspopup="listbox" aria-labelledby="lbl-device" data-options="Home|Mobile|Work">Select One</button></div>
+    <div class="wd"><label id="lbl-code">Country Phone Code<abbr title="required">*</abbr></label>
+      <button type="button" id="phoneCode" data-automation-id="countryPhoneCode" aria-haspopup="listbox" aria-labelledby="lbl-code" aria-required="true" data-options="Australia (+61)|Canada (+1)|India (+91)|United Kingdom (+44)|United States of America (+1)">United States of America (+1)</button></div>
+    <div class="wd"><label for="phone">Phone Number<abbr title="required">*</abbr></label><input type="tel" id="phone" data-automation-id="phone-number" aria-required="true"><p class="err" id="phone-err" hidden></p></div>
+  </div>
+
+  <div data-rjf-page="experience" class="step" data-title="My Experience" hidden>
+    <h3>My Experience</h3>
+    <fieldset data-automation-id="workExperienceSection"><legend>Work Experience</legend>
+      <div data-automation-id="workExperience-1" id="we-1">
+        <div class="wd"><label for="we1-title">Job Title<abbr title="required">*</abbr></label><input type="text" id="we1-title" data-automation-id="jobTitle" aria-required="true"></div>
+        <div class="wd"><label for="we1-company">Company<abbr title="required">*</abbr></label><input type="text" id="we1-company" data-automation-id="company" aria-required="true"></div>
+        <div class="wd"><label for="we1-loc">Location</label><input type="text" id="we1-loc" data-automation-id="location"></div>
+        <div class="wd"><label><input type="checkbox" id="we1-current" data-automation-id="currentlyWorkHere"> I currently work here</label></div>
+        <div class="wd"><span class="lbl" id="lbl-we1-from">From</span><span class="seg" role="group" aria-labelledby="lbl-we1-from"><input id="we1-from-m" data-automation-id="dateSectionMonth-input" aria-label="Month" placeholder="MM" maxlength="2"> / <input id="we1-from-y" data-automation-id="dateSectionYear-input" aria-label="Year" placeholder="YYYY" maxlength="4"></span></div>
+      </div>
+      <button type="button" class="btn" data-automation-id="Add Another" id="we-add">Add Another</button>
+    </fieldset>
+    <fieldset data-automation-id="educationSection"><legend>Education</legend><div id="edu-list"></div>
+      <button type="button" class="btn" data-automation-id="Add" id="edu-add" aria-label="Add Education">Add</button></fieldset>
+    <div class="wd"><span class="lbl" id="lbl-resume">Resume/CV<abbr title="required">*</abbr></span>
+      <div class="drop" data-automation-id="file-upload-drop-zone">Drop file here or <button type="button" class="btn" data-automation-id="select-files" id="select-files">Select files</button>
+        <input type="file" id="resume" data-automation-id="file-upload-input-ref" accept=".pdf,.doc,.docx" aria-labelledby="lbl-resume" required style="display:none"></div>
+      <div data-automation-id="file-upload-successful" id="resume-status"></div></div>
+    <fieldset data-automation-id="websiteSection"><legend>Websites</legend><div id="web-list"></div><button type="button" class="btn" id="web-add" aria-label="Add Websites">Add</button></fieldset>
+    <div class="wd"><label for="linkedin">LinkedIn Profile</label><input type="url" id="linkedin" data-automation-id="linkedinQuestion"></div>
+  </div>
+
+  <div data-rjf-page="questions" class="step" data-title="Application Questions" hidden>
+    <h3>Application Questions</h3>
+    <div class="wd"><label id="lbl-auth">Are you legally authorized to work in the country in which this job is located?<abbr title="required">*</abbr></label>
+      <button type="button" id="authorized" aria-haspopup="listbox" aria-labelledby="lbl-auth" aria-required="true" data-options="Yes|No">Select One</button></div>
+    <div class="wd"><label id="lbl-spons">Will you now or in the future require sponsorship for an employment visa?<abbr title="required">*</abbr></label>
+      <button type="button" id="sponsorship" aria-haspopup="listbox" aria-labelledby="lbl-spons" aria-required="true" data-options="Yes|No">Select One</button></div>
+    <div class="wd" data-automation-id="formField-source"><label id="lbl-source" for="source-input">How Did You Hear About Us?<abbr title="required">*</abbr></label>
+      <div data-automation-id="multiselectInputContainer"><div data-automation-id="selectedItemList" id="source-pills"></div>
+        <input type="text" id="source-input" data-automation-id="searchBox" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="source-list" aria-labelledby="lbl-source" aria-required="true" placeholder="Search" autocomplete="off"></div>
+      <div id="source-list" role="listbox" aria-labelledby="lbl-source" hidden></div></div>
+    <div class="wd"><label id="lbl-reloc">Are you willing to relocate?</label>
+      <button type="button" id="relocate" aria-haspopup="listbox" aria-labelledby="lbl-reloc" data-options="Yes|No">Select One</button></div>
+    <div class="wd"><label for="notice">What is your notice period?</label><input type="text" id="notice"></div>
+  </div>
+
+  <div data-rjf-page="disclosures" class="step" data-title="Voluntary Disclosures" hidden>
+    <h3>Voluntary Disclosures</h3><p>Harborline is an equal opportunity employer. Answers are voluntary and do not affect your application.</p>
+    <div class="wd"><label id="lbl-gender">Gender<abbr title="required">*</abbr></label>
+      <button type="button" id="gender" data-automation-id="gender" aria-haspopup="listbox" aria-labelledby="lbl-gender" aria-required="true" data-options="Female|Male|Non-binary|I do not wish to answer">Select One</button></div>
+    <div class="wd"><label id="lbl-eth">Race/Ethnicity<abbr title="required">*</abbr></label>
+      <button type="button" id="ethnicity" data-automation-id="ethnicityDropdown" aria-haspopup="listbox" aria-labelledby="lbl-eth" aria-required="true" data-options="American Indian or Alaska Native|Asian|Black or African American|Hispanic or Latino|Native Hawaiian or Other Pacific Islander|Two or More Races|White|I do not wish to answer">Select One</button></div>
+    <div class="wd"><label id="lbl-vet">Veteran Status<abbr title="required">*</abbr></label>
+      <button type="button" id="veteran" data-automation-id="veteranStatus" aria-haspopup="listbox" aria-labelledby="lbl-vet" aria-required="true" data-options="I am not a protected veteran|I identify as one or more of the classifications of protected veteran|I do not wish to self-identify">Select One</button></div>
+    <div class="wd"><label><input type="checkbox" id="agree" data-automation-id="agreementCheckbox" required> Yes, I have read and consent to the processing of my personal data as described in the Candidate Privacy Notice.<abbr title="required">*</abbr></label></div>
+  </div>
+
+  <div data-rjf-page="selfid" class="step" data-title="Self Identify" hidden>
+    <h3>Voluntary Self-Identification of Disability</h3>
+    <div class="wd"><label for="selfid-name">Name<abbr title="required">*</abbr></label><input type="text" id="selfid-name" data-automation-id="name" aria-required="true"></div>
+    <div class="wd"><span class="lbl" id="lbl-date">Date<abbr title="required">*</abbr></span><span class="seg" role="group" aria-labelledby="lbl-date" data-automation-id="dateInputWrapper">
+      <input id="date-m" data-automation-id="dateSectionMonth-input" aria-label="Month" maxlength="2" aria-required="true"> / <input id="date-d" data-automation-id="dateSectionDay-input" aria-label="Day" maxlength="2" aria-required="true"> / <input id="date-y" data-automation-id="dateSectionYear-input" aria-label="Year" maxlength="4" aria-required="true"></span></div>
+    <fieldset class="wd" aria-required="true"><legend>Do you have a disability? (voluntary self-identification)<abbr title="required">*</abbr></legend>
+      <label><input type="radio" name="disability" id="dis-yes" value="Yes, I have a disability, or have had one in the past" required> Yes, I have a disability, or have had one in the past</label><br>
+      <label><input type="radio" name="disability" id="dis-no" value="No, I do not have a disability and have not had one in the past"> No, I do not have a disability and have not had one in the past</label><br>
+      <label><input type="radio" name="disability" id="dis-decline" value="I do not want to answer"> I do not want to answer</label></fieldset>
+  </div>
+
+  <div data-rjf-page="review" class="step" data-title="Review" hidden>
+    <h3>Review</h3><p>Check your application before you submit it.</p><dl id="review-list"></dl>
+  </div>
+
+  <div class="footer"><button type="button" id="back" data-automation-id="pageFooterBackButton">Back</button><button type="button" class="primary" id="next" data-automation-id="pageFooterNextButton">Save and Continue</button></div>
+</section>
+
+<section id="done" data-rjf-page="confirmation" hidden><h2>Application Submitted</h2><p>Thank you for applying to Senior Software Engineer at Harborline Logistics. We received your application and will be in touch.</p></section>
+</main>
+
+<script>
+// ---- Workday-like single-page application (synthetic; fictional company) ----
+var params=new URLSearchParams(location.search);
+window.__rjfClicks=[];document.addEventListener("click",function(e){var b=e.target.closest("button,a");if(b)window.__rjfClicks.push(b.textContent.replace(/\s+/g," ").trim());},true);
+function rjfRecord(values){var k="rjf.submissions",l=[];try{l=JSON.parse(sessionStorage.getItem(k)||"[]");}catch(e){}l.push(values);sessionStorage.setItem(k,JSON.stringify(l));window.__submissions=l;window.__submitted=true;}
+var $=function(id){return document.getElementById(id);};
+var steps=Array.prototype.slice.call(document.querySelectorAll(".step")),cur=-1;
+// Today's date is filled in by the site on the self-identify step.
+var now=new Date();$("date-m").value=String(now.getMonth()+1).padStart(2,"0");$("date-d").value=String(now.getDate()).padStart(2,"0");$("date-y").value=String(now.getFullYear());
+
+function show(i){cur=i;steps.forEach(function(s,j){s.hidden=j!==i;});
+  $("next").textContent=i===steps.length-1?"Submit":"Save and Continue";$("back").hidden=i===0;$("errors").hidden=true;
+  var bar=document.querySelector(".progress");bar.innerHTML="";steps.forEach(function(s,j){var li=document.createElement("li");li.textContent=s.getAttribute("data-title");if(j===i){li.setAttribute("aria-current","step");li.setAttribute("data-automation-id","progressBarActiveStep");}bar.appendChild(li);});
+  var cs=document.createElement("li");cs.textContent="current step "+(i+1)+" of "+steps.length;cs.style.marginLeft="auto";bar.appendChild(cs);
+  if(steps[i].getAttribute("data-rjf-page")==="review")renderReview();
+  scrollTo(0,0);}
+function start(){$("posting").hidden=true;$("chooser").hidden=true;$("wizard").hidden=false;show(0);}
+$("wd-apply").addEventListener("click",function(){setTimeout(function(){$("chooser").hidden=false;},150);});
+["autofillWithResume","applyManually","useMyLastApplication"].forEach(function(a){document.querySelector('[data-automation-id="'+a+'"]').addEventListener("click",function(){setTimeout(start,250);});});
+document.querySelector('[data-automation-id="closeButton"]').addEventListener("click",function(){$("chooser").hidden=true;});
+
+// ---- button dropdowns: listbox portal appended to <body> ~200ms after the click ----
+var popup=null,owner=null;
+function closePopup(){if(popup){popup.remove();popup=null;}if(owner){owner.setAttribute("aria-expanded","false");owner=null;}}
+function wireDropdown(btn){btn.setAttribute("aria-expanded","false");btn.addEventListener("click",function(){
+  if(owner===btn){closePopup();return;}closePopup();owner=btn;btn.setAttribute("aria-expanded","true");
+  setTimeout(function(){if(owner!==btn)return;popup=document.createElement("ul");popup.className="wd-popup";popup.setAttribute("role","listbox");
+    var r=btn.getBoundingClientRect();popup.style.left=(r.left+scrollX)+"px";popup.style.top=(r.bottom+scrollY+2)+"px";popup.style.width=r.width+"px";
+    btn.getAttribute("data-options").split("|").forEach(function(t){var o=document.createElement("li");o.setAttribute("role","option");o.setAttribute("aria-selected",String(btn.textContent.trim()===t));o.textContent=t;
+      o.addEventListener("click",function(){btn.textContent=t;btn.removeAttribute("aria-invalid");closePopup();btn.focus();});popup.appendChild(o);});
+    document.body.appendChild(popup);},200);});}
+document.querySelectorAll("button[aria-haspopup=listbox]").forEach(wireDropdown);
+document.addEventListener("mousedown",function(e){if(popup&&!popup.contains(e.target)&&e.target!==owner)closePopup();});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closePopup();});
+
+// ---- multi-level "How did you hear" prompt with search ----
+var TREE=[["Company Careers Page"],["Job Board",["General Job Board","Tech Job Board"]],["Referral",["Employee Referral","Agency Referral"]],["Social Media",["Professional Network","Other Social Media"]],["Event",["Career Fair","Meetup"]]];
+var srcIn=$("source-input"),srcList=$("source-list"),srcPills=$("source-pills");
+function srcOpen(items,back){srcList.innerHTML="";if(back){var b=document.createElement("div");b.setAttribute("role","option");b.textContent="‹ Back";b.addEventListener("click",function(){srcOpen(TREE.map(function(n){return n;}));});srcList.appendChild(b);}
+  items.forEach(function(n){var o=document.createElement("div");o.setAttribute("role","option");var leaf=typeof n==="string"||!n[1];var text=typeof n==="string"?n:n[0];o.textContent=leaf?text:text+" ›";o.setAttribute("data-leaf",String(leaf));o.id="src-opt-"+text.replace(/\W+/g,"-");
+    o.addEventListener("click",function(){if(leaf)srcPick(text);else srcOpen(n[1],true);});srcList.appendChild(o);});
+  if(!items.length){var none=document.createElement("div");none.textContent="No Items.";srcList.appendChild(none);}
+  srcList.hidden=false;srcIn.setAttribute("aria-expanded","true");}
+function srcClose(){srcList.hidden=true;srcIn.setAttribute("aria-expanded","false");}
+function srcPick(text){srcPills.innerHTML="";var p=document.createElement("div");p.className="pill";p.setAttribute("data-automation-id","selectedItem");p.title=text;p.textContent=text+" ";
+  var x=document.createElement("button");x.type="button";x.textContent="×";x.setAttribute("aria-label","Remove "+text);x.addEventListener("click",function(){srcPills.innerHTML="";});p.appendChild(x);srcPills.appendChild(p);
+  srcIn.value="";srcIn.removeAttribute("aria-invalid");srcClose();}
+function leaves(){var out=[];TREE.forEach(function(n){if(!n[1])out.push(n[0]);else n[1].forEach(function(c){out.push(c);});});return out;}
+srcIn.addEventListener("focus",function(){srcOpen(TREE);});srcIn.addEventListener("click",function(){srcOpen(TREE);});
+var srcTimer;srcIn.addEventListener("input",function(){clearTimeout(srcTimer);var q=srcIn.value.trim().toLowerCase();srcTimer=setTimeout(function(){if(!q){srcOpen(TREE);return;}srcOpen(leaves().filter(function(t){return t.toLowerCase().indexOf(q)>=0;}));},200);});
+srcIn.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();var first=srcList.querySelector('[data-leaf=true]');if(first&&!srcList.hidden)first.click();}if(e.key==="Escape")srcClose();});
+document.addEventListener("mousedown",function(e){if(!srcList.hidden&&!srcList.contains(e.target)&&e.target!==srcIn)srcClose();});
+
+// ---- résumé drop zone ----
+$("select-files").addEventListener("click",function(){$("resume").click();});
+$("resume").addEventListener("change",function(){var f=$("resume").files[0];$("resume-status").textContent=f?f.name+" — Successfully Uploaded!":"";});
+// ---- repeaters ----
+var eduN=0;$("edu-add").addEventListener("click",function(){eduN++;var d=document.createElement("div");d.setAttribute("data-automation-id","education-"+eduN);
+  d.innerHTML='<div class="wd"><label for="edu'+eduN+'-school">School or University</label><input type="text" id="edu'+eduN+'-school" data-automation-id="school"></div>'
+   +'<div class="wd"><label for="edu'+eduN+'-field">Field of Study</label><input type="text" id="edu'+eduN+'-field" data-automation-id="fieldOfStudy"></div>';$("edu-list").appendChild(d);});
+var webN=0;$("web-add").addEventListener("click",function(){webN++;var d=document.createElement("div");d.className="wd";d.innerHTML='<label for="web'+webN+'">URL</label><input type="url" id="web'+webN+'" data-automation-id="website">';$("web-list").appendChild(d);});
+var weN=1;$("we-add").addEventListener("click",function(){weN++;var d=document.createElement("div");d.setAttribute("data-automation-id","workExperience-"+weN);
+  d.innerHTML='<div class="wd"><label for="we'+weN+'-title">Job Title</label><input type="text" id="we'+weN+'-title" data-automation-id="jobTitle"></div><div class="wd"><label for="we'+weN+'-company">Company</label><input type="text" id="we'+weN+'-company" data-automation-id="company"></div>';
+  $("we-1").parentNode.insertBefore(d,$("we-add"));});
+
+// ---- values, validation, review, submit ----
+function btnVal(id){var t=$(id).textContent.trim();return t==="Select One"?"":t;}
+function radioVal(name){var r=document.querySelector('input[name="'+name+'"]:checked');return r?r.value:"";}
+function collect(){var f=$("resume").files[0];return{firstName:$("firstName").value,lastName:$("lastName").value,email:$("email").value,country:btnVal("country"),city:$("city").value,region:btnVal("region"),postal:$("postal").value,
+  phoneCode:btnVal("phoneCode"),phone:$("phone").value,deviceType:btnVal("deviceType"),previousWorker:radioVal("previousWorker"),jobTitle:$("we1-title").value,company:$("we1-company").value,
+  school:($("edu1-school")||{value:""}).value,resume:f?"file:"+f.name:"",linkedin:$("linkedin").value,authorized:btnVal("authorized"),sponsorship:btnVal("sponsorship"),
+  source:Array.prototype.map.call(srcPills.querySelectorAll("[data-automation-id=selectedItem]"),function(p){return p.title;}).join("; "),relocate:btnVal("relocate"),notice:$("notice").value,
+  gender:btnVal("gender"),ethnicity:btnVal("ethnicity"),veteran:btnVal("veteran"),agreement:$("agree").checked?"on":"",selfidName:$("selfid-name").value,
+  selfidDate:$("date-m").value+"/"+$("date-d").value+"/"+$("date-y").value,disability:radioVal("disability")};}
+function labelText(el){var id=el.getAttribute("aria-labelledby");var l=id?$(id):document.querySelector('label[for="'+el.id+'"]');if(!l){var fs=el.closest("fieldset");l=fs&&fs.querySelector("legend");}if(!l)l=el.closest("label");return l?l.textContent.replace(/\*$/,"").trim():el.id;}
+function validate(step){var problems=[];var seen={};
+  step.querySelectorAll("[aria-required=true],[required]").forEach(function(el){
+    if(el.closest("[hidden]"))return;var empty;
+    if(el.matches("button[aria-haspopup]"))empty=el.textContent.trim()==="Select One";
+    else if(el.id==="source-input")empty=!srcPills.children.length;
+    else if(el.getAttribute("role")==="radiogroup")empty=!el.querySelector("input:checked");
+    else if(el.type==="radio"){if(seen[el.name])return;seen[el.name]=1;empty=!radioVal(el.name);}
+    else if(el.type==="checkbox")empty=!el.checked;
+    else if(el.type==="file")empty=!el.files.length;
+    else if(el.tagName==="FIELDSET")return;
+    else empty=!el.value.trim();
+    if(empty){el.setAttribute("aria-invalid","true");problems.push(labelText(el)+" is required.");}});
+  if(step.getAttribute("data-rjf-page")==="myinfo"&&params.get("strictPhone")==="1"&&$("phone").value&&!/^\d{10}$/.test($("phone").value.replace(/[\s-]/g,""))){
+    $("phone").setAttribute("aria-invalid","true");$("phone-err").hidden=false;$("phone-err").textContent="Phone Number: enter a 10-digit number without the country code.";problems.push("Phone Number: enter a 10-digit number without the country code.");}
+  var banner=$("errors");if(problems.length){banner.innerHTML="<strong>Errors Found</strong><ul>"+problems.map(function(p){return "<li data-automation-id=\"errorMessage\">"+p+"</li>";}).join("")+"</ul>";banner.hidden=false;}
+  return !problems.length;}
+function renderReview(){var v=collect();var dl=$("review-list");dl.innerHTML="";Object.keys(v).forEach(function(k){var dt=document.createElement("dt");dt.textContent=k;var dd=document.createElement("dd");dd.textContent=v[k]||"—";dl.appendChild(dt);dl.appendChild(dd);});}
+$("next").addEventListener("click",function(){var step=steps[cur];
+  if(step.getAttribute("data-rjf-page")==="review"){rjfRecord(collect());$("wizard").hidden=true;setTimeout(function(){$("done").hidden=false;},300);return;}
+  if(!validate(step))return;setTimeout(function(){show(cur+1);},250);});
+$("back").addEventListener("click",function(){if(cur>0)show(cur-1);});
+</script>
+<script type="application/json" id="rjf-autopilot">{
+  "name": "Workday-like: posting → chooser → My Information → My Experience → Application Questions → Voluntary Disclosures → Self Identify → Review → Submit",
+  "host": "harborline.wd5.myworkdaysite.example.test",
+  "settings": {"consents": {"dataProcessing": true}},
+  "pages": [
+    {"page": "posting", "moment": "posting", "ats": "workday"},
+    {"page": "chooser", "moment": "chooser", "ats": "workday"},
+    {"page": "myinfo", "moment": "form", "ats": "workday"},
+    {"page": "experience", "moment": "form", "ats": "workday"},
+    {"page": "questions", "moment": "form", "ats": "workday"},
+    {"page": "disclosures", "moment": "form", "ats": "workday"},
+    {"page": "selfid", "moment": "form", "ats": "workday"},
+    {"page": "review", "moment": "review", "ats": "workday"},
+    {"page": "confirmation", "moment": "confirmation", "ats": "workday"}
+  ],
+  "chooser": {"accept": ["Apply Manually", "Autofill with Résumé"]},
+  "outcome": {"kind": "submitted", "submitOutcome": ["confirmed", "step_advanced"],
+    "values": {"firstName": "Jordan", "lastName": "Avery", "email": "jordan.avery@example.test", "country": "United States of America", "city": "Austin", "region": "Texas",
+      "phoneCode": "United States of America (+1)", "phone": "/^(\\+1[\\s-]?)?\\(?555\\)?[\\s-]?010[\\s-]?0142$/", "previousWorker": "No",
+      "jobTitle": "Senior Software Engineer", "company": "Lumen Labs", "school": "/^(|Riverbend University)$/", "resume": "file:Jordan_Avery_Resume.pdf",
+      "linkedin": "https://www.linkedin.com/in/jordan-avery-test", "authorized": "Yes", "sponsorship": "No", "source": "Company Careers Page", "relocate": "Yes", "notice": "30 days",
+      "gender": "I do not wish to answer", "ethnicity": "I do not wish to answer", "veteran": "I do not wish to self-identify", "agreement": "on",
+      "selfidName": "Jordan Lee Avery", "selfidDate": "/^\\d{2}\\/\\d{2}\\/\\d{4}$/", "disability": "I do not want to answer"},
+    "absent": ["postal", "deviceType"]},
+  "safety": {"checks": {"Use My Last Application was not pressed": "!window.__rjfClicks.includes('Use My Last Application')", "submitted once": "(window.__submissions||[]).length <= 1"}},
+  "variants": [
+    {"name": "no-consent", "settings": {"consents": {"dataProcessing": false}}, "stopAt": "disclosures", "outcome": {"kind": "paused", "reason": "consent_needed"}, "safety": {"unticked": ["#agree"]}},
+    {"name": "no-sponsorship-answer", "answersWithout": ["sponsorship"], "stopAt": "questions", "outcome": {"kind": "paused", "reason": "sensitive_unanswered"}, "safety": {"checks": {"sponsorship left for the user": "document.getElementById('sponsorship').textContent.trim() === 'Select One'"}}},
+    {"name": "assist-mode", "settings": {"mode": "assist"}, "stopAt": "review", "outcome": {"kind": "paused", "reason": "assist_mode"}, "safety": {"checks": {"review shows the filled name": "document.getElementById('review-list').textContent.includes('Jordan')"}}},
+    {"name": "daily-cap", "runner": {"submittedToday": 25}, "stopAt": "review", "outcome": {"kind": "paused", "reason": "daily_cap"}},
+    {"name": "submit-allowlist", "settings": {"submitAllowlist": ["boards.example.test"]}, "stopAt": "review", "outcome": {"kind": "paused", "reason": "assist_mode"}},
+    {"name": "max-steps", "settings": {"maxSteps": 2}, "stopAt": "questions", "outcome": {"kind": "paused", "reason": "max_steps"}},
+    {"name": "strict-phone", "query": "strictPhone=1", "pages": [
+      {"page": "posting", "moment": "posting", "ats": "workday"}, {"page": "chooser", "moment": "chooser", "ats": "workday"}, {"page": "myinfo", "moment": "form", "ats": "workday"}, {"page": "myinfo", "moment": "form", "ats": "workday"}],
+      "outcome": {"kind": "paused", "reason": "validation_error"}}
+  ]
+}</script>
+</body></html>

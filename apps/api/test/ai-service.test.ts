@@ -46,6 +46,7 @@ test("config: unset means the TypeScript path; unsafe settings are refused", () 
   assert.ok("problem" in (aiServiceConfigFromEnv({ AI_SERVICE_URL: "https://rezume-ai.onrender.com" }) as object));
   assert.ok("problem" in (aiServiceConfigFromEnv({ AI_SERVICE_URL: "ftp://x", AI_SERVICE_TOKEN: "t" }) as object));
   assert.deepEqual(aiServiceConfigFromEnv({ AI_SERVICE_URL: "https://rezume-ai.onrender.com", AI_SERVICE_TOKEN: " t " }), { url: "https://rezume-ai.onrender.com", token: "t" });
+  assert.deepEqual(aiServiceConfigFromEnv({ AI_SERVICE_URL: "rezume-ai:10000", AI_SERVICE_TOKEN: "t" }), { url: "http://rezume-ai:10000", token: "t" });
 });
 
 test("classify is forwarded with the shared secret and re-sanitised", async () => {

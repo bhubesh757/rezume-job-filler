@@ -62,6 +62,33 @@ jobs:
           path: apps/extension/rezume-job-filler.zip
           retention-days: 30
 
+  ai-service:
+    # Python AI service (apps/ai): retrain the question model from the fixtures + seed set, then run pytest.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/ai
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/ai/requirements*.txt
+
+      - name: Install (pinned)
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Train (held-out report; fails below macro-F1 0.8)
+        run: python train.py --min-f1 0.8
+
+      - name: Test (no network; mock and scripted LLMs)
+        env:
+          AI_PROVIDER: mock
+        run: python -m pytest
+
   release:
     # Push a tag like v0.1.0 to publish the extension zip as a GitHub Release.
     if: startsWith(github.ref, 'refs/tags/v')

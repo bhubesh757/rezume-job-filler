@@ -22,7 +22,8 @@ export function aiServiceConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Ai
   const raw = env.AI_SERVICE_URL?.trim();
   if (!raw) return undefined;
   let url: URL;
-  try { url = new URL(raw); } catch { return { problem: "AI_SERVICE_URL is not a valid URL." }; }
+  // A bare "host:port" (Render's fromService hostport on a private network) means plain http inside that network.
+  try { url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `http://${raw}`); } catch { return { problem: "AI_SERVICE_URL is not a valid URL." }; }
   if (url.protocol !== "http:" && url.protocol !== "https:") return { problem: "AI_SERVICE_URL must start with http:// or https://." };
   const token = env.AI_SERVICE_TOKEN?.trim() ?? "";
   // Fail closed: never send profile facts to a non-local AI service without the shared secret.

@@ -41,6 +41,20 @@ export default function App() {
   useEffect(() => { void loadConnection().then((connection) => setApiBase(connection.baseUrl)); }, []);
   const [pendingTailoredExport, setPendingTailoredExport] = useState<"pdf" | "docx">();
 
+  // When the active tab shows an application form, or Autopilot starts / pauses / finishes there, open the Autofill tab.
+  useEffect(() => {
+    type Rt = { onMessage?: { addListener(l: (m: Record<string, unknown>) => void): void; removeListener(l: (m: Record<string, unknown>) => void): void } };
+    const runtime = (globalThis as typeof globalThis & { chrome?: { runtime?: Rt } }).chrome?.runtime;
+    const listener = (m: Record<string, unknown>) => {
+      if (m.active !== true) return;
+      if (m.type === "RJF_FORM_DETECTED" && typeof m.count === "number" && m.count > 0) setTab("autofill");
+      const state = (m.run as { state?: string } | undefined)?.state;
+      if (m.type === "RJF_AUTOPILOT_UPDATE" && (state === "detecting" || state === "paused" || state === "done")) setTab("autofill");
+    };
+    runtime?.onMessage?.addListener(listener);
+    return () => runtime?.onMessage?.removeListener(listener);
+  }, []);
+
   useEffect(() => {
     void loadProfile().then((saved) => {
       if (saved) { setProfile(saved); setNotice("Saved profile loaded from this browser."); }

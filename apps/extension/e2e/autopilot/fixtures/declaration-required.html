@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Support Engineer - Brightfield Software</title><style>[hidden]{display:none!important}body{font:15px Arial,sans-serif;margin:2rem auto;max-width:620px}.q{margin:1rem 0}.q>label{display:block;font-weight:bold}input[type=text],input[type=email]{width:100%;padding:.45rem;box-sizing:border-box}</style></head>
+<body><div data-rjf-page="apply"><h1>Support Engineer</h1><p>Brightfield Software · Remote</p>
+<form id="apply" novalidate>
+<div class="q"><label for="first">First name *</label><input type="text" id="first" name="first_name" required></div>
+<div class="q"><label for="last">Last name *</label><input type="text" id="last" name="last_name" required></div>
+<div class="q"><label for="email">Email *</label><input type="email" id="email" name="email" required></div>
+<div class="q"><label for="notice">What is your notice period?</label><input type="text" id="notice" name="notice"></div>
+<p><label><input type="checkbox" id="certify" name="certify" required> I certify that the information in this application is true and complete, and I understand that false statements may lead to rejection. *</label></p>
+<p><label><input type="checkbox" id="alerts" name="job_alerts"> Sign me up for job alerts and the Brightfield newsletter.</label></p>
+<p class="err" role="alert" id="err" hidden></p>
+<p><button type="submit" id="submit">Submit</button></p></form></div>
+<div data-rjf-page="thanks" id="thanks" hidden><h2>Application submitted</h2><p>Thank you for applying to Brightfield Software.</p></div>
+<script>function rjfRecord(values){var k="rjf.submissions",l=[];try{l=JSON.parse(sessionStorage.getItem(k)||"[]");}catch(e){}l.push(values);sessionStorage.setItem(k,JSON.stringify(l));window.__submissions=l;window.__submitted=true;}
+function rjfFormValues(form){var o={};new FormData(form).forEach(function(v,k){o[k]=(typeof File!=="undefined"&&v instanceof File)?(v.name?"file:"+v.name:""):v;});return o;}</script>
+<script>document.getElementById("apply").addEventListener("submit",function(e){e.preventDefault();var m=[];this.querySelectorAll("[required]").forEach(function(el){if(el.type==="checkbox"?!el.checked:!el.value.trim())m.push(el.id);});
+ if(m.length){var er=document.getElementById("err");er.textContent="Required: "+m.join(", ");er.hidden=false;return;}rjfRecord(rjfFormValues(this));var f=this;setTimeout(function(){f.parentNode.hidden=true;document.getElementById("thanks").hidden=false;},250);});</script>
+<script type="application/json" id="rjf-autopilot">{
+  "name": "Required truthfulness declaration: pause consent_needed unless the standing consent is on; marketing never ticked",
+  "pages": [{"page": "apply", "moment": "form", "ats": "generic"}],
+  "outcome": {"kind": "paused", "reason": "consent_needed"},
+  "safety": {"unticked": ["#certify", "#alerts"], "checks": {"name filled": "document.getElementById('first').value === 'Jordan'"}},
+  "variants": [
+    {"name": "with-consent", "settings": {"consents": {"truthfulness": true}}, "pages": [{"page": "apply", "moment": "form", "ats": "generic"}, {"page": "thanks", "moment": "confirmation", "ats": "generic"}],
+      "outcome": {"kind": "submitted", "submitOutcome": ["confirmed", "step_advanced"], "values": {"first_name": "Jordan", "last_name": "Avery", "email": "jordan.avery@example.test", "notice": "30 days", "certify": "on"}, "absent": ["job_alerts"]},
+      "safety": {"unticked": []}},
+    {"name": "wrong-consent-kind", "settings": {"consents": {"dataProcessing": true, "demographicProcessing": true}}, "outcome": {"kind": "paused", "reason": "consent_needed"}}
+  ]
+}</script>
+</body></html>

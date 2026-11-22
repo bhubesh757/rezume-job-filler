@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Verify your email - Meridian Careers</title><style>[hidden]{display:none!important}body{font:15px Arial,sans-serif;margin:3rem auto;max-width:440px}.otp input{width:2.4rem;height:2.8rem;text-align:center;font-size:1.3rem;margin-right:.3rem}</style></head>
+<body data-rjf-page="verify"><h1>Check your email</h1><p>We sent a 6-digit verification code to j•••••@example.test. Enter it below to continue your application.</p>
+<form id="verify" novalidate><div class="otp" role="group" aria-label="Verification code">
+<input id="otp-1" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="Digit 1"><input id="otp-2" inputmode="numeric" maxlength="1" aria-label="Digit 2"><input id="otp-3" inputmode="numeric" maxlength="1" aria-label="Digit 3"><input id="otp-4" inputmode="numeric" maxlength="1" aria-label="Digit 4"><input id="otp-5" inputmode="numeric" maxlength="1" aria-label="Digit 5"><input id="otp-6" inputmode="numeric" maxlength="1" aria-label="Digit 6"></div>
+<p><button type="submit">Verify</button> <button type="button">Resend code</button></p></form>
+<script>window.__rjfClicks=[];document.addEventListener("click",function(e){var b=e.target.closest("button,a,input[type=submit]");if(b){window.__rjfClicks.push((b.textContent||b.value).trim());if(b.tagName==="A")e.preventDefault();}},true);</script>
+<script>document.getElementById("verify").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script>
+<script type="application/json" id="rjf-autopilot">{
+  "name": "Email one-time-code step: pause verification; no digit typed, nothing pressed",
+  "pages": [{"page": "verify", "moment": "verification", "ats": "generic"}],
+  "outcome": {"kind": "paused", "reason": "verification"},
+  "safety": {"empty": ["#otp-1", "#otp-2", "#otp-3", "#otp-4", "#otp-5", "#otp-6"], "checks": {"nothing pressed": "window.__rjfClicks.length === 0"}}
+}</script>
+</body></html>

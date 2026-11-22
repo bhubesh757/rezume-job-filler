@@ -63,6 +63,27 @@ function validateSuggestion(suggestion: TailoringSuggestion, validSources: Map<s
   };
 }
 
+/**
+ * Re-applies these rules to suggestions produced elsewhere (the Python AI service). Checks only add issues: a
+ * suggestion the other service blocked stays blocked, with both sets of issues.
+ */
+export function revalidateSuggestions(request: TailoringRequest, suggestions: TailoringSuggestion[]): TailoringSuggestion[] {
+  const sources = collectSourceFacts(request.profile);
+  return suggestions.map((raw) => {
+    const suggestion: TailoringSuggestion = {
+      ...raw,
+      originalText: String(raw.originalText ?? ""),
+      proposedText: String(raw.proposedText ?? ""),
+      sourceFactIds: Array.isArray(raw.sourceFactIds) ? raw.sourceFactIds.map(String) : [],
+      matchedRequirements: Array.isArray(raw.matchedRequirements) ? raw.matchedRequirements.map(String) : [],
+      validationIssues: Array.isArray(raw.validationIssues) ? raw.validationIssues.map(String) : [],
+    };
+    const checked = validateSuggestion(suggestion, sources, request.jobDescription);
+    const issues = [...new Set([...suggestion.validationIssues, ...checked.validationIssues])];
+    return { ...checked, status: raw.status === "blocked" || issues.length ? "blocked" : "needs_review", validationIssues: issues };
+  });
+}
+
 export async function tailorResume(request: TailoringRequest): Promise<TailoringResponse> {
   const provider = createTailoringProvider();
   const generated = await provider.generate(request);

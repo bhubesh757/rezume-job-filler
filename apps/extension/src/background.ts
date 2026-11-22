@@ -1,3 +1,8 @@
+import { AutopilotController, NoAccessError } from "./features/bot/runner";
+import { createChromeDeps, NOTIFICATION_PREFIX } from "./features/bot/chrome-deps";
+import { pickEntriesReply, pickMomentFrame, type FrameMoment } from "./features/bot/frames";
+import type { MomentResult } from "./features/bot/contracts";
+
 interface ChromeBackgroundApi {
   runtime: {
     onMessage: { addListener(listener: (message: Record<string, unknown>, sender: unknown, respond: (value: unknown) => void) => boolean | void): void };
@@ -49,15 +54,21 @@ const FORWARDED: Record<string, string> = {
   RJF_CONTINUE_ACTIVE_TAB: "RJF_CONTINUE_PAGE",
   RJF_OPEN_APPLICATION_ACTIVE_TAB: "RJF_OPEN_APPLICATION",
   RJF_USER_EDITS_ACTIVE_TAB: "RJF_USER_EDITS",
+  RJF_PAGE_MOMENT_ACTIVE_TAB: "RJF_PAGE_MOMENT",
 };
 /** Page-level actions answered by the top frame only. */
 const TOP_FRAME_ONLY = new Set(["RJF_PAGE_TEXT", "RJF_JOB_INFO", "RJF_PAGE_STATUS", "RJF_CHECK_SUBMISSION"]);
+/** Per tab: the frame whose page moment was used last; RJF_SUBMIT_PAGE goes to that frame (the one it armed). */
+const momentFrame = new Map<number, number>();
 
 type Api = ChromeBackgroundApi & {
   tabs: ChromeBackgroundApi["tabs"] & {
     sendMessage(tabId: number, message: Record<string, unknown>, options?: { frameId?: number }): Promise<unknown>;
-    onUpdated?: { addListener(listener: (tabId: number, info: { status?: string }, tab: { url?: string; active?: boolean }) => void): void };
+    onUpdated?: { addListener(listener: (tabId: number, info: { status?: string; url?: string }, tab: { url?: string; active?: boolean; status?: string }) => void): void };
     onActivated?: { addListener(listener: (info: { tabId: number }) => void): void };
+    onRemoved?: { addListener(listener: (tabId: number) => void): void };
+    get?(tabId: number): Promise<{ id?: number; url?: string; active?: boolean; windowId?: number }>;
+    update?(tabId: number, props: { active: boolean }): Promise<unknown>;
   };
   scripting: {
     executeScript(details: { target: { tabId: number; allFrames?: boolean; frameIds?: number[] }; files?: string[]; func?: () => unknown }): Promise<Array<{ frameId: number; result?: unknown }>>;
@@ -95,7 +106,7 @@ async function inject(tabId: number): Promise<number[]> {
       await api!.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
       frames = [0];
     } catch {
-      throw new Error("Chrome has not allowed Rezume Job Filler to read this page. Click Scan again and choose Allow when Chrome asks, or click the extension icon while this tab is open.");
+      throw new NoAccessError("Chrome has not allowed Rezume Job Filler to read this page. Click Scan again and choose Allow when Chrome asks, or click the extension icon while this tab is open.");
     }
   }
   await revive(tabId, frames);
@@ -129,7 +140,11 @@ async function routeToPage(message: Record<string, unknown>) {
   const action = FORWARDED[String(message.type)];
   if (!action) throw new Error("Unknown autofill action.");
   const tab = await activeTab();
-  const tabId = tab.id!;
+  return routeAction(tab.id!, action, message);
+}
+
+/** Sends one page-engine action to a tab (any tab: the panel uses the active one, Autopilot its run's tab). */
+async function routeAction(tabId: number, action: string, message: Record<string, unknown>): Promise<Record<string, unknown>> {
   const frames = await inject(tabId);
 
   if (action === "RJF_SCAN_PAGE") {
@@ -160,13 +175,39 @@ async function routeToPage(message: Record<string, unknown>) {
   const prefix = (frameId: number, list: unknown) =>
     Array.isArray(list) ? (list as Array<Record<string, unknown>>).map((r) => ({ ...r, fieldId: `${frameId}${SEP}${String(r.fieldId)}` })) : [];
 
-  if (action === "RJF_OPEN_APPLICATION") {
-    // Top frame only; the page engine decides (one Apply control, never one that sends or one-click applies).
-    return (await send(tabId, 0, { type: action })) ?? { ok: false, reason: "The page did not respond. Press Apply yourself." };
+  if (action === "RJF_PAGE_MOMENT") {
+    // Every frame answers; the one showing the form (or a CAPTCHA anywhere) speaks for the page. A gate token is
+    // armed only in that frame, and RJF_SUBMIT_PAGE later goes to the same frame.
+    const replies = await Promise.all(frames.map(async (frameId) => ({ frameId, r: await send(tabId, frameId, { type: action }, 8000) })));
+    const moments: FrameMoment[] = replies.flatMap(({ frameId, r }) => {
+      const m = r?.moment as MomentResult | undefined;
+      return m && typeof m.moment === "string" && m.counts && Array.isArray(m.errors) ? [{ frameId, moment: m, scannedByParent: r?.scannedByParent === true }] : [];
+    });
+    const chosen = pickMomentFrame(moments);
+    if (!chosen) return { ok: false, error: "The page could not be read." };
+    momentFrame.set(tabId, chosen.frameId);
+    const token = typeof message.gateToken === "string" ? message.gateToken : "";
+    const reply = token ? await send(tabId, chosen.frameId, { type: action, gateToken: token }, 8000) : replies.find((x) => x.frameId === chosen.frameId)?.r;
+    const moment = (reply?.moment as MomentResult | undefined) ?? chosen.moment;
+    return { ok: true, moment, frameId: chosen.frameId, frame: chosen.frameId === 0 ? "top" : "child", url: reply?.url };
   }
-  if (action === "RJF_CONTINUE_PAGE") {
-    // Top frame only; the page engine decides (one visible Next/Continue, never submit-like, fields verified).
-    return (await send(tabId, 0, { type: action })) ?? { ok: false, reason: "The page did not respond. Click Next yourself." };
+  if (action === "RJF_SUBMIT_PAGE") {
+    const frameId = momentFrame.get(tabId) ?? 0;
+    const { type: _t, ...rest } = message;
+    return (await send(tabId, frames.includes(frameId) ? frameId : 0, { ...rest, type: action }, 45000)) ?? { ok: false, outcome: "no_change", reason: "The page did not answer." };
+  }
+  if (action === "RJF_FILL_ENTRIES") {
+    // Sent to every frame; only the frame holding that section fills it.
+    const replies = await Promise.all(frames.map((frameId) => send(tabId, frameId, { type: action, section: message.section, entries: message.entries }, 90000)));
+    return { ...pickEntriesReply(replies as Array<Record<string, unknown> | undefined>) } as Record<string, unknown>;
+  }
+  if (action === "RJF_OPEN_APPLICATION" || action === "RJF_CONTINUE_PAGE") {
+    // The frame whose page moment was read last (an embedded board may hold the posting or the form), else the
+    // top frame. The page engine decides: one Apply / one Next control, never one that sends the application.
+    const remembered = momentFrame.get(tabId);
+    const frameId = remembered !== undefined && frames.includes(remembered) ? remembered : 0;
+    const reply = (await send(tabId, frameId, { type: action })) ?? (frameId !== 0 ? await send(tabId, 0, { type: action }) : undefined);
+    return reply ?? { ok: false, reason: action === "RJF_CONTINUE_PAGE" ? "The page did not respond. Click Next yourself." : "The page did not respond. Press Apply yourself." };
   }
   if (TOP_FRAME_ONLY.has(action)) {
     const { type: _panelType, ...rest } = message;
@@ -200,8 +241,49 @@ async function routeToPage(message: Record<string, unknown>) {
 
 const BUILD = typeof __RJF_BUILD__ === "string" ? __RJF_BUILD__ : "dev";
 
-api?.runtime.onMessage.addListener((message, _sender, respond) => {
+// ---------- Autopilot: one run per tab, driven from here so it works with the side panel closed ----------
+
+const bot = api ? new AutopilotController(createChromeDeps((tabId, action, message) => routeAction(tabId, action, { ...(message ?? {}), type: action }))) : undefined;
+void bot?.restore();
+
+async function targetTab(message: Record<string, unknown>): Promise<number> {
+  if (typeof message.tabId === "number") return message.tabId;
+  const [tab] = await api!.tabs.query({ active: true, lastFocusedWindow: true });
+  if (tab?.id === undefined) throw new Error("No active tab.");
+  return tab.id;
+}
+
+const AUTOPILOT_MESSAGES = new Set(["RJF_AUTOPILOT_START", "RJF_AUTOPILOT_STOP", "RJF_AUTOPILOT_RESUME", "RJF_AUTOPILOT_STATUS", "RJF_SUBMIT_ACTIVE_TAB"]);
+
+async function handleAutopilot(type: string, message: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (!bot) return { ok: false, error: "Chrome extension APIs are not available." };
+  const tabId = await targetTab(message);
+  if (type === "RJF_AUTOPILOT_START") {
+    const tab = await api!.tabs.get?.(tabId).catch(() => undefined);
+    if (tab?.url && BLOCKED_URL.test(tab.url)) return { ok: false, error: "Chrome does not allow form access on this page." };
+    return { tabId, ...(await bot.start(tabId, true)) };
+  }
+  if (type === "RJF_AUTOPILOT_STOP") return { ok: true, tabId, run: await bot.stop(tabId) };
+  // The panel's "Submit" goes through the same run and the same gate; it never presses Submit directly.
+  if (type === "RJF_AUTOPILOT_RESUME" || type === "RJF_SUBMIT_ACTIVE_TAB") {
+    const run = (await bot.status(tabId)) ? await bot.resume(tabId) : undefined;
+    return run ? { ok: true, tabId, run } : { ok: false, tabId, error: "No Autopilot run on this tab. Start one first." };
+  }
+  return { ok: true, tabId, run: await bot.status(tabId) };
+}
+
+api?.runtime.onMessage.addListener((message, sender, respond) => {
   const type = String(message.type);
+  if (AUTOPILOT_MESSAGES.has(type)) {
+    void handleAutopilot(type, message).then(respond, (error: unknown) => respond({ ok: false, error: error instanceof Error ? error.message : "Autopilot is unavailable." }));
+    return true;
+  }
+  // "Stop" on the page's status pill: also ends an Autopilot run on that tab (the panel hears it for manual fills).
+  if (type === "RJF_STOP_REQUESTED") {
+    const tabId = (sender as { tab?: { id?: number } } | undefined)?.tab?.id;
+    if (tabId !== undefined) void bot?.status(tabId).then((run) => (run ? bot.stop(tabId) : undefined));
+    return false;
+  }
   // The panel checks it is talking to the background from the same build (a stale worker keeps old code).
   if (type === "RJF_PING_BACKGROUND") { respond({ ok: true, build: BUILD }); return false; }
   // The panel asks for a fresh form check on the active tab (e.g. after pressing Apply opened the form in-page).
@@ -232,7 +314,11 @@ function detectApplicationForm() {
   const text = (document.title + " " + (document.body?.innerText ?? "").slice(0, 20000)).toLowerCase();
   const signals = /apply|application|resume|curriculum vitae|\bcv\b|cover letter|candidate/.test(text);
   const contact = controls.some((el) => /e-?mail|first.?name|last.?name|full.?name|phone/i.test(`${el.getAttribute("name")} ${el.id} ${el.getAttribute("autocomplete")} ${el.getAttribute("aria-label")} ${el.getAttribute("placeholder")}`));
-  return { count: controls.length, isApplication: signals && contact && controls.length >= 3 };
+  // A job posting (no form yet): job-description words and one visible "Apply" control. Top frame only.
+  const applyControl = window === window.top && Array.from(document.querySelectorAll("a, button, [role=button]"))
+    .some((el) => visible(el) && /^\s*apply( now| for this (job|role|position))?\s*$/i.test((el as HTMLElement).innerText ?? ""));
+  const posting = Boolean(applyControl) && /responsibilit|qualification|requirements|what you('|’)ll do|about the role/.test(text);
+  return { count: controls.length, isApplication: signals && contact && controls.length >= 3, posting };
 }
 
 async function detect(tabId: number, url?: string, active?: boolean) {
@@ -241,16 +327,35 @@ async function detect(tabId: number, url?: string, active?: boolean) {
     const settings = (await api.storage?.local?.get("rezume.autofill.settings.v1"))?.["rezume.autofill.settings.v1"] as { autoDetect?: boolean } | undefined;
     if (settings?.autoDetect === false) { await api.action.setBadgeText({ tabId, text: "" }); return; }
     const results = await api.scripting.executeScript({ target: { tabId, allFrames: true }, func: detectApplicationForm });
-    const found = results.map((r) => r.result as { count: number; isApplication: boolean } | undefined).filter((r) => r?.isApplication);
+    const found = results.map((r) => r.result as { count: number; isApplication: boolean; posting?: boolean } | undefined).filter((r) => r?.isApplication);
+    const posting = !found.length && results.some((r) => (r.result as { posting?: boolean } | undefined)?.posting === true);
     const count = found.reduce((n, r) => n + (r?.count ?? 0), 0);
     await api.action.setBadgeText({ tabId, text: found.length ? String(Math.min(count, 99)) : "" });
     if (found.length) await api.action.setBadgeBackgroundColor?.({ tabId, color: "#176b57" });
     const isActive = active === true;
     await api.runtime.sendMessage?.({ type: "RJF_FORM_DETECTED", tabId, active: isActive, url: url ?? "", count: found.length ? count : 0 }).catch(() => undefined);
+    if (found.length || posting) {
+      const pageUrl = url || (await api.tabs.get?.(tabId).catch(() => undefined))?.url || "";
+      void (found.length ? bot?.onFormDetected(tabId, pageUrl, count) : bot?.onPostingDetected(tabId, pageUrl));
+    }
   } catch {
     // No site access yet (the user has not allowed it) or a restricted page: stay silent.
   }
 }
 
-api?.tabs.onUpdated?.addListener((tabId, info, tab) => { if (info.status === "complete") void detect(tabId, tab.url, tab.active); });
+api?.tabs.onUpdated?.addListener((tabId, info, tab) => {
+  if (info.status === "complete") void detect(tabId, tab.url, tab.active);
+  // A finished load, or a single-page app changing its URL, may move (or resume) an Autopilot run.
+  if ((info.status === "complete" || (info.url && tab.status === "complete")) && tab.url && !BLOCKED_URL.test(tab.url)) void bot?.onPageLoaded(tabId, tab.url);
+});
 api?.tabs.onActivated?.addListener(({ tabId }) => { void detect(tabId, undefined, true); });
+api?.tabs.onRemoved?.addListener((tabId) => { momentFrame.delete(tabId); void bot?.onTabRemoved(tabId); });
+
+// Clicking an Autopilot notification brings its tab to the front.
+(globalThis as typeof globalThis & { chrome?: typeof chrome }).chrome?.notifications?.onClicked?.addListener((id) => {
+  if (!id.startsWith(NOTIFICATION_PREFIX)) return;
+  const tabId = Number(id.slice(NOTIFICATION_PREFIX.length).split("-")[0]);
+  if (!Number.isInteger(tabId)) return;
+  void chrome.tabs.update(tabId, { active: true }).then((tab) => (tab?.windowId !== undefined ? chrome.windows.update(tab.windowId, { focused: true }) : undefined)).catch(() => undefined);
+  chrome.notifications.clear(id);
+});

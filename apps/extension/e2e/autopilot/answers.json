@@ -1,0 +1,11 @@
+[
+  { "id": "heard_about", "question": "How did you hear about us?", "answer": "Company careers page" },
+  { "id": "notice_period", "question": "What is your notice period?", "answer": "30 days" },
+  { "id": "expected_salary", "question": "Expected salary", "answer": "Open to discussing" },
+  { "id": "relocate", "question": "Are you willing to relocate?", "answer": "Yes" },
+  { "id": "why_company", "question": "Why do you want to work here?", "answer": "I admire how your team ships small, well-tested improvements and listens to customers. My experience building full-stack products would let me contribute quickly while learning from your engineers." },
+  { "id": "previous_worker", "question": "Have you previously worked for this company?", "answer": "No" },
+  { "id": "work_authorization", "question": "Are you legally authorized to work in the country where this job is located?", "answer": "Yes" },
+  { "id": "sponsorship", "question": "Will you now or in the future require visa sponsorship?", "answer": "No" },
+  { "id": "age_18", "question": "Are you at least 18 years of age?", "answer": "Yes" }
+]

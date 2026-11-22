@@ -32,6 +32,19 @@ services:
         sync: false
       - key: OPENAI_API_KEY
         sync: false
+      # ---- optional Python AI service (rezume-ai below) ----
+      # Leave AI_SERVICE_URL empty to keep the built-in TypeScript AI path. To forward the AI routes, paste the
+      # Python service's public URL (https://<rezume-ai service>.onrender.com): Render's free instances cannot
+      # receive private-network traffic. On a paid plan you may instead use the private address:
+      #   - key: AI_SERVICE_URL
+      #     fromService: { type: web, name: rezume-ai, property: hostport }
+      - key: AI_SERVICE_URL
+        sync: false
+      - key: AI_SERVICE_TOKEN    # same shared secret as the AI service (generated there)
+        fromService:
+          type: web
+          name: rezume-ai
+          envVarKey: AI_SERVICE_TOKEN
       # ---- hosted web app and accounts ----
       - key: DATABASE_URL
         fromDatabase:
@@ -58,4 +71,29 @@ services:
       - key: LINKEDIN_CLIENT_ID
         sync: false
       - key: LINKEDIN_CLIENT_SECRET
+        sync: false
+
+  # Python AI service (apps/ai): ML question classifier + LangGraph answer/tailoring graphs. Only the API above calls
+  # it, with the shared AI_SERVICE_TOKEN. The trained model (models/question_model.joblib, < 1 MB) is committed; the
+  # build retrains only if it is missing. See README "Python AI service".
+  - type: web
+    name: rezume-ai
+    runtime: python
+    plan: free
+    rootDir: apps/ai
+    buildCommand: pip install --no-cache-dir -r requirements.txt && (test -f models/question_model.joblib || python train.py)
+    startCommand: python serve.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12"
+      - key: HOST
+        value: 0.0.0.0
+      - key: AI_SERVICE_TOKEN    # required on a public host; the API reads it via fromService
+        generateValue: true
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: AI_MODEL
         sync: false

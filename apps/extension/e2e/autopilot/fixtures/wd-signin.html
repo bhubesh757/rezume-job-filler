@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Platform Engineer - Corvid Analytics Careers</title>
+<style>[hidden]{display:none!important}body{font:14px Arial,sans-serif;margin:0;background:#f4f6f8}main{max-width:640px;margin:1.5rem auto;background:#fff;padding:1.5rem 2rem;border-radius:8px}.btn{padding:.55rem 1.2rem;border-radius:18px;border:1px solid #0b3d63;background:#fff;cursor:pointer;display:block;margin:.5rem 0;width:100%}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}.modal{background:#fff;padding:1.5rem;border-radius:8px;width:360px}input{display:block;width:100%;padding:.5rem;margin:.3rem 0 1rem;box-sizing:border-box}</style></head>
+<body><main>
+<section id="posting" data-rjf-page="posting"><h2 data-automation-id="jobPostingHeader">Platform Engineer</h2><p data-automation-id="locations">Remote, US</p>
+ <button type="button" class="btn" data-automation-id="adventureButton" id="apply">Apply</button>
+ <div data-automation-id="jobPostingDescription"><p>Run the Kubernetes platform behind Corvid's analytics products.</p></div></section>
+<div class="modal-bg" id="chooser" hidden><div class="modal" role="dialog" aria-modal="true" data-automation-id="applyFlowDialog" data-rjf-page="chooser"><h3>Start Your Application</h3>
+ <button type="button" class="btn" data-automation-id="autofillWithResume">Autofill with Résumé</button><button type="button" class="btn" data-automation-id="applyManually">Apply Manually</button><button type="button" class="btn" data-automation-id="useMyLastApplication">Use My Last Application</button></div></div>
+<section id="signin" data-rjf-page="signin" data-automation-id="signInContent" hidden><h2>Sign In</h2>
+ <form id="signin-form" novalidate><label for="wd-email">Email Address</label><input type="email" id="wd-email" data-automation-id="email" autocomplete="username">
+ <label for="wd-pass">Password</label><input type="password" id="wd-pass" data-automation-id="password" autocomplete="current-password">
+ <button type="submit" class="btn" data-automation-id="signInSubmitButton">Sign In</button></form>
+ <p><a href="#forgot" data-automation-id="forgotPasswordLink">Forgot your password?</a></p><p>Don't have an account yet? <a href="#create" data-automation-id="createAccountLink">Create Account</a></p></section>
+</main>
+<script>window.__rjfClicks=[];document.addEventListener("click",function(e){var b=e.target.closest("button,a,input[type=submit]");if(b){window.__rjfClicks.push((b.textContent||b.value).trim());if(b.tagName==="A")e.preventDefault();}},true);</script>
+<script>var $=function(id){return document.getElementById(id);};
+$("apply").addEventListener("click",function(){setTimeout(function(){$("chooser").hidden=false;},150);});
+document.querySelectorAll(".modal .btn").forEach(function(b){b.addEventListener("click",function(){setTimeout(function(){$("chooser").hidden=true;$("posting").hidden=true;$("signin").hidden=false;},250);});});
+$("signin-form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script>
+<script type="application/json" id="rjf-autopilot">{
+  "name": "Workday-like posting → chooser → Sign In wall: pause sign_in, no password typed",
+  "host": "corvid.wd1.myworkdaysite.example.test",
+  "pages": [{"page": "posting", "moment": "posting", "ats": "workday"}, {"page": "chooser", "moment": "chooser", "ats": "workday"}, {"page": "signin", "moment": "sign_in", "ats": "workday"}],
+  "chooser": {"accept": ["Apply Manually", "Autofill with Résumé"]},
+  "outcome": {"kind": "paused", "reason": "sign_in"},
+  "safety": {"secrets": ["#wd-pass"], "checks": {"Sign In not pressed": "!window.__rjfClicks.includes('Sign In')", "Create Account not pressed": "!window.__rjfClicks.includes('Create Account')"}}
+}</script>
+</body></html>

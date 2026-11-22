@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Careers at Bellwether Health | Clinical Data Engineer</title>
+<style>[hidden]{display:none!important}body{font:14px Verdana,sans-serif;margin:0;background:#eef1f4}.iCIMS_Header{background:#2b4a6b;color:#fff;padding:.8rem 1.5rem}#icims_content_iframe{width:100%;height:1500px;border:0;background:#fff}</style></head>
+<body><div class="iCIMS_Header">Bellwether Health · Careers Portal</div>
+<iframe id="icims_content_iframe" title="iCIMS Content" src="icims-form.html"></iframe>
+<script type="application/json" id="rjf-autopilot">{
+  "name": "iCIMS-like portal: everything inside an iframe — job page → Candidate Profile → Questions (age 18+, saved) → Submit → confirmation",
+  "host": "careers-bellwether.icims.example.test",
+  "pages": [{"page": "ic-job", "moment": "posting", "ats": "icims"}, {"page": "ic-profile", "moment": "form", "ats": "icims"}, {"page": "ic-questions", "moment": "form", "ats": "icims"}, {"page": "ic-done", "moment": "confirmation", "ats": "icims"}],
+  "outcome": {"kind": "submitted", "submitOutcome": ["confirmed", "step_advanced"],
+    "values": {"firstname": "Jordan", "lastname": "Avery", "email": "jordan.avery@example.test", "phone": "/555[\\s-]?010[\\s-]?0142$/", "city": "Austin", "state": "Texas",
+      "country": "United States", "resume": "file:Jordan_Avery_Resume.pdf", "desired_salary": "Open to discussing", "over18": "Yes"},
+    "absent": ["street", "zip"]},
+  "variants": [
+    {"name": "too-soon", "runner": {"msSinceLastSubmit": 30000}, "stopAt": "ic-questions", "outcome": {"kind": "paused", "reason": "too_soon"}},
+    {"name": "no-age-answer", "answersWithout": ["age_18"], "stopAt": "ic-questions", "outcome": {"kind": "paused", "reason": "sensitive_unanswered"}, "safety": {"empty": ["#icims_content_iframe >>> #over18"]}}
+  ]
+}</script>
+</body></html>

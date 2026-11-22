@@ -10,7 +10,22 @@ export interface ScannedField extends FieldDescriptor {
   question?: string;
   context?: string;
   kind?: FieldKind;
+  /**
+   * Autopilot safety class from the page engine (classifyQuestion in src/engine/questions.ts). Fields other than
+   * "normal" are listed only by a guarded scan (RJF_SCAN_PAGE with includeGuarded: true) and are never matched
+   * to profile facts here; secrets are never listed at all.
+   */
+  qclass?: "secret" | "sensitive" | "eeo" | "declaration" | "marketing" | "normal";
+  /** For declaration / opt-in tick boxes: the standing consent that covers it. */
+  declaration?: "truthfulness" | "dataProcessing" | "demographicProcessing" | "marketing" | "other";
+  /** Segmented date (inputType "date"), e.g. "MM/YYYY"; fill with "YYYY-MM" or "YYYY-MM-DD". */
+  dateFormat?: string;
+  /** Multi-select prompt: fill with "A; B" (or a category path "Job Board > LinkedIn"). */
+  multi?: boolean;
 }
+
+/** FillItem `eeoDecline: true` (alias `decline: true`) picks the question's "prefer not to answer" option (voluntary EEO only). */
+export interface DeclineFillItem { fieldId: string; value: string; eeoDecline: true }
 
 /** `key` (a profile fact such as "country" or "degree") lets the page match lazily loaded dropdown options. */
 export interface FillItem { fieldId: string; value: string; key?: string }
@@ -152,7 +167,7 @@ const RULES: Rule[] = [
   { key: "firstName", text: /\b(first|given|fore)\s*name\b|^first\b/i, attr: /first.?name|given.?name|\bf_?name\b|firstname/i, autocomplete: ["given-name"], not: PERSON_ELSE },
   { key: "lastName", text: /\b(last|family)\s*name\b|surname/i, attr: /last.?name|family.?name|surname|\bl_?name\b|lastname/i, autocomplete: ["family-name"], not: PERSON_ELSE },
   { key: "fullName", text: /\bfull\s*name\b|^\s*(your\s+)?name\b|applicant'?s? name|candidate'?s? name|legal name/i, attr: /full.?name|^name$|applicant.?name|candidate.?name/i, autocomplete: ["name"], not: PERSON_ELSE },
-  { key: "phone", text: /phone|mobile|\bcell\b|telephone|\btel\b|contact number|whats\s*app/i, attr: /phone|mobile|\btel\b|cell/i, autocomplete: ["tel", "tel-national"], types: ["tel"], not: /(?<!(with|incl\w*|plus|and)\s+(the\s+|your\s+|a\s+)?)\b(country|dial|area)[ -]?code\b|extension|\bext\b|referen|referr|emergency|fax/i },
+  { key: "phone", text: /phone|mobile|\bcell\b|telephone|\btel\b|contact number|whats\s*app/i, attr: /phone|mobile|\btel\b|cell/i, autocomplete: ["tel", "tel-national"], types: ["tel"], not: /(?<!(with|incl\w*|plus|and)\s+(the\s+|your\s+|a\s+)?)\b(country|dial|area)[ -]?code\b|extension|\bext\b|referen|referr|emergency|fax|device|phone type|type of (phone|number)|number type/i },
   { key: "linkedin", text: /linked\s*-?in/i, attr: /linked.?in/i },
   { key: "github", text: /git\s*hub/i, attr: /github/i },
   { key: "website", text: /website|portfolio|personal (site|url|page|link)|home\s*page|\bblog\b/i, attr: /website|portfolio|homepage|personal.?url/i, autocomplete: ["url"], not: /company website|employer|\bother\b|additional|another|linked\s*-?in|git\s*hub/i },
@@ -352,7 +367,9 @@ export function mapFields(fields: ScannedField[], profile: ResumeProfile, answer
   const candidates: AutofillCandidate[] = [];
 
   for (const field of fields) {
-    if (isSensitiveField(field)) continue;
+    // Guarded questions (sensitive / EEO / declarations / opt-ins) and tick boxes are never suggested here: the
+    // manual flow leaves them to the user, and Autopilot answers them only from saved answers / standing consents.
+    if (isSensitiveField(field) || (field.qclass && field.qclass !== "normal") || field.kind === "checkbox") continue;
     const kind = kindOf(field);
     const question = field.question || field.label.split(" · ")[0];
     const base = { fieldId: field.id, label: question || field.label, inputType: field.inputType, required: field.required };
@@ -401,7 +418,7 @@ export function mapFields(fields: ScannedField[], profile: ResumeProfile, answer
     candidates,
     skipped: fields.filter((field) => !matched.has(field.id)).map((field) => ({
       fieldId: field.id,
-      reason: isSensitiveField(field) ? "Sensitive, legal, demographic, consent, or CAPTCHA field is excluded"
+      reason: isSensitiveField(field) || (field.qclass && field.qclass !== "normal") ? "Sensitive, legal, demographic, consent, or CAPTCHA field is excluded"
         : missing.has(field.id) ? `${MISSING_PREFIX}${missing.get(field.id)}`
         : noOption.has(field.id) ? `No choice on the page matches your ${noOption.get(field.id)}`
         : field.hasValue ? "Field already contains a value; not suggested for replacement"
@@ -412,4 +429,41 @@ export function mapFields(fields: ScannedField[], profile: ResumeProfile, answer
 
 export function fieldLabel(field: ScannedField): string {
   return field.question || field.label || field.autocomplete || field.name || "Unlabeled field";
+}
+
+// ---------- repeating sections (Work Experience / Education / Websites) ----------
+
+/** Values for one entry of a repeating section, as RJF_FILL_ENTRIES takes them (see src/engine/repeaters.ts). */
+export type RepeaterEntry = Partial<Record<"title" | "company" | "location" | "startDate" | "endDate" | "current" | "description" | "school" | "degree" | "field" | "gpa" | "url", string>>;
+
+/** YYYY-MM (or YYYY) from a profile date; "" for Present / unknown. */
+function entryDate(date?: string): string {
+  const m = date?.match(/^(\d{4})(?:-(\d{2}))?/);
+  return m ? (m[2] ? `${m[1]}-${m[2]}` : m[1]) : "";
+}
+
+/**
+ * Entries for RJF_FILL_ENTRIES built from the profile, most recent first:
+ *   { type: "RJF_FILL_ENTRIES", section: "experience" | "education" | "websites", entries }
+ */
+export function repeaterEntries(profile: ResumeProfile): { experience: RepeaterEntry[]; education: RepeaterEntry[]; websites: RepeaterEntry[] } {
+  const recent = <T extends { startDate?: string; endDate?: string; current?: boolean }>(list: T[]) => [...list].sort((a, b) =>
+    ((b.current || /present/i.test(b.endDate ?? "") ? 999999 : monthIndex(b.endDate) ?? monthIndex(b.startDate) ?? -1)
+      - (a.current || /present/i.test(a.endDate ?? "") ? 999999 : monthIndex(a.endDate) ?? monthIndex(a.startDate) ?? -1)));
+  const experience = recent(profile.experience).filter((e) => e.title || e.employer).map((e) => {
+    const current = Boolean(e.current || /present/i.test(e.endDate ?? ""));
+    return {
+      title: e.title, company: e.employer, location: e.location ?? "", startDate: entryDate(e.startDate),
+      endDate: current ? "" : entryDate(e.endDate), current: current ? "true" : "",
+      description: e.bullets.map((b) => b.text.trim()).filter(Boolean).join("\n"),
+    };
+  });
+  const education = recent(profile.education).filter((e) => e.institution).map((e) => ({
+    school: e.institution, degree: e.degree ?? "", field: e.field ?? "",
+    gpa: (e.details ?? "").match(/\b(?:c?gpa|grade point average)\s*[:\-]?\s*([\d.]+(?:\s*\/\s*[\d.]+)?)/i)?.[1] ?? "",
+    startDate: entryDate(e.startDate), endDate: entryDate(e.endDate),
+  }));
+  const urls = [profile.contact.website ?? "", ...profile.contact.links.map((l) => l.url)].map((u) => u.trim()).filter(Boolean);
+  const websites = [...new Set(urls)].map((url) => ({ url }));
+  return { experience, education, websites };
 }

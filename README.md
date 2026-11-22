@@ -25,11 +25,12 @@ The app should help the user:
 | Builder/export | Three original preview templates, section reordering, structured profile editing, PDF and DOCX export. |
 | Tailored copy | Accepted suggestions are applied to a separate local version linked to the source profile and job description. The original profile stays unchanged; tailored copies can be exported separately. |
 | API | Fastify with `/api/health`, `/api/verify`, `/api/tailor`, `/api/ats`, and `/api/autofill/*`. Local on `127.0.0.1:8787`, or hosted (Render blueprint in `render.yaml`) with `HOST=0.0.0.0` and a required `API_ACCESS_TOKEN` sent as `x-rezume-access`. From v0.10 it also hosts accounts (Postgres) and the web app; see "Hosted web app". |
-| AI | `AI_PROVIDER=mock` (default, no key), `gemini` (default model `gemini-flash-lite-latest`, key in `GEMINI_API_KEY`), or `openai`. Keys live only in the API process. Tailoring output is validated against source facts and blocks invented degrees, certifications, leadership, tenure, awards, numbers and job-description keywords. |
+| AI | `AI_PROVIDER=mock` (default, no key), `gemini` (default model `gemini-flash-lite-latest`, key in `GEMINI_API_KEY`), or `openai`. Keys live only in the API process (or in the optional Python AI service, see "Python AI service"). Tailoring output is validated against source facts and blocks invented degrees, certifications, leadership, tenure, awards, numbers and job-description keywords. |
 | ATS-style report | Deterministic phrase and small synonym matching with component scores, evidence, confidence, and caveats. No semantic score or employer ATS integration. |
 | Autofill | Scans the whole page (lazy sections, open shadow roots, same-origin and permitted cross-origin frames), maps fields to profile facts with scored rules, matches dropdown/radio/combobox options, reuses saved answers (matched by question intent), lists new questions so answers can be added and remembered, and can ask the API's AI to classify unmatched questions (question text only). Fills field by field with verification, a visual guide, progress, undo and "Go to field". Optional local form detection badges the toolbar icon. Excludes sensitive/legal/consent/CAPTCHA fields and checkboxes; never submits. |
 | Resume library | Every imported résumé file is kept byte-for-byte. Autofill offers three choices: **(1) tailor for this job**, where tailoring is optional and is followed by an ATS check, a name and a new draft linked to the source and the job; **(2) use an uploaded résumé as-is**; **(3) use a version tailored or edited in this app**. Originals and approved versions are never overwritten. Drafts must be approved before they can be attached. |
 | Résumé attach | Finds the résumé upload field on the page (not the cover letter, transcript or ID fields), attaches exactly the selected version, and verifies it. If the site refuses the file, the user is asked to attach it manually. Undo removes only a file the extension added. |
+| Python AI service (optional) | `apps/ai`: FastAPI + LangGraph + a scikit-learn question model trained on the e2e fixtures. With `AI_SERVICE_URL` set, the API forwards classify, draft and tailor to it; unset, nothing changes. See "Python AI service". |
 | Hosted web app (v0.10) | `apps/web` (React + Vite), served by the API on the same origin. Sign in (emailed code, owner access token, or GitHub/Google/LinkedIn when configured; only `ALLOWED_EMAILS`), then manage résumés (versioned, 409 on stale saves), tailor copies (server-validated suggestions only), saved answers, applications with outcomes, and a job feed from company job boards (Greenhouse, Lever, Ashby public APIs) ranked by your résumé. Import the extension's JSON backup; export or delete everything. No billing. |
 | Application journey | Steps: Job → Résumé → Fill → Your turn → Sent. Shows a job card with the title, the company and a local skill-fit score (*N of M skills the post names*). While filling, a status pill on the page has a Stop button, and badges mark fields as *Filled for you* or *Needs you*. After the **user** submits, the extension watches for the site's confirmation and logs the application. The applications list shows what is in progress and what has been sent. |
 
@@ -182,7 +183,7 @@ The checker should report separate dimensions, evidence, and fix suggestions. A 
 
 ### What each AI request sends
 
-Every AI call goes from the extension to this project's API (the provider key lives only on the server), and only after you take an action that needs it. The API has request logging turned off and never logs bodies, prompts or provider output.
+Every AI call goes from the extension to this project's API (the provider key lives only on the server), and only after you take an action that needs it. The API has request logging turned off and never logs bodies, prompts or provider output. When `AI_SERVICE_URL` is set, the API passes the same validated payload on to the Python AI service (which also never logs bodies). That service sends only the relevant facts on to the LLM, and classification there never calls an LLM.
 
 | Action you take | Endpoint | What is sent | What is never sent |
 | --- | --- | --- | --- |
@@ -206,8 +207,16 @@ apps/
     src/background.ts
   api/
     src/server.ts
+    src/aiService.ts  # optional forwarding to apps/ai
     src/tailoring/
     test/
+  ai/                 # optional Python AI service (FastAPI + LangGraph + scikit-learn)
+    app/              # HTTP routes, request models, auth
+    agent/            # answer and tailoring graphs, guardrails, LLM providers
+    ml/               # dataset builder, question model, rule port
+    data/seed.json    # hand-written fictional training questions
+    models/           # trained model artifact (joblib)
+    train.py serve.py tests/
 packages/
   contracts/        # shared TypeScript data contracts
   analysis/         # explainable ATS checks and tailoring validation
@@ -335,6 +344,8 @@ API_PORT=8787
 HOST=127.0.0.1                # hosting: 0.0.0.0 (PORT is provided by the host)
 API_ACCESS_TOKEN=             # required when HOST is not loopback
 APP_ORIGIN=chrome-extension://replace-with-extension-id
+AI_SERVICE_URL=               # optional: forward AI routes to apps/ai (e.g. http://127.0.0.1:8790)
+AI_SERVICE_TOKEN=             # shared secret for apps/ai; required when AI_SERVICE_URL is not loopback
 ```
 
 On Gemini's free tier, Google may use submitted content to improve its products; prefer the paid tier or synthetic data for real resumes.
@@ -374,6 +385,68 @@ Render's free Postgres is time-limited. To keep your data, either upgrade that d
 
 **Local:** `pnpm dev:api` (with `ALLOWED_EMAILS=you@example.test` in `apps/api/.env`; without `DATABASE_URL` it uses PGlite in `.data/pglite` and prints sign-in codes to the console) and `pnpm dev:web` (Vite on :5174, proxies `/api`). Or `pnpm build:service` and open the API's address.
 
+## Python AI service
+
+`apps/ai` is an optional Python 3.12 service (FastAPI + LangGraph + scikit-learn). It answers the same three AI routes as the TypeScript API, adds a trained classifier so many questions are handled without any LLM call, and runs LangGraph agents for drafts and tailoring. The extension and web app do not change: they still call the Node API, and the Node API forwards to the Python service only when `AI_SERVICE_URL` is set. When it is unset, the TypeScript AI path runs exactly as before.
+
+```text
+extension / web ──x-rezume-access──▶ Node API (gate, zod validation, rate limits)
+                                       │ AI_SERVICE_URL set?
+                                       ├─ no  → TypeScript classify / draft / tailor (unchanged)
+                                       └─ yes → x-ai-service-token ──▶ apps/ai (FastAPI)
+                                                                         ├─ /classify → ML model (no LLM)
+                                                                         ├─ /draft    → answer graph ─▶ LLM only if needed
+                                                                         └─ /tailor   → tailoring graph ─▶ LLM
+                                       ◀─ Node re-checks the reply (classify sanitising, contact scrubbing,
+                                          tailoring provenance rules), then answers with today's JSON
+```
+
+**Contracts.** `POST /classify`, `POST /draft` and `POST /tailor` take and return the same JSON as `/api/autofill/classify`, `/api/autofill/draft` and `/api/tailor` (same limits, same `{error, message}` errors). `/draft` also accepts an optional `savedAnswers` list for direct callers; the Node route's strict schema never forwards one. `GET /health` (no auth) and `GET /check` (one tiny synthetic provider call, like `/api/ai/check`) back the Node health and AI check.
+
+**Question model** (`ml/`, `train.py`). Two scikit-learn pipelines, TF-IDF word 1–2-grams + character 2–4-grams → `LinearSVC` calibrated with sigmoid (3-fold), one predicting the profile key (the 25 keys or none), one predicting the question class (`secret`, `sensitive`, `eeo`, `declaration`, `marketing`, `normal`, as in `apps/extension/src/features/bot/contracts.ts`).
+- Training data: the labelled e2e fixtures (`apps/extension/e2e/fixtures/*.html`, each field's question text is read from its `<label>`, ARIA label, legend, placeholder or neighbouring text and paired with the `rjf-expected` key), the question texts on the autopilot pages (question class only, weak labels from a port of `src/engine/questions.ts`), and a hand-written fictional seed set in `apps/ai/data/seed.json`. A fixture "skip" that only means "already filled" or "hidden step" is dropped when the same text is labelled with a key elsewhere; ZIP and street-address skips are relabelled as `postalCode` / `streetAddress`. There is no personal data in the dataset, and a test checks that it contains no email addresses, phone numbers or links.
+- `python train.py` does a stratified 75/25 split (seed 1337), prints precision, recall and F1 for each class on the held-out quarter, then fits on all data and saves `models/question_model.joblib` (about 1 MB, committed). `--min-f1 0.8` fails the run below that macro-F1. Current held-out results (664 questions): profile key accuracy 0.93 / macro-F1 0.92, question class accuracy 0.95 / macro-F1 0.93.
+- At inference the rule port is a safety floor: the final class is whichever of the model and the rules is stricter. A regex-detected secret stays secret whatever the model says.
+
+**Answer graph** (`agent/answer_graph.py`, LangGraph `StateGraph`):
+
+```text
+START → classify ─secret──────────────────────────────────────────▶ refuse → END
+                 ─sensitive / eeo / declaration / marketing─▶ saved_answer ─match─▶ guardrail
+                                                                            ─none──▶ refuse
+                 ─normal─▶ retrieve ─no facts──────────────────────▶ refuse
+                                    ─key confidence ≥ 0.8 and a fact states it─▶ direct ─▶ guardrail
+                                    ─otherwise─▶ llm ─▶ guardrail → END
+```
+
+`retrieve` ranks the supplied facts by TF-IDF cosine similarity with the question (job text adds a small boost) and passes the best 12 to the LLM. `direct` answers current title, current employer, headline, summary and skills straight from the facts without calling the LLM. The `guardrail` node is a stricter port of the Node draft rules. It removes anything that looks like contact details, keeps only fact ids that were supplied, and enforces the 150-word limit and the field's `maxLength`. It blocks the draft (empty answer plus the reason) when it adds numbers or names that are not in the facts, question or job text, or claims a degree, certification, people leadership, tenure or an award the facts do not state. Saved answers are matched strictly ("authorized to work in the US" never reuses a "UK" answer).
+
+**Tailoring graph** (`agent/tailor_graph.py`): `select_facts → generate_mock | generate_llm → validate → finalize`. `validate` is a line-for-line port of `apps/api/src/tailoring/service.ts`, including `collectSourceFacts` and `findUnsupportedClaims`: every failing suggestion is `blocked` with its issues. The job description travels as a JSON value under a system prompt that marks it as untrusted data. When Node receives the result it runs its own rules again (`revalidateSuggestions`), so a suggestion can only become stricter on the way back.
+
+**LLM provider.** `AI_PROVIDER=gemini` (default) uses `langchain-google-genai` with `GEMINI_API_KEY` and `AI_MODEL` (default `gemini-flash-lite-latest`). `openai` is optional: install `langchain-openai` and set `OPENAI_API_KEY`. `mock` works offline and gives the same result every time: drafts restate the best-matching facts word for word, and tailoring only reorders skills, like the Node mock. The LLM is never required. Classification and direct fact answers never call it.
+
+**Security.** Every route except `/health` needs `x-ai-service-token` equal to `AI_SERVICE_TOKEN`, compared in constant time. `python serve.py` and the app refuse to start on a non-loopback `HOST` without the token, and the Node API refuses to start with a non-loopback `AI_SERVICE_URL` and no token. Access logs are off, request bodies, prompts and provider output are never logged, and request bodies are capped at 750 KB. Errors never echo request text. Provider failures come back as `503 provider_unavailable`, and the Node API maps timeouts, unreachable services, credential mismatches and unexpected answers to today's error JSON. The Node access-token gate and rate limits stay in front. Forwarded drafts and tailoring always count against the limits, because Node cannot tell whether the service is in mock mode.
+
+**Run locally** (needs [uv](https://docs.astral.sh/uv/); the venv lives in `apps/ai/.venv`, ignored by Git):
+
+```bash
+cd apps/ai
+uv sync                                   # Python 3.12 + pinned deps from uv.lock
+uv run python train.py                    # optional: retrain and print held-out metrics
+uv run pytest                             # API, graph and model tests; no network
+AI_PROVIDER=mock AI_SERVICE_TOKEN=dev-secret uv run python serve.py   # http://127.0.0.1:8790
+```
+
+Then in `apps/api/.env` set `AI_SERVICE_URL=http://127.0.0.1:8790` and `AI_SERVICE_TOKEN=dev-secret`, and run `pnpm dev:api`. `/api/health` then reports `"aiService": true` and the Python service's provider. Without uv: `python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt`. `apps/ai/.env.example` lists every setting. To change pins, edit `pyproject.toml`, run `uv lock`, then `uv export --frozen --no-dev --no-hashes -o requirements.txt` (and `--only-dev` for `requirements-dev.txt`).
+
+**Deploy on Render** (`render.yaml` adds the `rezume-ai` web service: Python 3.12, `pip install -r requirements.txt`, trains only if the model file is missing, `python serve.py`, health check `/health`):
+1. Sync the Blueprint. `AI_SERVICE_TOKEN` is generated on `rezume-ai` and copied into the API service with `fromService … envVarKey`.
+2. On `rezume-ai`, set `GEMINI_API_KEY` (and optionally `AI_MODEL`).
+3. On the API service, set `AI_SERVICE_URL` to the AI service's public address, `https://<rezume-ai>.onrender.com`. Render's free instances cannot receive private-network traffic, so the public HTTPS URL is required on the free plan. On a paid plan you can use the private `fromService … property: hostport` instead; a bare `host:port` is treated as `http://host:port`.
+4. Redeploy the API. `GET /api/health` should show `"aiService": true` and `"aiReady": true`. The provider key then only needs to live on `rezume-ai`.
+
+The free instance sleeps when idle, so the first forwarded call can take longer than the classify timeout (15 s). It returns a 503 and the extension's **Retry AI** works once the service is awake. CI (`.github/workflows/ci.yml`, job `ai-service`) installs the pinned requirements on Python 3.12, retrains with `--min-f1 0.8` and runs pytest.
+
 ## Known limitations
 
 - Mock tailoring only reorders existing matched skills. Real rewrites require `AI_PROVIDER=gemini` (or `openai`) and a server-side key.
@@ -385,6 +458,14 @@ Render's free Postgres is time-limited. To keep your data, either upgrade that d
 - Dropdowns: exact match first, then a known equivalent only when the meaning is the same (e.g. "US" ↔ "United States"). Partial matches are accepted only at word boundaries ("Austin, TX" for "Austin"), never inside another name ("Niger" will not pick "Nigeria"). Duplicate labels with different stored values, ambiguous or unverifiable choices are left unchanged and reported for you to pick.
 - Multi-page forms: **Continue to the next page** is off by default. When on, the extension presses one Next/Continue-style control only after the current page's filled values are verified, then rescans (max 10 pages). It refuses when there is no single clear Next control, and never presses Submit, Apply, Send, Finish or anything like "Continue to submit". Links styled as Next buttons are not pressed.
 - Opening the application (v0.9.1): **Open the application automatically** is on by default (it needs "Spot application forms automatically"). On a page that reads like one job posting and has no form yet, the extension presses the posting's single Apply-style control ("Apply", "Apply now", "Apply for this job", "Easy Apply", "Start application"…) once per posting, then scans the form when it appears. A link to another page is followed in the same tab. It never presses one-click / quick / instant apply, "Apply with LinkedIn/Indeed/…" or "apply with my saved profile" buttons, any submit button of a form with fields, or anything when the form is already open or the Apply links lead to different pages. Filling still waits for you to press Fill, and you submit yourself. The site must already be allowed (press Scan once on a new site to allow it).
+- **Autopilot (v0.11).** Side panel → Autofill → Autopilot settings. Three modes:
+  - *Off*: nothing automatic; you press Scan and Fill.
+  - *Assist* (default): when a job posting or application form is detected, the panel switches to Autofill and a background run opens the application (Apply / "Apply Manually"), reads each page, fills it from your profile and saved answers, adds work/education entries, attaches your selected résumé, verifies every value and presses Next/Save and Continue — then stops for you to press Submit.
+  - *Autopilot*: everything in Assist, and it **presses Submit in your name** when the submit gate passes, waits for the site's confirmation and logs the application. Turning it on asks for explicit confirmation.
+
+  The run lives in the background service worker, so it continues with the panel closed and survives worker restarts. It **pauses (and notifies you)** instead of guessing, and resumes by itself once the page moves on: sign-in, account creation and email/SMS codes (it never types passwords or codes and never creates accounts); visible CAPTCHAs or bot checks (it never solves them; invisible badges are fine); a required question with no answer you approved; eligibility, legal, sponsorship, age or salary-history questions without a saved answer (never guessed); declarations ("I certify…", privacy and demographic-data consent) unless you turned on that standing consent; site validation errors that a refill doesn't fix; résumé upload failures; duplicates (already applied); the daily cap and the minimum gap between submissions; more pages than the step limit. Voluntary EEO questions use your saved answer, else "decline to answer". Marketing/job-alert boxes stay unticked unless you allow them. LinkedIn is blocked by default (its terms forbid automated applying). Submit is pressed only through a one-time token armed by the gate for that page, and the page engine re-checks independently (one enabled submit control, no captcha, no empty required field, no validation errors) before pressing.
+
+  Tested by `pnpm --filter @rezume/extension exec node e2e/run.mjs autopilot`: synthetic Workday-style (chooser → My Information → My Experience → Application Questions → Voluntary Disclosures → Self Identify → Review → confirmation), Greenhouse (iframe-embedded, captcha variants), Lever, Ashby, iCIMS (iframe) flows and every pause reason; each run checks exactly what the site would receive.
 - Learning from corrections: after a fill, **Check my changes** lists fields you changed or cleared; you can mark an answer wrong or save your version for next time. Matching future questions uses a local synonym/intent list and word overlap, not AI, so very differently worded questions may still need your answer. Sensitive questions (IDs, passports, payment/bank, one-time codes, demographics, consent) are never saved.
 - Undo reverts only fields that still hold what the extension filled; values you changed afterwards are kept.
 - The duplicate-label check covers options rendered on screen; in a virtualised list, rows collected by scrolling are merged by label.

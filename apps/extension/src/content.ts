@@ -1,13 +1,21 @@
 // Rezume Job Filler — page engine (content script).
-// Injected only when the user scans, fills or undoes from the side panel. It never submits forms, never clicks
-// submit-like buttons, presses Next/Continue only when the user turned that on (RJF_CONTINUE_PAGE), presses a job
+// Injected only when the user scans, fills or undoes from the side panel (or Autopilot runs). It presses a submit
+// control only for RJF_SUBMIT_PAGE, with a token armed by RJF_PAGE_MOMENT and its own re-checks (see submitPage);
+// no other path clicks submit-like buttons. It presses Next/Continue only when asked (RJF_CONTINUE_PAGE), presses a job
 // posting's Apply control only to OPEN the form when the user turned that on (RJF_OPEN_APPLICATION), and never
 // sends page values anywhere except back to the panel.
 // Bundled on its own as content.js (a classic script): import only modules no other entry imports.
 import type { AttachResumeRequest, AttachResumeResult, FileFieldDescriptor } from "./features/library/types";
 import { inferChoiceKey, norm as normChoice, pickOption, searchTerms, type ChoiceKey } from "./features/autofill/option-pick";
-import { classifyNavButton, pickApplyEntry, type ApplyControl } from "./features/autofill/page-nav";
+import { classifyApplyEntry, classifyNavButton, pickApplyEntry, type ApplyControl } from "./features/autofill/page-nav";
 import type { ContinueResult, OpenApplicationResult, UserEdit } from "./features/autofill/contracts";
+import type { AtsSystem, DeclarationKind, MomentResult, QuestionClass, SubmitResult } from "./features/bot/contracts";
+import { classifyQuestion, pickDeclineOption } from "./engine/questions";
+import { ATS_MARKERS, detectAts } from "./engine/ats";
+import { classifyMoment, parseStep, type PageFeatures } from "./engine/moment";
+import { judgeSubmit, type PageSnapshot } from "./engine/judge";
+import { formatOf, parseDateValue, renderDate, segmentPart, segmentText, type DatePart } from "./engine/dates";
+import { entryFieldKey, entryIndexOfHeading, isAddControl, isEntrySave, sectionOfHeading, type EntryValues, type RepeaterSection } from "./engine/repeaters";
 
 type FieldKind = "text" | "textarea" | "select" | "radio" | "checkbox" | "combobox";
 
@@ -25,14 +33,29 @@ type Descriptor = {
   options?: string[];
   maxLength?: number;
   hasValue: boolean;
+  /** Autopilot safety class of the question (engine/questions.ts). */
+  qclass?: QuestionClass;
+  /** For checkboxes (and yes/no statements) that are declarations or opt-ins: which standing consent covers it. */
+  declaration?: DeclarationKind;
+  /** Segmented date inputs (inputType "date"): the segment order, e.g. "MM/YYYY". Fill with "YYYY-MM[-DD]". */
+  dateFormat?: string;
+  /** Multi-select prompt (Workday "How did you hear about us"): several values may be chosen, separated by ";". */
+  multi?: boolean;
 };
 
 type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 /** A field element: a native control, or an element-based combobox (e.g. div role="combobox"). */
 type FieldEl = Control | HTMLElement;
-type Field = { kind: FieldKind; element: FieldEl; group?: HTMLInputElement[] };
+type Segment = { part: DatePart; el: HTMLInputElement };
+type Field = {
+  kind: FieldKind; element: FieldEl; group?: HTMLInputElement[];
+  /** Segmented date: the wrapper is `element`, these are its boxes in page order. */
+  segments?: Segment[];
+  /** Workday-style multi-select prompt: `element` is the search input, this is the widget container. */
+  prompt?: HTMLElement;
+};
 type StyleSnapshot = { outline: string; outlineOffset: string; boxShadow: string };
-type OriginalValue = { value: string; filledValue: string; checkedId?: string; selectIndex?: number };
+type OriginalValue = { value: string; filledValue: string; checkedId?: string; selectIndex?: number; checked?: boolean[] };
 /** A file the extension attached, remembered so undo clears only what we set. */
 type AttachedFile = { name: string; size: number; lastModified: number; previous: File[] };
 type ContentState = {
@@ -165,8 +188,16 @@ function contextFor(el: Element): string {
 
 function labelFor(element: FieldEl): { label: string; question: string } {
   const parts: string[] = [];
-  const labels = isControl(element) && element.labels ? Array.from(element.labels) : [];
+  // Native labels (also on <button>, which Workday uses for dropdowns: <label for> → <button aria-haspopup=listbox>).
+  const labelable = element as Element & { labels?: NodeListOf<HTMLLabelElement> | null };
+  const labels = (isControl(element) || tag(element) === "BUTTON") && labelable.labels ? Array.from(labelable.labels) : [];
   for (const label of labels) parts.push(ownText(label));
+  // Workday: each question sits in a [data-automation-id^=formField] block whose <label> is the question.
+  if (!labels.length) {
+    const block = element.closest("[data-automation-id^='formField']");
+    const blockLabel = block?.querySelector("label, legend, [data-automation-id='formLabel'], [data-automation-id='richText']");
+    if (blockLabel && !blockLabel.contains(element)) { const text = ownText(blockLabel); if (text) parts.push(text); }
+  }
   const labelledBy = element.getAttribute("aria-labelledby");
   if (labelledBy) for (const id of labelledBy.split(/\s+/)) { const node = byIdIn(element, id); if (node && node !== element) parts.push(ownText(node)); }
   const aria = element.getAttribute("aria-label");
@@ -259,76 +290,6 @@ function shownValue(el: FieldEl): string {
   }
   const text = squash(el.textContent);
   return isPromptText(text) ? "" : text;
-}
-
-function scan(): Descriptor[] {
-  clearHighlights();
-  state.fields.clear();
-  if (scannedByParent()) return [];
-  const out: Descriptor[] = [];
-  const radiosByGroup = new Map<string, HTMLInputElement[]>();
-
-  for (const root of roots()) {
-    for (const element of Array.from(root.querySelectorAll<Control>("input, textarea, select"))) {
-      const type = isInput(element) ? element.type.toLowerCase() : isSelect(element) ? "select" : "textarea";
-      if (BUTTONISH.has(type) || element.disabled || !isVisible(element)) continue;
-      if (!(isSelect(element)) && element.readOnly && element.getAttribute("role") !== "combobox") continue;
-      if (type === "radio") {
-        const key = `${element.form ? fieldId(element.form) : "page"}:${element.name || fieldId(element)}`;
-        radiosByGroup.set(key, [...(radiosByGroup.get(key) ?? []), element as HTMLInputElement]);
-        continue;
-      }
-      const { label, question } = labelFor(element);
-      const signal = `${type} ${element.getAttribute("name") ?? ""} ${element.id} ${element.getAttribute("autocomplete") ?? ""} ${label}`;
-      if (excluded(signal)) continue;
-      if (type === "checkbox") continue; // checkboxes are consent/preferences far more often than answers: never auto-filled
-      const kind: FieldKind = isSelect(element) ? "select" : isTextarea(element) ? "textarea"
-        : element.getAttribute("role") === "combobox" || element.getAttribute("aria-autocomplete") === "list" ? "combobox" : "text";
-      const id = fieldId(element);
-      state.fields.set(id, { kind, element });
-      out.push({
-        id, label, question, context: contextFor(element), inputType: kind === "text" ? type : kind, kind,
-        required: element.required || element.getAttribute("aria-required") === "true" || /\*\s*$/.test(question),
-        autocomplete: element.getAttribute("autocomplete") ?? undefined,
-        name: element.getAttribute("name") || undefined,
-        placeholder: element.getAttribute("placeholder") ?? undefined,
-        options: isSelect(element)
-          ? Array.from(element.options).filter((o) => o.value !== "" && !o.disabled).map((o) => squash(o.text)).filter(Boolean).slice(0, 300)
-          : kind === "combobox" ? comboboxOptions(element) : undefined,
-        ...(!isSelect(element) && element.maxLength > 0 ? { maxLength: element.maxLength } : {}),
-        hasValue: isSelect(element) ? Boolean(element.value) && element.selectedIndex > 0 : kind === "combobox" ? Boolean(shownValue(element).trim()) : Boolean(element.value.trim()),
-      });
-    }
-  }
-
-  // Element-based dropdowns: div role=combobox, and listbox buttons (e.g. Workday) whose menu is a portal.
-  for (const root of roots()) {
-    for (const box of Array.from(root.querySelectorAll<HTMLElement>("[role=combobox], button[aria-haspopup=listbox], [role=button][aria-haspopup=listbox]"))) {
-      if (isControl(box) || box.querySelector("input, select, textarea") || !isVisible(box) || box.getAttribute("aria-disabled") === "true") continue;
-      if (tag(box) === "BUTTON" && ((box as HTMLButtonElement).disabled || isSubmitLike(box))) continue;
-      if (box.parentElement?.closest("[role=combobox]")) continue; // the button inside an already-listed combobox
-      const { label, question } = labelFor(box);
-      if (excluded(`combobox ${box.id} ${box.getAttribute("name") ?? ""} ${label}`)) continue;
-      const id = fieldId(box);
-      state.fields.set(id, { kind: "combobox", element: box });
-      out.push({ id, label, question, context: contextFor(box), inputType: "combobox", kind: "combobox",
-        required: box.getAttribute("aria-required") === "true" || /\*\s*$/.test(question),
-        options: comboboxOptions(box), hasValue: Boolean(shownValue(box)) });
-    }
-  }
-
-  for (const group of radiosByGroup.values()) {
-    const question = groupQuestion(group);
-    const signal = `radio ${group[0].name} ${question} ${group.map(optionText).join(" ")}`;
-    if (excluded(signal)) continue;
-    const id = fieldId(group[0]);
-    state.fields.set(id, { kind: "radio", element: group[0], group });
-    out.push({
-      id, label: [question, group[0].name].filter(Boolean).join(" · "), question, context: contextFor(group[0]), inputType: "radio", kind: "radio",
-      required: group.some((g) => g.required), name: group[0].name || undefined, options: group.map(optionText), hasValue: group.some((g) => g.checked),
-    });
-  }
-  return out;
 }
 
 // ---------- writing values ----------
@@ -741,6 +702,12 @@ async function chooseFromMenu(fieldId: string, start: HTMLElement, value: string
 
 function currentValue(field: Field): string {
   if (field.kind === "radio") { const checked = field.group!.find((g) => g.checked); return checked ? optionText(checked) : ""; }
+  if (field.kind === "checkbox") {
+    const boxes = boxesOf(field);
+    return boxes.length > 1 ? boxes.filter((g) => g.checked).map(optionText).join("; ") : boxes[0].checked ? "checked" : "";
+  }
+  if (field.segments) return dateValue(field);
+  if (field.prompt) return selectedTexts(field.prompt).join("; ");
   if (field.kind === "combobox" || isSelect(field.element)) return shownValue(field.element);
   if (!isControl(field.element)) return squash(field.element.textContent);
   return field.element.value;
@@ -749,6 +716,13 @@ function currentValue(field: Field): string {
 type WriteOutcome = { expected: string; check: () => boolean };
 
 async function writeField(fieldId: string, field: Field, value: string, key?: ChoiceKey): Promise<WriteOutcome> {
+  if (field.segments) return writeDate(field, value);
+  if (field.kind === "checkbox") return writeCheckbox(field, value);
+  if (field.prompt) {
+    const chosen = await choosePrompt(field, value);
+    const box = field.prompt;
+    return { expected: chosen, check: () => chosen.split("; ").every((c) => promptShows(box, c)) };
+  }
   if (field.kind === "radio") {
     const target = normalize(value);
     const radio = field.group!.find((g) => normalize(optionText(g)) === target) ?? field.group!.find((g) => normalize(g.value) === target);
@@ -768,6 +742,422 @@ async function writeField(fieldId: string, field: Field, value: string, key?: Ch
   const input = field.element as HTMLInputElement | HTMLTextAreaElement;
   setNativeValue(input, value);
   return { expected: value, check: () => normalize(input.value) === normalize(value) };
+}
+
+// ----- Autopilot question classes -----
+
+/** Safety class of a question. The old exclusion list still applies: anything it catches is at least "sensitive". */
+function verdictFor(signal: string, kind: string, autocomplete = ""): { qclass: QuestionClass; declaration?: DeclarationKind } {
+  const ac = autocomplete.toLowerCase();
+  const extra = /^cc-|\bcc-/.test(ac) ? " credit card" : /bday/.test(ac) ? " date of birth" : /one-time-code/.test(ac) ? " one-time code" : /password/.test(ac) ? " password" : "";
+  const verdict = classifyQuestion(`${signal}${extra}`, kind);
+  if (verdict.qclass === "normal" && excluded(`${signal}${extra}`)) return { qclass: "sensitive" };
+  return verdict;
+}
+const verdictProps = (v: { qclass: QuestionClass; declaration?: DeclarationKind }) => ({ qclass: v.qclass, ...(v.declaration ? { declaration: v.declaration } : {}) });
+
+/** A tick box or radio is usable when it, or its label, is visible (custom styles often hide the native box). */
+function boxVisible(input: HTMLInputElement): boolean {
+  return isVisible(input) || Array.from(input.labels ?? []).some(isVisible);
+}
+
+// ----- segmented dates (Workday MM / YYYY boxes and similar) -----
+
+function segmentSignal(input: Element): string {
+  return `${input.getAttribute("data-automation-id") ?? ""} ${input.getAttribute("aria-label") ?? ""} ${input.getAttribute("placeholder") ?? ""} ${input.getAttribute("name") ?? ""} ${input.id}`;
+}
+
+/** Groups of 2–3 inputs that are the month / day / year boxes of one date, with the wrapper that holds only them. */
+function dateGroups(scope: ParentNode): Array<{ wrapper: HTMLElement; segments: Segment[] }> {
+  const out: Array<{ wrapper: HTMLElement; segments: Segment[] }> = [];
+  const taken = new Set<Element>();
+  // Workday: a dateInputWrapper holds one to three dateSection*-input boxes (Education uses a year-only box).
+  for (const wrapper of Array.from(scope.querySelectorAll<HTMLElement>("[data-automation-id='dateInputWrapper'], [data-automation-id='dateWidgetInputBox']"))) {
+    if (wrapper.parentElement?.closest("[data-automation-id='dateInputWrapper']")) continue;
+    const segments = Array.from(wrapper.querySelectorAll<HTMLInputElement>("input[data-automation-id^='dateSection']"))
+      .map((el) => ({ part: segmentPart(segmentSignal(el))!, el })).filter((s) => s.part);
+    if (!segments.length || new Set(segments.map((s) => s.part)).size !== segments.length) continue;
+    segments.forEach((s) => taken.add(s.el));
+    out.push({ wrapper, segments });
+  }
+  for (const input of Array.from(scope.querySelectorAll<HTMLInputElement>("input"))) {
+    if (taken.has(input) || !["text", "number", "tel"].includes(input.type.toLowerCase()) || !segmentPart(segmentSignal(input))) continue;
+    let node: HTMLElement | null = input.parentElement;
+    for (let depth = 0; node && depth < 4 && !node.matches("form, body, html, fieldset"); depth += 1, node = node.parentElement) {
+      const all = Array.from(node.querySelectorAll<HTMLElement>("input:not([type=hidden]), select, textarea, button[aria-haspopup], [role=combobox]"));
+      if (all.length > 3) break;
+      if (all.length < 2) continue;
+      const parts = all.map((el) => (isInput(el) ? segmentPart(segmentSignal(el)) : undefined));
+      if (parts.some((p) => !p) || new Set(parts).size !== parts.length || !parts.includes("y")) break;
+      const segments = all.map((el, i) => ({ part: parts[i]!, el: el as HTMLInputElement }));
+      segments.forEach((s) => taken.add(s.el));
+      out.push({ wrapper: node, segments });
+      break;
+    }
+  }
+  return out;
+}
+
+function dateValue(field: Field): string {
+  const raw = field.segments!.map((s) => s.el.value.trim());
+  return raw.some((v) => /\d/.test(v)) ? raw.join("/") : "";
+}
+
+/** Types a segment the way a person would: one key at a time, so masked spin-button boxes accept it. */
+function typeSegment(el: HTMLInputElement, text: string) {
+  const view = viewOf(el) as Realm;
+  const setter = Object.getOwnPropertyDescriptor(view.HTMLInputElement.prototype, "value")?.set;
+  const set = (v: string) => { if (setter) setter.call(el, v); else el.value = v; };
+  el.focus({ preventScroll: true });
+  set("");
+  el.dispatchEvent(new view.InputEvent("input", { bubbles: true, composed: true, inputType: "deleteContentBackward" }));
+  let typed = "";
+  for (const ch of text) {
+    const init = { key: ch, code: `Digit${ch}`, keyCode: 48 + Number(ch), which: 48 + Number(ch), bubbles: true, cancelable: true, composed: true };
+    const go = el.dispatchEvent(new view.KeyboardEvent("keydown", init));
+    el.dispatchEvent(new view.KeyboardEvent("keypress", { ...init, charCode: 48 + Number(ch) }));
+    typed += ch;
+    // A widget that handled the key itself (preventDefault) keeps its own value; otherwise set it like typing would.
+    if (go && el.value !== typed) set(typed);
+    el.dispatchEvent(new view.InputEvent("input", { bubbles: true, composed: true, inputType: "insertText", data: ch }));
+    el.dispatchEvent(new view.KeyboardEvent("keyup", init));
+  }
+  el.dispatchEvent(new view.Event("change", { bubbles: true, composed: true }));
+  el.dispatchEvent(new view.FocusEvent("blur"));
+  el.dispatchEvent(new view.FocusEvent("focusout", { bubbles: true, composed: true }));
+}
+
+function writeDate(field: Field, value: string): WriteOutcome {
+  const parts = parseDateValue(value);
+  if (!parts) throw new Error(`“${value.slice(0, 30)}” isn't a date this field can take — enter it yourself.`);
+  const segs = field.segments!;
+  if (segs.some((s) => segmentText(s.part, parts) === undefined)) throw new Error("This date needs a month or day that the value doesn't have — enter it yourself.");
+  for (const s of segs) typeSegment(s.el, segmentText(s.part, parts)!);
+  const order = segs.map((s) => s.part);
+  return {
+    expected: renderDate(order, parts),
+    check: () => segs.every((s) => s.el.isConnected && Number(s.el.value.replace(/\D/g, "")) === Number(segmentText(s.part, parts))),
+  };
+}
+
+/** Empties a segment with Backspace presses (masked boxes ignore a programmatic empty value). */
+function clearSegment(el: HTMLInputElement) {
+  const view = viewOf(el) as Realm;
+  const setter = Object.getOwnPropertyDescriptor(view.HTMLInputElement.prototype, "value")?.set;
+  el.focus({ preventScroll: true });
+  for (let i = 0; i < 8 && el.value; i += 1) {
+    const init = { key: "Backspace", code: "Backspace", keyCode: 8, which: 8, bubbles: true, cancelable: true, composed: true };
+    const go = el.dispatchEvent(new view.KeyboardEvent("keydown", init));
+    if (go) { const v = el.value.slice(0, -1); if (setter) setter.call(el, v); else el.value = v; }
+    el.dispatchEvent(new view.InputEvent("input", { bubbles: true, composed: true, inputType: "deleteContentBackward" }));
+    el.dispatchEvent(new view.KeyboardEvent("keyup", init));
+  }
+  el.dispatchEvent(new view.Event("change", { bubbles: true, composed: true }));
+  el.dispatchEvent(new view.FocusEvent("blur"));
+}
+
+function restoreDate(field: Field, original: string) {
+  const values = original ? original.split("/") : [];
+  field.segments!.forEach((s, i) => {
+    const want = values[i] ?? "";
+    if (s.el.value.trim() === want) return;
+    if (want && /^\d+$/.test(want)) typeSegment(s.el, want); else clearSegment(s.el);
+  });
+}
+
+// ----- Workday-style multi-select prompts ("How did you hear about us", School, Field of study) -----
+
+const PROMPT_BOX = "[data-automation-id='multiselectInputContainer'], [data-automation-id='multiSelectContainer'], [data-uxi-widget-type='multiselect'], [data-uxi-widget-type='selectinput']";
+const PROMPT_OPTION = "[data-automation-id='promptOption'], [data-automation-id='menuItem'], [role=option]";
+const SELECTED_ITEM = "[data-automation-id='selectedItem'], [data-automation-id='selectedItemList'] [role=option]";
+
+/** The widget a search input belongs to when it is a prompt (search, then pick from a pop-up list). */
+function promptContainer(el: Element): HTMLElement | undefined {
+  if (!isInput(el)) return undefined;
+  const inBox = el.closest(PROMPT_BOX);
+  const search = el.getAttribute("data-automation-id") === "searchBox";
+  if (!inBox && !search) return undefined;
+  return (el.closest<HTMLElement>("[data-automation-id^='formField']") ?? el.closest<HTMLElement>("[data-automation-id='multiSelectContainer']") ?? (inBox as HTMLElement | null)?.parentElement ?? el.parentElement) ?? undefined;
+}
+
+const promptLabelOf = (el: Element) => squash(el.getAttribute("data-automation-label")) || optionLabel(el);
+
+function selectedTexts(box: HTMLElement): string[] {
+  return Array.from(box.querySelectorAll<HTMLElement>(SELECTED_ITEM)).filter(isVisible)
+    .map((item) => { const opt = item.matches("[data-automation-id='promptOption']") ? item : item.querySelector("[data-automation-id='promptOption']"); return opt ? promptLabelOf(opt) : (squash(item.getAttribute("data-automation-label")) || ownText(item)); })
+    .filter(Boolean);
+}
+
+function promptShows(box: HTMLElement, text: string): boolean {
+  const want = normChoice(text);
+  return selectedTexts(box).some((t) => { const n = normChoice(t); return n === want || (want.length >= 3 && n.includes(want)); });
+}
+
+/** Visible prompt options outside the widget's own "selected" list (the pop-up is often a portal at the end of <body>). */
+function promptOptions(box: HTMLElement): HTMLElement[] {
+  return menuRoots(box).flatMap((root) => Array.from(root.querySelectorAll<HTMLElement>(PROMPT_OPTION)))
+    .filter((o) => isVisible(o) && !o.closest(SELECTED_ITEM) && !o.closest("[data-automation-id='selectedItemList']") && enabledOption(o))
+    // an option row that wraps another option (Workday nests promptOption inside menuItem) counts once
+    .filter((o, _, all) => !all.some((p) => p !== o && o.contains(p)));
+}
+
+async function waitPromptOptions(box: HTMLElement, stale: Set<Element>, ms: number): Promise<HTMLElement[]> {
+  const start = Date.now();
+  let sig = ""; let since = 0; let last: HTMLElement[] = [];
+  while (Date.now() - start < ms) {
+    const opts = promptOptions(box).filter((o) => !stale.has(o));
+    if (opts.length) {
+      const s = opts.map((o) => o.textContent).join("\u0001");
+      if (s !== sig) { sig = s; since = Date.now(); last = opts; } else if (Date.now() - since >= 200) return opts;
+    }
+    await pause(60);
+  }
+  return last.filter((o) => o.isConnected);
+}
+
+/**
+ * Chooses one or more values ("A; B", or a path "Job Board > LinkedIn") in a prompt: search for the value, pick
+ * the matching option, and walk into a category when the pick opens a sub-list. Verified by the chosen chip.
+ */
+async function choosePrompt(field: Field, value: string): Promise<string> {
+  const box = field.prompt!;
+  const input = field.element as HTMLInputElement;
+  const what = fieldName(input);
+  const done: string[] = [];
+  try {
+    for (const want of value.split(/\s*[;\n]\s*/).filter(Boolean)) {
+      if (promptShows(box, want)) { done.push(want); continue; }
+      const path = want.split(/\s*>\s*/).filter(Boolean);
+      const leaf = path[path.length - 1];
+      let chosen: string | undefined;
+      for (const attempt of [leaf, ""]) {
+        // First search for the leaf; if that finds nothing, open the full list and walk the path.
+        input.scrollIntoView({ block: "center" });
+        input.focus({ preventScroll: true });
+        typeInto(input, attempt);
+        if (attempt) press(input, "Enter"); else { pointerClick(input); press(input, "ArrowDown"); }
+        let stale = new Set<Element>();
+        const steps = attempt ? [leaf, leaf, leaf] : [...path, leaf];
+        for (let level = 0; level < Math.min(steps.length, 4) && !chosen; level += 1) {
+          const options = await waitPromptOptions(box, stale, 2500);
+          if (!options.length) break;
+          const texts = options.map(promptLabelOf);
+          const target = attempt ? leaf : steps[level];
+          const pick = pickFromTexts(texts, texts, target);
+          if (!pick || "ambiguous" in pick) {
+            if (pick && "ambiguous" in pick) throw new Error(`Several ${what} choices match “${target}” (${pick.ambiguous.slice(0, 4).join(", ")}) — choose it yourself.`);
+            break;
+          }
+          const option = options[pick.index];
+          const clickable = option.querySelector<HTMLElement>("input[type=radio], input[type=checkbox]") ?? option;
+          stale = new Set(options);
+          pointerClick(clickable);
+          await pause(350);
+          if (promptShows(box, pick.text)) chosen = pick.text;
+        }
+        if (chosen) break;
+      }
+      if (!chosen) throw new Error(`None of the ${what} choices match “${want}” — choose it yourself.`);
+      done.push(chosen);
+    }
+  } finally {
+    try {
+      if (input.isConnected && input.value) typeInto(input, "");
+      press(input, "Escape");
+      input.blur();
+      input.dispatchEvent(new (viewOf(input) as Realm).FocusEvent("focusout", { bubbles: true, composed: true }));
+    } catch { /* best effort */ }
+  }
+  return done.join("; ");
+}
+
+/** Removes chips the engine chose (undo). Only presses the chip's own remove button. */
+async function clearPrompt(field: Field, keep: string): Promise<boolean> {
+  const box = field.prompt!;
+  const keepSet = new Set(keep.split(/\s*;\s*/).filter(Boolean).map(normChoice));
+  for (const item of Array.from(box.querySelectorAll<HTMLElement>(SELECTED_ITEM))) {
+    const opt = item.querySelector("[data-automation-id='promptOption']") ?? item;
+    if (keepSet.has(normChoice(promptLabelOf(opt)))) continue;
+    const remove = item.querySelector<HTMLElement>("[data-automation-id='DELETE_charm'], [aria-label*='remove' i], [aria-label*='delete' i], [data-automation-id*='delete' i]");
+    if (!remove || isSubmitLike(remove)) return false;
+    pointerClick(remove);
+    await pause(200);
+  }
+  return true;
+}
+
+// ----- tick boxes -----
+
+function clickBox(input: HTMLInputElement) {
+  if (isVisible(input)) input.click();
+  else (Array.from(input.labels ?? []).find(isVisible) ?? input).click();
+}
+
+const YES = /^(true|yes|y|checked|check|on|1|agree|tick|ticked|x)$/i;
+const NO = /^(false|no|n|unchecked|uncheck|off|0|untick|unticked)$/i;
+
+function writeCheckbox(field: Field, value: string): WriteOutcome {
+  const group = field.group && field.group.length > 1 ? field.group : undefined;
+  if (group) {
+    const wants = value.split(/\s*[;\n]\s*/).map(normalize).filter(Boolean);
+    const targets = group.filter((g) => wants.includes(normalize(optionText(g))) || wants.includes(normalize(g.value)));
+    if (!wants.length || targets.length < wants.length) throw new Error("No matching choice was found.");
+    for (const g of group) if (g.checked !== targets.includes(g)) clickBox(g);
+    return { expected: targets.map(optionText).join("; "), check: () => group.every((g) => g.checked === targets.includes(g)) };
+  }
+  const box = field.element as HTMLInputElement;
+  const v = value.trim();
+  const want = YES.test(v) ? true : NO.test(v) ? false : undefined;
+  if (want === undefined) throw new Error(`“${v.slice(0, 30)}” isn't a yes/no answer for a tick box.`);
+  if (box.checked !== want) clickBox(box);
+  return { expected: want ? "checked" : "", check: () => box.checked === want };
+}
+
+const boxesOf = (field: Field) => (field.group?.length ? field.group : [field.element as HTMLInputElement]);
+
+function restoreBoxes(field: Field, checked: boolean[]) {
+  boxesOf(field).forEach((g, i) => { if (checked[i] !== undefined && g.checked !== checked[i]) clickBox(g); });
+}
+
+// ----- discovery -----
+
+function scan(guarded = true): Descriptor[] {
+  clearHighlights();
+  state.fields.clear();
+  if (scannedByParent()) return [];
+  return discover(roots(), guarded);
+}
+
+/**
+ * Lists the fillable questions in these scopes and registers them in state.fields. Secrets are never listed.
+ * Without `guarded`, sensitive / demographic / consent questions and every checkbox are left out (v0.10 behaviour).
+ * With `guarded` (Autopilot), they are listed with their `qclass` so the run can decide what it may answer.
+ */
+function discover(scopes: ParentNode[], guarded: boolean): Descriptor[] {
+  const out: Descriptor[] = [];
+  const radiosByGroup = new Map<string, HTMLInputElement[]>();
+  const boxesByGroup = new Map<string, HTMLInputElement[]>();
+  const inDate = new Set<Element>();
+
+  // Segmented dates first, so their boxes are not listed as separate text fields.
+  for (const scope of scopes) {
+    for (const g of dateGroups(scope)) {
+      g.segments.forEach((s) => inDate.add(s.el));
+      if (!isVisible(g.wrapper) || g.segments.some((s) => s.el.disabled || !isVisible(s.el))) continue;
+      const { label, question } = labelFor(g.wrapper);
+      const legend = question || (g.wrapper.closest("fieldset")?.querySelector("legend") ? ownText(g.wrapper.closest("fieldset")!.querySelector("legend")!) : "");
+      const verdict = verdictFor(`${legend} ${label}`, "date");
+      if (verdict.qclass === "secret" || (!guarded && excluded(`date ${legend} ${label}`))) continue;
+      const id = fieldId(g.wrapper);
+      const field: Field = { kind: "text", element: g.wrapper, segments: g.segments };
+      state.fields.set(id, field);
+      out.push({
+        id, label: label || legend, question: legend.slice(0, 200), context: contextFor(g.wrapper), inputType: "date", kind: "text",
+        required: g.segments.some((s) => s.el.required || s.el.getAttribute("aria-required") === "true") || g.wrapper.getAttribute("aria-required") === "true" || /\*\s*$/.test(legend),
+        hasValue: Boolean(dateValue(field)), dateFormat: formatOf(g.segments.map((s) => s.part)), ...verdictProps(verdict),
+      });
+    }
+  }
+
+  for (const scope of scopes) {
+    for (const element of Array.from(scope.querySelectorAll<Control>("input, textarea, select"))) {
+      const type = isInput(element) ? element.type.toLowerCase() : isSelect(element) ? "select" : "textarea";
+      if (inDate.has(element) || BUTTONISH.has(type) || element.disabled) continue;
+      if (type === "checkbox") {
+        if (!guarded || !boxVisible(element as HTMLInputElement)) continue;
+        const name = element.getAttribute("name");
+        const key = `${element.form ? fieldId(element.form) : "page"}:${name || fieldId(element)}`;
+        boxesByGroup.set(key, [...(boxesByGroup.get(key) ?? []), element as HTMLInputElement]);
+        continue;
+      }
+      if (!isVisible(element)) continue;
+      const prompt = promptContainer(element);
+      if (!prompt && !(isSelect(element)) && element.readOnly && element.getAttribute("role") !== "combobox") continue;
+      if (type === "radio") {
+        const key = `${element.form ? fieldId(element.form) : "page"}:${element.name || fieldId(element)}`;
+        radiosByGroup.set(key, [...(radiosByGroup.get(key) ?? []), element as HTMLInputElement]);
+        continue;
+      }
+      const { label, question } = labelFor(element);
+      const signal = `${type} ${element.getAttribute("name") ?? ""} ${element.id} ${element.getAttribute("autocomplete") ?? ""} ${label}`;
+      const kind: FieldKind = prompt ? "combobox" : isSelect(element) ? "select" : isTextarea(element) ? "textarea"
+        : element.getAttribute("role") === "combobox" || element.getAttribute("aria-autocomplete") === "list" ? "combobox" : "text";
+      const verdict = verdictFor(label, kind, element.getAttribute("autocomplete") ?? "");
+      if (verdict.qclass === "secret" || (!guarded && excluded(signal))) continue;
+      const id = fieldId(element);
+      state.fields.set(id, { kind, element, ...(prompt ? { prompt } : {}) });
+      const multi = Boolean(prompt && (prompt.querySelector("[data-automation-id='multiselectInputContainer'], [data-uxi-widget-type='multiselect']") || prompt.matches("[data-uxi-widget-type='multiselect']")));
+      out.push({
+        id, label, question, context: contextFor(element), inputType: kind === "text" ? type : kind, kind,
+        required: element.required || element.getAttribute("aria-required") === "true" || /\*\s*$/.test(question),
+        autocomplete: element.getAttribute("autocomplete") ?? undefined,
+        name: element.getAttribute("name") || undefined,
+        placeholder: element.getAttribute("placeholder") ?? undefined,
+        options: isSelect(element)
+          ? Array.from(element.options).filter((o) => o.value !== "" && !o.disabled).map((o) => squash(o.text)).filter(Boolean).slice(0, 300)
+          : kind === "combobox" && !prompt ? comboboxOptions(element) : undefined,
+        ...(!isSelect(element) && !prompt && element.maxLength > 0 ? { maxLength: element.maxLength } : {}),
+        hasValue: prompt ? selectedTexts(prompt).length > 0
+          : isSelect(element) ? Boolean(element.value) && element.selectedIndex > 0 : kind === "combobox" ? Boolean(shownValue(element).trim()) : Boolean(element.value.trim()),
+        ...(multi ? { multi: true } : {}),
+        ...verdictProps(verdict),
+      });
+    }
+  }
+
+  // Element-based dropdowns: div role=combobox, and listbox buttons (e.g. Workday) whose menu is a portal.
+  for (const scope of scopes) {
+    for (const box of Array.from(scope.querySelectorAll<HTMLElement>("[role=combobox], button[aria-haspopup=listbox], [role=button][aria-haspopup=listbox]"))) {
+      if (isControl(box) || box.querySelector("input, select, textarea") || !isVisible(box) || box.getAttribute("aria-disabled") === "true") continue;
+      if (tag(box) === "BUTTON" && ((box as HTMLButtonElement).disabled || isSubmitLike(box))) continue;
+      if (box.parentElement?.closest("[role=combobox]")) continue; // the button inside an already-listed combobox
+      const { label, question } = labelFor(box);
+      const verdict = verdictFor(label, "combobox");
+      if (verdict.qclass === "secret" || (!guarded && excluded(`combobox ${box.id} ${box.getAttribute("name") ?? ""} ${label}`))) continue;
+      const id = fieldId(box);
+      state.fields.set(id, { kind: "combobox", element: box });
+      out.push({ id, label, question, context: contextFor(box), inputType: "combobox", kind: "combobox",
+        required: box.getAttribute("aria-required") === "true" || /\*\s*$/.test(question),
+        options: comboboxOptions(box), hasValue: Boolean(shownValue(box)), ...verdictProps(verdict) });
+    }
+  }
+
+  for (const group of radiosByGroup.values()) {
+    const question = groupQuestion(group);
+    const signal = `radio ${group[0].name} ${question} ${group.map(optionText).join(" ")}`;
+    const verdict = verdictFor(`${question} ${group[0].name}`, "radio");
+    if (verdict.qclass === "secret" || (!guarded && excluded(signal))) continue;
+    // Options that are themselves sensitive ("I am a protected veteran") make the whole question at least sensitive.
+    const v = verdict.qclass === "normal" && excluded(signal) ? { qclass: "sensitive" as QuestionClass } : verdict;
+    const id = fieldId(group[0]);
+    state.fields.set(id, { kind: "radio", element: group[0], group });
+    out.push({
+      id, label: [question, group[0].name].filter(Boolean).join(" · "), question, context: contextFor(group[0]), inputType: "radio", kind: "radio",
+      required: group.some((g) => g.required || g.getAttribute("aria-required") === "true") || group[0].closest("[role=radiogroup]")?.getAttribute("aria-required") === "true" || /\*\s*$/.test(question),
+      name: group[0].name || undefined, options: group.map(optionText), hasValue: group.some((g) => g.checked), ...verdictProps(v),
+    });
+  }
+
+  // Tick boxes (guarded scans only): one box is a statement to tick or not; several with one name are a multi-choice question.
+  for (const group of boxesByGroup.values()) {
+    const single = group.length === 1;
+    const first = group[0];
+    const own = single ? labelFor(first) : { label: "", question: "" };
+    const question = single ? own.question : groupQuestion(group);
+    const legend = single ? (first.closest("fieldset")?.querySelector("legend") ? ownText(first.closest("fieldset")!.querySelector("legend")!) : "") : "";
+    const text = [legend, question, single ? own.label : group.map(optionText).join(" ")].filter(Boolean).join(" ");
+    const verdict = verdictFor(text, single ? "checkbox" : "checkbox-group");
+    if (verdict.qclass === "secret") continue;
+    const id = fieldId(first);
+    state.fields.set(id, { kind: "checkbox", element: first, group });
+    out.push({
+      id, label: (single ? own.label : [question, first.name].filter(Boolean).join(" · ")) || question, question: (question || legend).slice(0, 200), context: legend || contextFor(first),
+      inputType: "checkbox", kind: "checkbox", name: first.name || undefined,
+      required: group.some((g) => g.required || g.getAttribute("aria-required") === "true") || /\*\s*$/.test(question),
+      ...(single ? {} : { options: group.map(optionText) }), hasValue: group.some((g) => g.checked), ...verdictProps(verdict),
+    });
+  }
+  return out;
 }
 
 // ---------- visual guide ("eye") ----------
@@ -1001,41 +1391,106 @@ const undoCount = () => state.originals.size + (state.attached?.size ?? 0);
 
 // ---------- fill / undo / capture ----------
 
-async function fill(items: Array<{ fieldId: string; value: string; key?: string }>, final = true) {
-  const results: Array<{ fieldId: string; ok: boolean; reason?: string }> = [];
+type FillItem = { fieldId: string; value: string; key?: string; decline?: boolean; eeoDecline?: boolean };
+
+/** The element that stands for a field on screen (first radio / box of a group, or the control). */
+const anchorElement = (field: Field): HTMLElement => (field.kind === "radio" ? field.group![0] : field.element) as HTMLElement;
+function fieldShown(field: Field): boolean {
+  if (field.kind === "radio") return isVisible(field.group![0]);
+  if (field.kind === "checkbox") return boxVisible(field.element as HTMLInputElement);
+  return isVisible(field.element);
+}
+
+/** Puts a field back to a value read with currentValue() before a write (best effort). */
+async function restoreValue(fieldId: string, field: Field, original: OriginalValue) {
+  if (field.kind === "radio") {
+    const previous = field.group!.find((g) => g.value === original.checkedId);
+    if (previous) previous.click(); else field.group!.forEach((g) => { g.checked = false; g.dispatchEvent(new Event("change", { bubbles: true })); });
+  } else if (field.kind === "checkbox") restoreBoxes(field, original.checked ?? []);
+  else if (field.segments) restoreDate(field, original.value);
+  else if (field.prompt) { if (!(await clearPrompt(field, original.value))) throw new Error(`${fieldName(field.element)} can't be cleared automatically — remove the choice yourself.`); }
+  else if (isSelect(field.element)) restoreSelect(field.element, original.value, original.selectIndex);
+  else if (field.kind === "combobox") {
+    if (!original.value.trim()) throw new Error(`${fieldName(field.element)} can't be emptied automatically — clear it yourself if needed.`);
+    await chooseFromMenu(fieldId, field.element as HTMLElement, original.value);
+  } else setNativeValue(field.element as HTMLInputElement | HTMLTextAreaElement, original.value);
+}
+
+/** The choices a question offers, for picking its "decline to answer" option. Opens a custom dropdown to read them. */
+async function choicesOf(fieldId: string, field: Field): Promise<string[]> {
+  if (field.kind === "radio") return field.group!.map(optionText);
+  if (field.kind === "checkbox") return boxesOf(field).map(optionText);
+  if (isSelect(field.element)) return Array.from(field.element.options).filter((o) => o.value !== "" && !o.disabled).map((o) => squash(o.text));
+  if (field.prompt) {
+    const input = field.element as HTMLInputElement;
+    input.focus({ preventScroll: true }); pointerClick(input); press(input, "ArrowDown");
+    const texts = (await waitPromptOptions(field.prompt, new Set(), 2000)).map(promptLabelOf);
+    press(input, "Escape"); input.blur();
+    return texts;
+  }
+  if (field.kind === "combobox") {
+    const listed = comboboxOptions(field.element);
+    if (listed.length) return listed;
+    let el = field.element as HTMLElement;
+    const current = () => (el = liveElement(fieldId, el, fieldName(field.element)));
+    const before = new Set<Element>(visibleListboxes(el));
+    if (isInput(el)) { el.focus({ preventScroll: true }); press(el, "ArrowDown"); } else pointerClick(el);
+    const found = await waitForOptions(current, before, new Set(), 2000, () => press(current(), "ArrowDown"));
+    const texts = found.options.filter(enabledOption).map((o) => squash(o.textContent));
+    try {
+      if (menuOpen(el, before)) { press(el, "Escape"); await pause(80); }
+      if (menuOpen(el, before)) { if (isInput(el)) el.blur(); else if (!isSubmitLike(el)) pointerClick(el); await pause(80); }
+    } catch { /* best effort */ }
+    return texts;
+  }
+  return [];
+}
+
+async function fill(items: FillItem[], final = true) {
+  const results: Array<{ fieldId: string; ok: boolean; reason?: string; value?: string }> = [];
   for (const item of items) {
     const field = state.fields.get(item.fieldId);
     if (field && field.kind !== "radio" && !field.element.isConnected) { try { liveElement(item.fieldId, field.element as HTMLElement, ""); } catch { /* reported below */ } }
-    if (!field || !field.element.isConnected || !isVisible(field.kind === "radio" ? field.group![0] : field.element)) {
+    if (!field || !anchorElement(field).isConnected || !fieldShown(field)) {
       results.push({ fieldId: item.fieldId, ok: false, reason: "Field is no longer available on the page." });
       continue;
     }
-    if (!item.value.trim()) { results.push({ fieldId: item.fieldId, ok: false, reason: "The reviewed value is empty." }); continue; }
-    const anchor = field.kind === "radio" ? field.group![0] : field.element;
+    const decline = item.decline === true || item.eeoDecline === true;
+    if (!decline && !String(item.value ?? "").trim()) { results.push({ fieldId: item.fieldId, ok: false, reason: "The reviewed value is empty." }); continue; }
+    const anchor = anchorElement(field);
     anchor.scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });
     await moveGuideTo(anchor);
     const original = currentValue(field);
     const checkedId = field.kind === "radio" ? field.group!.find((g) => g.checked)?.value : undefined;
+    const checked = field.kind === "checkbox" ? boxesOf(field).map((g) => g.checked) : undefined;
     const selectIndex = isSelect(field.element) ? field.element.selectedIndex : undefined;
+    const before: OriginalValue = { value: original, filledValue: original, checkedId, selectIndex, checked };
     const isChoice = field.kind === "select" || field.kind === "combobox";
-    const key = CHOICE_KEYS.find((k) => k === item.key) ?? (isChoice ? inferChoiceKey(labelFor(field.element).label) : undefined);
+    const key = CHOICE_KEYS.find((k) => k === item.key) ?? (isChoice && !field.prompt ? inferChoiceKey(labelFor(field.element).label) : undefined);
     try {
-      const outcome = await writeField(item.fieldId, field, item.value, key);
+      let value = String(item.value ?? "");
+      if (decline) {
+        if (field.kind === "text" || field.kind === "textarea" || (field.kind === "checkbox" && !(field.group && field.group.length > 1))) throw new Error("Only a choice question can be declined.");
+        const choices = await choicesOf(item.fieldId, field);
+        // A value that is exactly one of the choices wins; otherwise the choice that declines to answer.
+        const exact = value.trim() ? choices.findIndex((c) => normalize(c) === normalize(value)) : -1;
+        const index = exact >= 0 ? exact : pickDeclineOption(choices);
+        if (index === undefined) throw new Error("This question offers no “prefer not to answer” choice — answer it yourself.");
+        value = choices[index];
+      }
+      const outcome = await writeField(item.fieldId, field, value, decline ? undefined : key);
       await pause(60);
       if (!outcome.check()) {
         throw new Error(isChoice ? `Couldn't confirm ${fieldName(field.element)} was set to ${outcome.expected} — choose it yourself.` : "The site did not keep the new value.");
       }
       // Filling the same field twice keeps the value from before the first fill, so undo goes all the way back.
       const first = state.originals.get(item.fieldId);
-      state.originals.set(item.fieldId, { ...(first ?? { value: original, checkedId, selectIndex }), filledValue: currentValue(field) });
-      results.push({ fieldId: item.fieldId, ok: true });
+      state.originals.set(item.fieldId, { ...(first ?? before), filledValue: currentValue(field) });
+      results.push({ fieldId: item.fieldId, ok: true, ...(decline ? { value } : {}) });
       markGuide(true);
     } catch (error) {
       try {
-        if (field.kind === "radio") { /* a radio click is only made after a match; nothing to roll back */ }
-        else if (isSelect(field.element)) { if (selectIndex !== undefined && field.element.selectedIndex !== selectIndex) restoreSelect(field.element, original, selectIndex); }
-        else if (field.kind === "combobox") { if (original && normalize(original) !== normalize(currentValue(field))) await chooseFromMenu(item.fieldId, field.element as HTMLElement, original); }
-        else if (original !== currentValue(field)) setNativeValue(field.element as HTMLInputElement | HTMLTextAreaElement, original);
+        if (normalize(original) !== normalize(currentValue(field)) && !(field.kind === "combobox" && !field.prompt && !original)) await restoreValue(item.fieldId, field, before);
       } catch { /* leave as is */ }
       results.push({ fieldId: item.fieldId, ok: false, reason: error instanceof Error ? error.message : "Could not verify the value." });
       markGuide(false);
@@ -1101,25 +1556,14 @@ async function undo() {
   const results: Array<{ fieldId: string; ok: boolean; reason?: string; kept?: boolean }> = [];
   for (const [id, original] of state.originals) {
     const field = state.fields.get(id);
-    if (!field?.element.isConnected) { results.push({ fieldId: id, ok: false, reason: "Field is no longer available." }); continue; }
+    if (!field || !anchorElement(field).isConnected) { results.push({ fieldId: id, ok: false, reason: "Field is no longer available." }); continue; }
     // Only what we filled is reverted: a value the user changed (or cleared) afterwards is theirs.
     if (normalize(currentValue(field)) !== normalize(original.filledValue)) {
       results.push({ fieldId: id, ok: false, kept: true, reason: "Kept your change: you edited this field after it was filled." });
       continue;
     }
     try {
-      if (field.kind === "radio") {
-        const previous = field.group!.find((g) => g.value === original.checkedId);
-        if (previous) previous.click(); else field.group!.forEach((g) => { g.checked = false; g.dispatchEvent(new Event("change", { bubbles: true })); });
-      } else if (isSelect(field.element)) {
-        restoreSelect(field.element, original.value, original.selectIndex);
-      } else if (field.kind === "combobox") {
-        if (!original.value.trim()) {
-          results.push({ fieldId: id, ok: false, reason: `${fieldName(field.element)} can't be emptied automatically — clear it yourself if needed.` });
-          continue;
-        }
-        await chooseFromMenu(id, field.element as HTMLElement, original.value);
-      } else setNativeValue(field.element as HTMLInputElement | HTMLTextAreaElement, original.value);
+      await restoreValue(id, field, original);
       results.push({ fieldId: id, ok: true });
     } catch (error) {
       results.push({ fieldId: id, ok: false, reason: error instanceof Error ? error.message : "Could not restore this field." });
@@ -1215,27 +1659,9 @@ function applicationFormVisible(): boolean {
  */
 function openApplication(): OpenApplicationResult {
   if (applicationFormVisible()) return { ok: false, alreadyOpen: true, reason: "The application form is already open." };
-  const els: HTMLElement[] = [];
-  const controls: ApplyControl[] = [];
-  for (const root of roots()) {
-    for (const el of Array.from(root.querySelectorAll<HTMLElement>("a[href], button, input[type=button], input[type=submit], [role=button], [role=link]"))) {
-      if (el.closest("[data-rjf-pill], [data-rjf-guide], [data-rjf-badges]") || !isVisible(el)) continue;
-      if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") continue;
-      let href: string | undefined;
-      if (tag(el) === "A") {
-        const raw = el.getAttribute("href") ?? "";
-        if (/^\s*(javascript:|mailto:|tel:)/i.test(raw)) continue;
-        if (!/^\s*#/.test(raw)) {
-          try { const url = new URL(raw, location.href); if (!/^https?:$/.test(url.protocol)) continue; href = url.href; } catch { continue; }
-        }
-      }
-      const form = (el as HTMLButtonElement).form ?? el.closest("form");
-      const submitType = tag(el) === "INPUT" ? (el as HTMLInputElement).type === "submit" : tag(el) === "BUTTON" ? (el as HTMLButtonElement).type === "submit" : false;
-      const formHasInputs = Boolean(form && Array.from(form.querySelectorAll<HTMLElement>("input, select, textarea")).some((f) => !["hidden", "submit", "button", "reset", "image"].includes((f as HTMLInputElement).type?.toLowerCase()) && isVisible(f)));
-      els.push(el);
-      controls.push({ text: controlText(el), href, submitsForm: submitType && formHasInputs });
-    }
-  }
+  const found = clickables().filter((c) => !c.el.closest(BANNER_UI));
+  const els = found.map((c) => c.el);
+  const controls: ApplyControl[] = found.map((c) => ({ text: c.text, href: c.href, submitsForm: c.submitsForm }));
   const pick = pickApplyEntry(controls);
   if (!pick.ok) return { ok: false, reason: pick.reason };
   const el = els[pick.index];
@@ -1439,6 +1865,520 @@ function submissionState() {
   return { submitSeen, confirmed: Boolean(match), evidence: match ? match[0].slice(0, 80) : "", host: location.hostname };
 }
 
+// ---------- Autopilot: page moments, the submit press, repeating sections ----------
+
+const OUR_UI = "[data-rjf-pill], [data-rjf-guide], [data-rjf-badges]";
+/** Cookie / consent banners: their "Confirm my choices" buttons are never a page's submit control. */
+const BANNER_UI = "#onetrust-consent-sdk, #onetrust-banner-sdk, #CybotCookiebotDialog, .truste_box_overlay, [id*='cookie' i], [class*='cookie' i], [aria-label*='cookie' i], [id*='consent-banner' i], [class*='consent-banner' i]";
+/** Labels that classifyNavButton calls "submit" but that do not send this application. */
+const NOT_A_SUBMIT = /\b(one|1)[ -]?click\b|\b(quick|instant|express|easy) apply\b|\bapply (with|using|via)\b|\bsign (in|up)\b|\blog ?in\b|\bregister\b|\bcreate (an |your )?account\b|\bsubscribe\b|\bupload\b|\battach\b|\bsearch\b|\bfilters?\b|\bcoupon\b|\bpromo\b/i;
+
+type Clickable = { el: HTMLElement; text: string; href?: string; submitsForm: boolean; isLink: boolean };
+
+/** Visible, enabled clickable controls on the page (links with a real URL, buttons, role=button / role=link). */
+function clickables(): Clickable[] {
+  const out: Clickable[] = [];
+  for (const root of roots()) {
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>("a[href], button, input[type=button], input[type=submit], [role=button], [role=link]"))) {
+      if (el.closest(OUR_UI) || !isVisible(el)) continue;
+      if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") continue;
+      let href: string | undefined;
+      if (tag(el) === "A") {
+        const raw = el.getAttribute("href") ?? "";
+        if (/^\s*(javascript:|mailto:|tel:)/i.test(raw)) continue;
+        if (!/^\s*#/.test(raw)) {
+          try { const url = new URL(raw, location.href); if (!/^https?:$/.test(url.protocol)) continue; href = url.href; } catch { continue; }
+        }
+      }
+      const form = (el as HTMLButtonElement).form ?? el.closest("form");
+      const submitType = tag(el) === "INPUT" ? (el as HTMLInputElement).type === "submit" : tag(el) === "BUTTON" ? (el as HTMLButtonElement).type === "submit" : false;
+      const formHasInputs = Boolean(form && Array.from(form.querySelectorAll<HTMLElement>("input, select, textarea")).some((f) => !["hidden", "submit", "button", "reset", "image"].includes((f as HTMLInputElement).type?.toLowerCase()) && isVisible(f)));
+      out.push({ el, text: controlText(el), href, submitsForm: submitType && formHasInputs, isLink: tag(el) === "A" && el.getAttribute("role") !== "button" });
+    }
+  }
+  return out;
+}
+
+function isSearchBox(el: Element): boolean {
+  return (isInput(el) && el.type.toLowerCase() === "search") || el.getAttribute("role") === "searchbox" || Boolean(el.closest("[role=search]"));
+}
+
+function isOtpInput(el: HTMLInputElement, label: string): boolean {
+  const ac = (el.getAttribute("autocomplete") ?? "").toLowerCase();
+  if (ac.includes("one-time-code")) return true;
+  return /\botp\b|one.?time|verification.?code|security.?code|sms.?code|access.?code|passcode|enter (the )?code|\d.?digit code|confirmation.?code/i.test(`${label} ${el.getAttribute("name") ?? ""} ${el.id}`);
+}
+
+/** Required by markup or by a trailing "*" on its question. */
+function isRequiredControl(el: Element, question: () => string): boolean {
+  if ((el as HTMLInputElement).required || el.getAttribute("aria-required") === "true") return true;
+  if (el.closest("[role=radiogroup][aria-required='true'], [role=group][aria-required='true']")) return true;
+  return /\*\s*$/.test(question());
+}
+
+/** Validation errors the page shows now (first few, trimmed). */
+function visibleErrors(): string[] {
+  const found: string[] = [];
+  const add = (text: string) => {
+    const t = squash(text).slice(0, 160);
+    if (t.length < 3 || /indicates (a )?required|required fields? (are )?marked|^\*$/i.test(t) || found.includes(t)) return;
+    found.push(t);
+  };
+  const SEL = "[role=alert], [aria-live=assertive], [data-automation-id='errorMessage'], [data-automation-id='inputAlert'], [data-automation-id*='errorBanner' i], .error-message, .field-error, .invalid-feedback, .help-block.error, .error-text, [class*='errorMessage'], [class*='error-message' i], [class*='field-error' i], [class*='fieldError'], [class*='validation-error' i], [id*='error' i][aria-live]";
+  for (const root of roots()) {
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>(SEL))) {
+      if (found.length >= 6) break;
+      if (el.closest(OUR_UI) || el.closest(BANNER_UI) || !isVisible(el)) continue;
+      add(el.innerText ?? el.textContent ?? "");
+    }
+    // Controls marked invalid: their described-by / error-message text.
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>("[aria-invalid=true]"))) {
+      if (found.length >= 6 || !isVisible(el)) continue;
+      for (const id of `${el.getAttribute("aria-errormessage") ?? ""} ${el.getAttribute("aria-describedby") ?? ""}`.split(/\s+/).filter(Boolean)) {
+        const node = byIdIn(el, id) as HTMLElement | null;
+        if (node && isVisible(node) && /requir|invalid|enter|must|please|error|valid/i.test(node.textContent ?? "")) add(node.innerText ?? node.textContent ?? "");
+      }
+    }
+  }
+  return found.slice(0, 5);
+}
+
+const CAPTCHA_FRAME = /recaptcha\/(api2|enterprise)\/(anchor|bframe)|hcaptcha\.com|challenges\.cloudflare\.com|arkoselabs|funcaptcha|captcha-delivery|geo\.captcha|perimeterx|px-captcha/i;
+
+/** A CAPTCHA / bot challenge a person has to solve is on screen. An invisible-CAPTCHA badge alone is not one. */
+function captchaVisible(): boolean {
+  for (const root of roots()) {
+    for (const frame of Array.from(root.querySelectorAll<HTMLIFrameElement>("iframe"))) {
+      const src = frame.getAttribute("src") ?? "";
+      if (!CAPTCHA_FRAME.test(src) || /size=invisible/i.test(src) || frame.closest(".grecaptcha-badge")) continue;
+      if (!isVisible(frame)) continue;
+      const r = frame.getBoundingClientRect();
+      if (r.width >= 60 && r.height >= 50 && r.bottom > 0 && r.right > 0) return true;
+    }
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>(".g-recaptcha:not([data-size=invisible]), .h-captcha:not([data-size=invisible]), .cf-turnstile, #px-captcha, [id^='captcha' i]:not(input), img[src*='captcha' i], input[name*='captcha' i]:not([type=hidden])"))) {
+      if (el.closest(".grecaptcha-badge") || !isVisible(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width >= 20 && r.height >= 20) return true;
+    }
+  }
+  return false;
+}
+
+function visibleText(): string {
+  const parts: string[] = [];
+  for (const root of roots()) {
+    if ((root as Document).body !== undefined) parts.push(((root as Document).body?.innerText ?? ""));
+    else for (const child of Array.from(root.children)) parts.push((child as HTMLElement).innerText ?? "");
+    if (parts.join(" ").length > 30000) break;
+  }
+  return squash(parts.join(" ")).slice(0, 20000);
+}
+
+function visibleHeadings(): string[] {
+  const out: string[] = [];
+  for (const root of roots()) {
+    for (const h of Array.from(root.querySelectorAll<HTMLElement>("h1, h2, h3, [role=heading], legend, [data-automation-id='pageHeaderText']"))) {
+      if (out.length >= 14) break;
+      if (h.closest(OUR_UI) || !isVisible(h)) continue;
+      const t = squash(h.innerText ?? h.textContent).slice(0, 120);
+      if (t && !out.includes(t)) out.push(t);
+    }
+  }
+  return out;
+}
+
+type PageRead = {
+  features: PageFeatures;
+  counts: MomentResult["counts"];
+  submits: Clickable[];
+  nexts: Clickable[];
+  errors: string[];
+  fieldKeys: string[];
+  emptyRequired: string[];
+  headings: string[];
+  step?: MomentResult["step"];
+  ats: AtsSystem;
+  atsVia: string;
+};
+
+/** Reads everything the moment classifier and the submit check need, in one pass over the page. */
+function readPage(): PageRead {
+  let inputs = 0, textInputs = 0, passwordInputs = 0, otpInputs = 0, required = 0, requiredEmpty = 0, fileInputs = 0;
+  let confirmPassword = false;
+  const fieldKeys: string[] = [];
+  const emptyRequired: string[] = [];
+  const radios = new Map<string, HTMLInputElement[]>();
+  const singleChar: HTMLInputElement[] = [];
+  const need = (empty: boolean, label: () => string) => {
+    required += 1;
+    if (empty) { requiredEmpty += 1; if (emptyRequired.length < 8) emptyRequired.push(label().replace(/\s*\*\s*$/, "").slice(0, 80) || "an unlabeled field"); }
+  };
+  for (const root of roots()) {
+    for (const el of Array.from(root.querySelectorAll<Control>("input, select, textarea"))) {
+      if (el.closest(OUR_UI) || el.disabled) continue;
+      const type = isInput(el) ? el.type.toLowerCase() : isSelect(el) ? "select" : "textarea";
+      if (["hidden", "submit", "button", "reset", "image", "range", "color"].includes(type)) continue;
+      if (type === "file") {
+        const input = el as HTMLInputElement;
+        const front = fileFront(input);
+        if (!front) continue;
+        fileInputs += 1; inputs += 1; fieldKeys.push(fieldId(input));
+        if (isRequiredControl(input, () => fileLabel(input, front))) need(!input.files?.length && !previewShowsAny(input), () => fileLabel(input, front));
+        continue;
+      }
+      const box = type === "checkbox" || type === "radio";
+      if (!(box ? boxVisible(el as HTMLInputElement) : isVisible(el))) continue;
+      const question = () => labelFor(el).question;
+      if (type === "password") {
+        passwordInputs += 1;
+        if (/confirm|verify|re-?enter|repeat|again|retype/i.test(labelFor(el).label)) confirmPassword = true;
+        continue;
+      }
+      if (isSearchBox(el)) continue;
+      if (isInput(el) && !box && isOtpInput(el, labelFor(el).label)) { otpInputs += 1; continue; }
+      if (isInput(el) && el.maxLength === 1 && ["text", "tel", "number"].includes(type)) { singleChar.push(el); continue; }
+      if (type === "radio") {
+        const key = `${el.form ? fieldId(el.form) : "page"}:${(el as HTMLInputElement).name || fieldId(el)}`;
+        radios.set(key, [...(radios.get(key) ?? []), el as HTMLInputElement]);
+        continue;
+      }
+      inputs += 1;
+      if (!box && !isSelect(el)) textInputs += 1;
+      fieldKeys.push(fieldId(el));
+      const prompt = promptContainer(el);
+      if (isRequiredControl(el, question)) {
+        const empty = type === "checkbox" ? !(el as HTMLInputElement).checked
+          : prompt ? !selectedTexts(prompt).length
+          : isSelect(el) ? !(el.value && !(el.selectedIndex === 0 && isPromptText(el.options[0]?.text ?? "")))
+          : el.getAttribute("role") === "combobox" || el.getAttribute("aria-autocomplete") === "list" ? !shownValue(el).trim()
+          : !el.value.trim();
+        need(empty, question);
+      }
+    }
+    for (const box of Array.from(root.querySelectorAll<HTMLElement>("[role=combobox], button[aria-haspopup=listbox], [role=button][aria-haspopup=listbox]"))) {
+      if (isControl(box) || box.querySelector("input, select, textarea") || box.closest(OUR_UI) || !isVisible(box) || box.getAttribute("aria-disabled") === "true") continue;
+      if (box.parentElement?.closest("[role=combobox]")) continue;
+      inputs += 1; fieldKeys.push(fieldId(box));
+      if (isRequiredControl(box, () => labelFor(box).question)) need(!shownValue(box), () => labelFor(box).question);
+    }
+  }
+  if (singleChar.length >= 4) otpInputs += singleChar.length;
+  else for (const el of singleChar) { inputs += 1; textInputs += 1; fieldKeys.push(fieldId(el)); if (isRequiredControl(el, () => labelFor(el).question)) need(!el.value.trim(), () => labelFor(el).question); }
+  for (const group of radios.values()) {
+    inputs += 1; fieldKeys.push(fieldId(group[0]));
+    if (group.some((g) => isRequiredControl(g, () => groupQuestion(group)))) need(!group.some((g) => g.checked), () => groupQuestion(group));
+  }
+
+  const controls = clickables().filter((c) => !c.el.closest(BANNER_UI));
+  const applyEntries: string[] = [];
+  const submits: Clickable[] = [];
+  const nexts: Clickable[] = [];
+  const buttons: string[] = [];
+  for (const c of controls) {
+    if (!c.text) continue;
+    if (buttons.length < 60) buttons.push(c.text);
+    const entry = classifyApplyEntry(c.text);
+    if (entry === "open" && !c.submitsForm) { applyEntries.push(c.text); continue; }
+    if (c.isLink) continue;
+    const nav = classifyNavButton(c.text);
+    if (nav === "submit" && !NOT_A_SUBMIT.test(c.text)) {
+      if (!submits.some((s) => s.el.contains(c.el) || c.el.contains(s.el))) submits.push(c);
+    } else if (nav === "next") nexts.push(c);
+  }
+
+  const headings = visibleHeadings();
+  const text = visibleText();
+  let mailto = 0;
+  const embedHosts = new Set<string>();
+  const markers: AtsSystem[] = [];
+  for (const root of roots()) {
+    mailto += Array.from(root.querySelectorAll("a[href^='mailto:' i]")).filter(isVisible).length;
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>("iframe[src], script[src]"))) {
+      try { embedHosts.add(new URL(el.getAttribute("src")!, location.href).hostname); } catch { /* bad URL */ }
+    }
+    for (const [ats, selector] of ATS_MARKERS) {
+      if (markers.includes(ats)) continue;
+      try { if (root.querySelector(selector)) markers.push(ats); } catch { /* selector unsupported */ }
+    }
+  }
+  const { ats, via } = detectAts({ host: location.hostname, path: `${location.pathname}${location.search}`, embedHosts: [...embedHosts].filter((h) => h !== location.hostname), markers });
+  const features: PageFeatures = {
+    url: location.href, title: document.title, headings, text, inputs, textInputs, passwordInputs, confirmPassword, otpInputs,
+    captcha: captchaVisible(), buttons, applyEntries, submitLabels: submits.map((s) => s.text), nextLabels: nexts.map((n) => n.text),
+    mailtoLinks: mailto, fileInputs,
+  };
+  return {
+    features, counts: { inputs, required, requiredEmpty, buttons: controls.filter((c) => !c.isLink).length },
+    submits, nexts, errors: visibleErrors(), fieldKeys, emptyRequired, headings,
+    step: parseStep(`${headings.join(" · ")} ${text.slice(0, 4000)}`, headings), ats, atsVia: via,
+  };
+}
+
+/** Whether an upload widget lists a file next to this input (the site keeps the file itself). */
+function previewShowsAny(input: HTMLInputElement): boolean {
+  let node: HTMLElement | null = input.parentElement;
+  for (let depth = 0; node && depth < 4 && !node.matches("body, form"); depth += 1, node = node.parentElement) {
+    if (isVisible(node) && /\.(pdf|docx?|rtf|txt|odt)\b/i.test(node.innerText ?? "")) return true;
+  }
+  return false;
+}
+
+/** Submit permission armed by RJF_PAGE_MOMENT {gateToken}: one press, same URL, within 60 s. */
+let armed: { token: string; url: string; at: number } | undefined;
+const ARM_MS = 60_000;
+
+type MomentResponse = { ok: true; moment: MomentResult; frame: "top" | "child"; url: string; scannedByParent?: boolean };
+
+function pageMoment(): MomentResponse {
+  const m = readMoment();
+  return { ok: true, moment: m.result, frame: m.frame, url: location.href, ...(m.scannedByParent ? { scannedByParent: true } : {}) };
+}
+
+function readMoment(): { result: MomentResult; frame: "top" | "child"; scannedByParent?: boolean } {
+  const frame = window === window.top ? "top" : "child";
+  if (scannedByParent()) {
+    return { frame, scannedByParent: true, result: { moment: "unknown", ats: "generic", confidence: "low", signals: ["same-origin frame: read by the parent page"], counts: { inputs: 0, required: 0, requiredEmpty: 0, buttons: 0 }, errors: [] } };
+  }
+  const read = readPage();
+  const verdict = classifyMoment(read.features);
+  const submitLabel = read.submits.length === 1 ? read.submits[0].text : undefined;
+  const signals = [...verdict.signals, `ats ${read.ats} (${read.atsVia})`];
+  if (read.submits.length > 1) signals.push(`${read.submits.length} submit-like controls`);
+  return { frame, result: {
+    moment: verdict.moment, ats: read.ats, confidence: verdict.confidence, signals: signals.slice(0, 14),
+    ...(read.step ? { step: read.step } : {}),
+    counts: read.counts,
+    ...(submitLabel ? { submitLabel } : {}),
+    errors: read.errors,
+  } };
+}
+
+// ----- the submit press (RJF_SUBMIT_PAGE only) -----
+
+function snapshotPage(read?: PageRead): PageSnapshot {
+  const r = read ?? readPage();
+  return {
+    url: location.href, text: r.features.text, headings: r.headings, errors: r.errors, captcha: r.features.captcha, fieldKeys: r.fieldKeys,
+    ...(r.submits.length === 1 ? { submitLabel: r.submits[0].text } : {}), ...(r.step ? { step: r.step } : {}),
+  };
+}
+
+const normLabel = (s: string) => s.normalize("NFKC").toLocaleLowerCase().replace(/[’']/g, "").replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * Presses this page's single Submit control after re-checking everything on its own, then watches the page for
+ * up to ~15 s and reports what happened. The only code path that presses a submit control.
+ */
+async function submitPage(request: { gateToken?: unknown; expectLabel?: unknown }): Promise<SubmitResult & { gateToken?: string; checks?: string[] }> {
+  const refuse = (reason: string, errors?: string[]): SubmitResult => ({ ok: false, outcome: "refused", reason, ...(errors?.length ? { errors } : {}) });
+  const token = typeof request.gateToken === "string" ? request.gateToken.trim() : "";
+  if (!token) return refuse("No submit permission token was given.");
+  const arm = armed;
+  if (!arm || arm.token !== token) return refuse("The submit permission token doesn't match the one armed for this page. Read the page moment again.");
+  if (Date.now() - arm.at > ARM_MS) { armed = undefined; return refuse("The submit permission expired (older than 60 s). Read the page moment again."); }
+  if (arm.url !== location.href) { armed = undefined; return refuse("The page address changed since the submit permission was armed."); }
+  armed = undefined; // one press per arm
+  if (scannedByParent()) return refuse("This frame is part of its parent page; send the request to the page that shows the form.");
+  const read = readPage();
+  const checks: string[] = [];
+  const verdict = classifyMoment(read.features);
+  if (verdict.moment !== "form" && verdict.moment !== "review") {
+    if (!read.submits.length && read.features.inputs === 0 && Array.from(document.querySelectorAll("iframe")).some((f) => isVisible(f) && f.getBoundingClientRect().height > 200)) {
+      return refuse("The form is inside an embedded frame. Send the submit request to that frame.");
+    }
+    return refuse(`This page isn't an application step (it looks like: ${verdict.moment}).`);
+  }
+  checks.push(`moment ${verdict.moment}`);
+  if (read.features.captcha) return { ok: false, outcome: "refused", reason: "A robot check is showing. Complete it on the page; it is never solved automatically." };
+  checks.push("no visible challenge");
+  if (read.submits.length === 0) return refuse("No submit button was found on this page.");
+  if (read.submits.length > 1) return refuse(`More than one submit-like button is on this page (${read.submits.slice(0, 3).map((s) => `“${s.text}”`).join(", ")}). Press the right one yourself.`);
+  const target = read.submits[0];
+  checks.push(`single submit “${target.text}”`);
+  const expect = typeof request.expectLabel === "string" ? request.expectLabel : "";
+  if (expect && normLabel(expect) !== normLabel(target.text)) return refuse(`The submit button now reads “${target.text}”, not “${expect}”. Check the page.`);
+  if (!isVisible(target.el) || (target.el as HTMLButtonElement).disabled || target.el.getAttribute("aria-disabled") === "true") return refuse("The submit button is hidden or switched off.");
+  if (read.counts.requiredEmpty > 0) return refuse(`${read.counts.requiredEmpty} required field(s) are still empty: ${read.emptyRequired.slice(0, 5).join(", ")}.`);
+  checks.push("required fields filled");
+  if (read.errors.length) return refuse("The page shows validation errors.", read.errors);
+  checks.push("no validation errors");
+
+  const before = snapshotPage(read);
+  let unloading = false;
+  const onUnload = () => { unloading = true; };
+  window.addEventListener("pagehide", onUnload);
+  window.addEventListener("beforeunload", onUnload);
+  submitSeen = true;
+  target.el.scrollIntoView({ block: "center", behavior: "auto" });
+  target.el.click();
+  const pressed = target.text;
+  const start = Date.now();
+  try {
+    for (;;) {
+      await pause(300);
+      const elapsed = Date.now() - start;
+      if (unloading) return { ok: true, outcome: "navigated_unconfirmed", pressed, reason: "The page is loading a new document; read its moment to confirm.", gateToken: token, checks };
+      const final = elapsed >= 15000;
+      const judged = judgeSubmit(before, snapshotPage(), elapsed, final);
+      if (judged) {
+        const ok = judged.outcome === "confirmed" || judged.outcome === "step_advanced" || judged.outcome === "navigated_unconfirmed";
+        const errors = judged.outcome === "validation_error" ? visibleErrors() : undefined;
+        return { ok, outcome: judged.outcome, pressed, reason: judged.detail, ...(errors?.length ? { errors } : {}), gateToken: token, checks };
+      }
+    }
+  } finally {
+    window.removeEventListener("pagehide", onUnload);
+    window.removeEventListener("beforeunload", onUnload);
+  }
+}
+
+// ----- repeating sections: Work Experience / Education / Websites -----
+
+const WORKDAY_SECTION: Record<RepeaterSection, string> = {
+  experience: "[data-automation-id='workExperienceSection']",
+  education: "[data-automation-id='educationSection']",
+  websites: "[data-automation-id='websiteSection'], [data-automation-id='websitesSection']",
+};
+const SECTION_NAME: Record<RepeaterSection, string> = { experience: "Work Experience", education: "Education", websites: "Websites" };
+const HEADING_SEL = "h1, h2, h3, h4, h5, legend, [role=heading]";
+
+function entryControls(scope: ParentNode): HTMLElement[] {
+  return Array.from(scope.querySelectorAll<HTMLElement>("input:not([type=hidden]):not([type=button]):not([type=submit]):not([type=file]), select, textarea, button[aria-haspopup=listbox], [role=combobox]"))
+    .filter((el) => (isInput(el) && ["checkbox", "radio"].includes(el.type) ? boxVisible(el) : isVisible(el)) && !(el as HTMLInputElement).disabled);
+}
+
+function addControls(scope: ParentNode): HTMLElement[] {
+  return Array.from(scope.querySelectorAll<HTMLElement>("button, [role=button], input[type=button]"))
+    .filter((el) => isVisible(el) && !(el as HTMLButtonElement).disabled && el.getAttribute("aria-disabled") !== "true" && isAddControl(controlText(el)) && !el.closest(OUR_UI));
+}
+
+function findSection(section: RepeaterSection): HTMLElement | undefined {
+  for (const root of roots()) {
+    const wd = Array.from(root.querySelectorAll<HTMLElement>(WORKDAY_SECTION[section])).find(isVisible);
+    if (wd) return wd;
+  }
+  for (const root of roots()) {
+    for (const h of Array.from(root.querySelectorAll<HTMLElement>(HEADING_SEL))) {
+      if (!isVisible(h) || sectionOfHeading(ownText(h)) !== section || entryIndexOfHeading(ownText(h)) !== undefined) continue;
+      let node: HTMLElement | null = h.parentElement;
+      for (let depth = 0; node && depth < 6 && !node.matches("body, html, main, form"); depth += 1, node = node.parentElement) {
+        const other = Array.from(node.querySelectorAll<HTMLElement>(HEADING_SEL)).some((x) => { const kind = sectionOfHeading(ownText(x)); return x !== h && isVisible(x) && kind !== undefined && kind !== section; });
+        const footer = Array.from(node.querySelectorAll<HTMLElement>("button, input[type=submit]")).some((b) => isVisible(b) && classifyNavButton(controlText(b)) !== "other");
+        if (other || footer) break;
+        if (addControls(node).length || entryControls(node).length) return node;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** The entries already in a section: blocks headed "Work Experience 1/2…", else fieldsets / groups, else the section itself. */
+function entryGroups(section: HTMLElement): HTMLElement[] {
+  const numbered = Array.from(section.querySelectorAll<HTMLElement>(`${HEADING_SEL}, [data-automation-id*='panelHeader' i]`)).filter((h) => isVisible(h) && entryIndexOfHeading(ownText(h)) !== undefined);
+  if (numbered.length) {
+    return numbered.map((h) => {
+      let node = h.parentElement!;
+      while (node.parentElement && node.parentElement !== section && section.contains(node.parentElement)
+        && numbered.filter((x) => node.parentElement!.contains(x)).length === 1) node = node.parentElement;
+      return node;
+    }).filter((g, i, all) => all.indexOf(g) === i);
+  }
+  const groups = Array.from(section.querySelectorAll<HTMLElement>("fieldset, [role=group]")).filter((g) => isVisible(g) && entryControls(g).length >= 2);
+  if (groups.length) return groups.filter((g) => !groups.some((o) => o !== g && o.contains(g)));
+  return entryControls(section).length ? [section] : [];
+}
+
+function groupHasValues(group: HTMLElement): boolean {
+  return entryControls(group).some((el) => {
+    if (isInput(el) && ["checkbox", "radio"].includes(el.type)) return false;
+    if (isSelect(el)) return el.selectedIndex > 0 && Boolean(el.value);
+    if (isInput(el) || isTextarea(el)) return Boolean(el.value.trim());
+    return Boolean(shownValue(el));
+  });
+}
+
+type EntryResult = { index: number; ok: boolean; action: "filled" | "kept" | "added" | "skipped"; filled: string[]; failed: Array<{ question: string; reason: string }>; reason?: string };
+
+const ENTRY_CHOICE_KEY: Partial<Record<string, ChoiceKey>> = { degree: "degree" };
+
+async function fillEntryGroup(group: HTMLElement, section: RepeaterSection, values: EntryValues): Promise<Omit<EntryResult, "index" | "action">> {
+  const descriptors = discover([group], true);
+  const items: Array<FillItem & { entryKey: string }> = [];
+  const names = new Map<string, string>();
+  const current = /^(true|yes|1)$/i.test(values.current ?? "");
+  for (const d of descriptors) {
+    if (d.qclass === "secret" || d.hasValue) continue;
+    const key = entryFieldKey(d.question || d.label.split(" · ")[0], section);
+    if (!key) continue;
+    let value = values[key] ?? "";
+    if (key === "current") value = current ? "checked" : "";
+    if (key === "endDate" && current) continue;
+    if (!value.trim()) continue;
+    if (d.kind === "checkbox" && key !== "current") continue;
+    items.push({ fieldId: d.id, value, key: ENTRY_CHOICE_KEY[key], entryKey: key });
+    names.set(d.id, d.question || key);
+  }
+  // "I currently work here" first: it often hides the "To" date.
+  items.sort((a, b) => Number(b.entryKey === "current") - Number(a.entryKey === "current"));
+  const { results } = await fill(items.map(({ entryKey: _k, ...item }) => item), false);
+  const filled = results.filter((r) => r.ok).map((r) => names.get(r.fieldId) ?? r.fieldId);
+  const failed = results.filter((r) => !r.ok).map((r) => ({ question: names.get(r.fieldId) ?? r.fieldId, reason: r.reason ?? "" }));
+  // An inline editor's own Save (never one that would send the whole form).
+  const saves = Array.from(group.querySelectorAll<HTMLElement>("button, [role=button]")).filter((b) => isVisible(b) && isEntrySave(controlText(b)) && !(b as HTMLButtonElement).disabled);
+  let reason: string | undefined;
+  if (saves.length === 1 && filled.length) {
+    const save = saves[0];
+    if (isSubmitLike(save) || classifyNavButton(controlText(save)) === "submit") reason = "Its Save could send the whole form, so press it yourself.";
+    else { save.click(); await pause(400); }
+  } else if (saves.length > 1) reason = "It has more than one Save button, so press the right one yourself.";
+  return { ok: failed.length === 0 && items.length > 0, filled, failed, ...(reason ? { reason } : {}) };
+}
+
+/**
+ * Fills a repeating section from the given entries: fills empty entries already shown, presses the section's
+ * Add / Add Another for the rest (only a control that cannot submit the form), and leaves entries that already
+ * hold values alone. Added entries are not removed by undo; their values are.
+ */
+async function fillEntries(section: RepeaterSection, entries: EntryValues[]): Promise<{ ok: boolean; added: number; results: EntryResult[]; reason?: string }> {
+  if (scannedByParent()) return { ok: false, added: 0, results: [], reason: "This frame is part of its parent page." };
+  if (!SECTION_NAME[section]) return { ok: false, added: 0, results: [], reason: "Unknown section." };
+  let sec = findSection(section);
+  if (!sec) return { ok: false, added: 0, results: [], reason: `No ${SECTION_NAME[section]} section was found on this page.` };
+  const results: EntryResult[] = [];
+  let added = 0;
+  for (let i = 0; i < entries.length && i < 12; i += 1) {
+    let groups = entryGroups(sec);
+    let action: EntryResult["action"] = "filled";
+    if (!groups[i]) {
+      const adds = addControls(sec).filter((b) => !groups.some((g) => g.contains(b) && g !== sec));
+      const add = adds.length ? adds[adds.length - 1] : undefined;
+      if (!add) { results.push({ index: i, ok: false, action: "skipped", filled: [], failed: [], reason: "The section shows no Add button." }); break; }
+      if (isSubmitLike(add)) { results.push({ index: i, ok: false, action: "skipped", filled: [], failed: [], reason: "Its Add button could send the whole form, so press it yourself." }); break; }
+      if (new Set(adds.map((a) => normLabel(controlText(a)))).size > 1 && adds.length > 1) { results.push({ index: i, ok: false, action: "skipped", filled: [], failed: [], reason: "It has more than one Add button, so press the right one yourself." }); break; }
+      const count = groups.length;
+      add.scrollIntoView({ block: "center" });
+      add.click();
+      for (let t = 0; t < 30; t += 1) {
+        await pause(100);
+        sec = findSection(section) ?? sec;
+        groups = entryGroups(sec);
+        if (groups.length > count && entryControls(groups[groups.length - 1]).length) break;
+      }
+      if (groups.length <= count) { results.push({ index: i, ok: false, action: "skipped", filled: [], failed: [], reason: "The page opened no new entry." }); break; }
+      added += 1;
+      action = "added";
+    } else if (groupHasValues(groups[i])) {
+      results.push({ index: i, ok: true, action: "kept", filled: [], failed: [], reason: "This entry already has values; left as it is." });
+      continue;
+    }
+    const group = groups[i] ?? groups[groups.length - 1];
+    const r = await fillEntryGroup(group, section, entries[i]);
+    results.push({ index: i, action, ...r });
+  }
+  finishFill();
+  return { ok: results.length > 0 && results.every((r) => r.ok), added, results };
+}
+
 // ---------- messaging ----------
 
 if (!state.installed && chromeApi?.runtime?.onMessage) {
@@ -1460,7 +2400,7 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
     }
     if (type === "RJF_CLEAR_HIGHLIGHTS") { clearHighlights(); clearMarks(); respond({ ok: true }); return false; }
     if (type === "RJF_FILL_FIELDS") {
-      const fields = Array.isArray(message.fields) ? message.fields as Array<{ fieldId: string; value: string; key?: string }> : [];
+      const fields = Array.isArray(message.fields) ? message.fields as FillItem[] : [];
       void fill(fields, message.final !== false).then((response) => respond({ ok: true, ...response }), () => respond({ ok: false, error: "Filling stopped unexpectedly." }));
       return true;
     }
@@ -1487,6 +2427,26 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
       catch { result = { ok: false, reason: "Could not open the application. Press Apply yourself." }; }
       respond(result);
       return false;
+    }
+    if (type === "RJF_PAGE_MOMENT") {
+      try {
+        const response = pageMoment();
+        const token = typeof message.gateToken === "string" ? message.gateToken.trim() : "";
+        if (token && !response.scannedByParent) armed = { token, url: location.href, at: Date.now() };
+        respond(response);
+      } catch { respond({ ok: false, moment: { moment: "unknown", ats: "generic", confidence: "low", signals: ["could not read the page"], counts: { inputs: 0, required: 0, requiredEmpty: 0, buttons: 0 }, errors: [] } }); }
+      return false;
+    }
+    if (type === "RJF_SUBMIT_PAGE") {
+      // The only message that presses a submit control, and only after its own checks (see submitPage).
+      void submitPage(message).then(respond, () => respond({ ok: false, outcome: "refused", reason: "Submitting stopped unexpectedly. Check the page." } satisfies SubmitResult));
+      return true;
+    }
+    if (type === "RJF_FILL_ENTRIES") {
+      const section = String(message.section ?? "") as RepeaterSection;
+      const entries = Array.isArray(message.entries) ? (message.entries as unknown[]).filter((e): e is EntryValues => Boolean(e) && typeof e === "object") : [];
+      void fillEntries(section, entries).then(respond, () => respond({ ok: false, added: 0, results: [], reason: "Filling the section stopped unexpectedly." }));
+      return true;
     }
     if (type === "RJF_CAPTURE_ANSWERS") { respond({ ok: true, answers: capture() }); return false; }
     if (type === "RJF_JOB_INFO") { respond(window === window.top ? { ok: true, job: jobInfo() } : { ok: true }); return false; }

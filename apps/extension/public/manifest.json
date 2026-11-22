@@ -8,7 +8,8 @@
     "scripting",
     "storage",
     "sidePanel",
-    "unlimitedStorage"
+    "unlimitedStorage",
+    "notifications"
   ],
   "host_permissions": [
     "http://localhost:8787/*",

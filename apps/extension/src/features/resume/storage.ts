@@ -8,7 +8,10 @@ const TAILORED_KEY = "rezume.tailored.v1";
 // "rezume.connection.v1" holds the API address and access token (features/connection/apiConfig.ts).
 // "rezume.answers.v1" / "rezume.autofill.settings.v1": saved application answers and autofill settings (features/autofill/answers.ts).
 // LIBRARY_STORAGE_KEY ("rezume.library.v1"): uploaded résumé files and every saved version (features/library/persist.ts).
-export const ALL_STORAGE_KEYS: readonly string[] = [STORAGE_KEY, TAILORED_KEY, "rezume.connection.v1", "rezume.answers.v1", "rezume.autofill.settings.v1", LIBRARY_STORAGE_KEY, "rezume.applications.v1"];
+// "rezume.autopilot.settings.v1" / "rezume.autopilot.runs.v1": Autopilot settings and run history (features/bot); the live
+// run per tab ("rezume.autopilot.live.v1") is in chrome.storage.session and is cleared too.
+export const ALL_STORAGE_KEYS: readonly string[] = [STORAGE_KEY, TAILORED_KEY, "rezume.connection.v1", "rezume.answers.v1", "rezume.autofill.settings.v1", LIBRARY_STORAGE_KEY, "rezume.applications.v1", "rezume.autopilot.settings.v1", "rezume.autopilot.runs.v1"];
+const SESSION_KEYS = ["rezume.autopilot.live.v1"];
 
 /** Keys left out of backups: the API connection holds the access token, which must never be written to a file. */
 export const BACKUP_EXCLUDED_KEYS: readonly string[] = ["rezume.connection.v1"];
@@ -38,6 +41,9 @@ export async function deleteAllLocalData(): Promise<boolean> {
   try {
     if (typeof chrome !== "undefined" && chrome.storage?.local) await chrome.storage.local.remove([...ALL_STORAGE_KEYS]);
   } catch { ok = false; }
+  try {
+    if (typeof chrome !== "undefined" && chrome.storage?.session) await chrome.storage.session.remove(SESSION_KEYS);
+  } catch { /* session storage unavailable: nothing to clear */ }
   try {
     if (typeof localStorage !== "undefined") for (const key of ALL_STORAGE_KEYS) localStorage.removeItem(key);
   } catch { /* localStorage may be unavailable in extension contexts. */ }

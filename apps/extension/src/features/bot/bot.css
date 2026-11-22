@@ -1,0 +1,27 @@
+.autopilot{margin:0 0 14px;padding:12px;border:1px solid #cfe6dc;border-radius:10px;background:#f7fbf9;font-size:13px}
+.autopilot__head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.autopilot__head h3{margin:0;font-size:14px}
+.autopilot__mode{font:600 11px var(--mono);padding:2px 8px;border-radius:999px;background:#e3efe9;color:#235c4c;text-transform:uppercase;letter-spacing:.04em}
+.autopilot__mode.is-off{background:#eef0ef;color:#6b7772}
+.autopilot__mode.is-autopilot{background:#235c4c;color:#fff}
+.autopilot__head .autofill-button{margin-left:auto}
+.autopilot__run{margin-top:10px;padding:10px;border-radius:8px;background:#fff;border:1px solid #e2e8e4}
+.autopilot__state{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.autopilot__state strong{font-size:13px}
+.autopilot__state small{color:var(--muted)}
+.autopilot__pause{margin:8px 0 0;padding:8px 10px;border-radius:6px;background:#fff8ec;border-left:3px solid #b9792a}
+.autopilot__pause.is-done{background:#eef7f3;border-left-color:#176b57}
+.autopilot__pause ul{margin:6px 0 0;padding-left:18px}
+.autopilot__actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.autopilot__recent{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
+.autopilot__recent li{display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:6px;background:#fff;border:1px solid #edf1ef}
+.autopilot__recent small{color:var(--muted)}
+.autopilot__settings fieldset{border:0;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.autopilot__settings legend{font-weight:700;margin-bottom:4px}
+.autopilot__settings label{display:flex;gap:8px;align-items:flex-start;line-height:1.4}
+.autopilot__settings label small{display:block;color:var(--muted)}
+.autopilot__settings input[type=number]{width:80px}
+.autopilot__settings textarea,.autopilot__settings input[type=text]{width:100%;box-sizing:border-box;font:inherit;padding:4px 6px;border:1px solid #d7e1dd;border-radius:6px}
+.autopilot__grid{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center}
+.autopilot__confirm{margin-top:8px;padding:10px;border-radius:8px;background:#fdf3f1;border:1px solid #efcfc4}
+.autopilot__confirm p{margin:0 0 8px}

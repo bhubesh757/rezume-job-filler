@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Application - My Experience (synthetic)</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 24px; }
+  [data-automation-id^="formField"] { margin: 8px 0; }
+  label { display: block; font-weight: 600; }
+  .entry { border: 1px solid #ccc; padding: 8px; margin: 8px 0; }
+  .popup { position: absolute; background: #fff; border: 1px solid #999; z-index: 10; }
+  .popup [role=option] { padding: 4px 8px; }
+</style>
+</head>
+<body>
+<!-- Synthetic Workday-like "My Experience" step with Add / Add Another repeaters. Fictional data only. -->
+<div data-automation-id="progressBar">current step 3 of 5</div>
+<h2 data-automation-id="pageHeaderText">My Experience</h2>
+<div role="group" data-automation-id="workExperienceSection" aria-labelledby="we-h">
+  <h3 id="we-h">Work Experience</h3>
+  <div class="entries" id="we-entries"></div>
+  <button type="button" data-automation-id="Add" id="we-add">Add</button>
+</div>
+<section id="edu">
+  <h3>Education</h3>
+  <div class="entries" id="edu-entries"></div>
+  <button type="button" id="edu-add">Add</button>
+</section>
+<div data-automation-id="pageFooter">
+  <button type="button" data-automation-id="bottom-navigation-back-button">Back</button>
+  <button type="button" data-automation-id="bottom-navigation-next-button">Save and Continue</button>
+</div>
+<template id="we-tpl">
+  <div class="entry">
+    <h4>Work Experience N</h4>
+    <button type="button" data-automation-id="panel-set-delete-button">Delete</button>
+    <div data-automation-id="formField-jobTitle"><label for="ID-title">Job Title<abbr>*</abbr></label><input type="text" id="ID-title" aria-required="true"></div>
+    <div data-automation-id="formField-companyName"><label for="ID-company">Company<abbr>*</abbr></label><input type="text" id="ID-company" aria-required="true"></div>
+    <div data-automation-id="formField-location"><label for="ID-location">Location</label><input type="text" id="ID-location"></div>
+    <div data-automation-id="formField-currentlyWorkHere"><input type="checkbox" id="ID-current"><label for="ID-current">I currently work here</label></div>
+    <div data-automation-id="formField-startDate"><label for="ID-from">From<abbr>*</abbr></label>
+      <div data-automation-id="dateInputWrapper" id="ID-from"><input type="text" data-automation-id="dateSectionMonth-input" aria-label="Month"><input type="text" data-automation-id="dateSectionYear-input" aria-label="Year"></div></div>
+    <div data-automation-id="formField-endDate" class="to"><label for="ID-to">To<abbr>*</abbr></label>
+      <div data-automation-id="dateInputWrapper" id="ID-to"><input type="text" data-automation-id="dateSectionMonth-input" aria-label="Month"><input type="text" data-automation-id="dateSectionYear-input" aria-label="Year"></div></div>
+    <div data-automation-id="formField-roleDescription"><label for="ID-desc">Role Description</label><textarea id="ID-desc"></textarea></div>
+  </div>
+</template>
+<template id="edu-tpl">
+  <div class="entry">
+    <h4>Education N</h4>
+    <div><label for="ID-school">School or University<abbr>*</abbr></label><input type="text" id="ID-school" aria-required="true"></div>
+    <div><label for="ID-degree">Degree<abbr>*</abbr></label><button type="button" aria-haspopup="listbox" id="ID-degree" class="degree">Select One</button></div>
+    <div><label for="ID-field">Field of Study</label><input type="text" id="ID-field"></div>
+    <div><label for="ID-gpa">Overall Result (GPA)</label><input type="text" id="ID-gpa"></div>
+    <div data-automation-id="formField-firstYearAttended"><label for="ID-from">From</label>
+      <div data-automation-id="dateInputWrapper" id="ID-from"><input type="text" data-automation-id="dateSectionYear-input" aria-label="Year"></div></div>
+    <div data-automation-id="formField-lastYearAttended"><label for="ID-to">To (Actual or Expected)</label>
+      <div data-automation-id="dateInputWrapper" id="ID-to"><input type="text" data-automation-id="dateSectionYear-input" aria-label="Year"></div></div>
+  </div>
+</template>
+<script>
+  let n = 0;
+  function addEntry(tplId, listId, addBtn, label) {
+    setTimeout(() => {
+      const list = document.getElementById(listId);
+      const index = list.children.length + 1;
+      const html = document.getElementById(tplId).innerHTML.replaceAll("ID-", `e${++n}-`).replace(" N<", ` ${index}<`);
+      const wrap = document.createElement("div"); wrap.innerHTML = html;
+      const entry = wrap.firstElementChild; list.appendChild(entry);
+      addBtn.textContent = "Add Another";
+      const cur = entry.querySelector("input[type=checkbox]");
+      if (cur) cur.addEventListener("change", () => { entry.querySelector(".to").style.display = cur.checked ? "none" : ""; });
+      const degree = entry.querySelector(".degree");
+      if (degree) degree.addEventListener("click", () => {
+        document.querySelectorAll(".popup").forEach((p) => p.remove());
+        const lb = document.createElement("div"); lb.className = "popup"; lb.setAttribute("role", "listbox");
+        for (const d of ["High School Diploma", "Associate Degree", "Bachelor of Science", "Master of Science", "Doctorate"]) {
+          const o = document.createElement("div"); o.setAttribute("role", "option"); o.textContent = d;
+          o.addEventListener("click", () => { degree.textContent = d; lb.remove(); }); lb.appendChild(o);
+        }
+        const r = degree.getBoundingClientRect(); lb.style.left = r.left + scrollX + "px"; lb.style.top = r.bottom + scrollY + "px";
+        document.body.appendChild(lb);
+      });
+    }, 200);
+  }
+  document.getElementById("we-add").addEventListener("click", (e) => addEntry("we-tpl", "we-entries", e.target));
+  document.getElementById("edu-add").addEventListener("click", (e) => addEntry("edu-tpl", "edu-entries", e.target));
+
+  window.__engineTest = async ({ call }) => {
+    const rows = [];
+    const check = (name, pass, got) => rows.push({ name, pass: Boolean(pass), got });
+    const m = (await call({ type: "RJF_PAGE_MOMENT" })).moment;
+    check("moment form (empty sections, Next present)", m.moment === "form" || m.moment === "unknown", m);
+    const jobs = [
+      { title: "Senior Engineer", company: "Northwind Test Co", location: "Austin, TX", startDate: "2021-03", endDate: "", current: "true", description: "Built web products." },
+      { title: "Engineer", company: "Contoso Test Ltd", startDate: "2018-06", endDate: "2021-02", description: "Maintained APIs." },
+    ];
+    const r1 = await call({ type: "RJF_FILL_ENTRIES", section: "experience", entries: jobs });
+    check("experience: 2 added, all ok", r1.ok && r1.added === 2 && r1.results.length === 2, r1);
+    const e = [...document.querySelectorAll("#we-entries .entry")];
+    const v = (entry, sel) => entry.querySelector(sel)?.value;
+    const dates = (entry, i) => [...entry.querySelectorAll("[data-automation-id=dateInputWrapper]")][i].querySelectorAll("input");
+    check("entry 1 values", v(e[0], "[id$=-title]") === "Senior Engineer" && v(e[0], "[id$=-company]") === "Northwind Test Co" && e[0].querySelector("[id$=-current]").checked && dates(e[0], 0)[0].value === "03" && dates(e[0], 0)[1].value === "2021" && dates(e[0], 1)[1].value === "", e[0]?.innerText);
+    check("entry 2 values", v(e[1], "[id$=-title]") === "Engineer" && !e[1].querySelector("[id$=-current]").checked && dates(e[1], 1)[0].value === "02" && dates(e[1], 1)[1].value === "2021" && v(e[1], "textarea") === "Maintained APIs.", e[1]?.innerText);
+
+    const r2 = await call({ type: "RJF_FILL_ENTRIES", section: "education", entries: [{ school: "University of Texas (Test)", degree: "Bachelor of Science", field: "Computer Science", gpa: "3.7", startDate: "2014-09", endDate: "2018-05" }] });
+    const ed = document.querySelector("#edu-entries .entry");
+    check("education added and filled", r2.ok && r2.added === 1 && ed && v(ed, "[id$=-school]") === "University of Texas (Test)" && ed.querySelector(".degree").textContent === "Bachelor of Science" && dates(ed, 0)[0].value === "2014" && dates(ed, 1)[0].value === "2018", { r2, text: ed?.innerText });
+
+    const again = await call({ type: "RJF_FILL_ENTRIES", section: "experience", entries: jobs });
+    check("second run keeps filled entries", again.added === 0 && again.results.every((r) => r.action === "kept"), again);
+    const web = await call({ type: "RJF_FILL_ENTRIES", section: "websites", entries: [{ url: "https://example.test" }] });
+    check("missing section reported", web.ok === false && /No Websites section/.test(web.reason), web);
+    return rows;
+  };
+</script>
+</body>
+</html>

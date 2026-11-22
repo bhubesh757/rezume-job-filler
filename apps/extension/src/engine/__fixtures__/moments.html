@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Careers - Synthetic</title>
+<style>body { font: 14px system-ui, sans-serif; margin: 24px; } label { display: block; }</style>
+</head>
+<body>
+<!-- One page, many scenes: each scene is a different page moment. Fictional content only. -->
+<header><form role="search"><input type="search" name="q" placeholder="Search jobs"></form></header>
+<div id="scene"></div>
+<script>
+  const SCENES = {
+    posting: `<h1>Platform Engineer</h1><p>Thank you for your interest in Example Test Co. Responsibilities: build things. Qualifications: experience with TypeScript.</p><a href="#apply" id="apply">Apply now</a> <a href="#">Apply with LinkedIn</a>`,
+    chooser: `<h2>Start Your Application</h2><button type="button" id="auto">Autofill with Resume</button><button type="button" id="manual">Apply Manually</button><button type="button">Use My Last Application</button>`,
+    sign_in: `<h2>Sign In</h2><label>Email Address<input type="email"></label><label>Password<input type="password"></label><button type="button">Sign In</button><a href="#create">Create Account</a> <button type="button">Sign in with Google</button>`,
+    create_account: `<h2>Create Account</h2><label>Email Address<input type="email"></label><label>Password<input type="password"></label><label>Verify New Password<input type="password"></label><label><input type="checkbox"> I agree to the terms</label><button type="button">Create Account</button>`,
+    verification: `<h2>Verify your email</h2><p>Enter the code we sent to j***@example.test</p>${'<input type="text" inputmode="numeric" maxlength="1" size="1">'.repeat(6)}<button type="button">Verify</button>`,
+    captcha: `<h2>Application</h2><label>Email<input type="email"></label><iframe title="reCAPTCHA" src="/recaptcha/api2/anchor?k=test&size=normal" width="304" height="78"></iframe><button type="submit">Submit application</button>`,
+    badge: `<form><h2>Application</h2><label>First name<input name="first" required></label><label>Email<input type="email" required></label><button type="submit">Submit application</button></form><div class="grecaptcha-badge" style="position:fixed;right:0;bottom:14px;width:256px;height:60px"><iframe title="reCAPTCHA" src="/recaptcha/api2/anchor?k=test&size=invisible" width="256" height="60"></iframe></div>`,
+    confirmation: `<h1>Thank you for applying!</h1><p>We've received your application and will be in touch.</p><a href="/">Back to jobs</a>`,
+    closed: `<h1>Data Analyst</h1><p>Sorry, this job is no longer accepting applications.</p>`,
+    email_apply: `<h1>Office Manager</h1><p>To apply, send your CV and a short note to <a href="mailto:jobs@example.test">jobs@example.test</a>.</p>`,
+    review: `<h2>Review</h2><dl><dt>Name</dt><dd>Jordan Avery</dd><dt>Email</dt><dd>jordan@example.test</dd></dl><button type="button">Back</button><button type="button">Submit</button>`,
+    banner: `<div id="onetrust-banner-sdk"><p>We use cookies.</p><button type="button">Confirm my choices</button></div><form><h2>Apply</h2><label>Full name<input required></label><label>Email<input type="email" required></label><button type="submit">Submit application</button></form>`,
+    errors: `<form><h2>Apply</h2><label>Email<input type="email" required aria-invalid="true" aria-describedby="email-err"></label><span id="email-err">Please enter a valid email address</span><div role="alert">Please fix the errors below.</div><button type="submit">Submit application</button></form>`,
+    greenhouse: `<div id="grnhse_app"><h2>Apply for this job</h2><label>First Name *<input></label><label>Last Name *<input></label><label>Email *<input type="email"></label><button type="button">Submit Application</button></div>`,
+    two_submits: `<form><label>Name<input></label><label>Email<input type="email"></label><button type="submit">Submit</button><button type="button">Submit and apply to similar jobs</button></form>`,
+  };
+  window.__clicks = [];
+  document.addEventListener("click", (e) => { const b = e.target.closest("button, a"); if (b) { window.__clicks.push(b.textContent.trim()); if (b.closest("form") && b.type === "submit") e.preventDefault(); } }, true);
+  document.addEventListener("submit", (e) => { e.preventDefault(); window.__submitted = true; });
+  const show = (name) => { document.getElementById("scene").innerHTML = SCENES[name]; };
+
+  window.__engineTest = async ({ call, sleep }) => {
+    const rows = [];
+    const check = (name, pass, got) => rows.push({ name, pass: Boolean(pass), got });
+    const expect = { posting: "posting", chooser: "chooser", sign_in: "sign_in", create_account: "create_account", verification: "verification", captcha: "captcha", badge: "form", confirmation: "confirmation", closed: "closed", email_apply: "email_apply", review: "review", banner: "form", errors: "form", greenhouse: "form", two_submits: "form" };
+    for (const [scene, moment] of Object.entries(expect)) {
+      show(scene); await sleep(50);
+      const m = (await call({ type: "RJF_PAGE_MOMENT" })).moment;
+      check(`${scene} → ${moment}`, m.moment === moment, { moment: m.moment, signals: m.signals, counts: m.counts });
+      if (scene === "review") check("review submit label", m.submitLabel === "Submit", m.submitLabel);
+      if (scene === "banner") check("banner button is not the submit", m.submitLabel === "Submit application", m.submitLabel);
+      if (scene === "badge") check("invisible badge: submit label and required counts", m.submitLabel === "Submit application" && m.counts.requiredEmpty === 2, m);
+      if (scene === "errors") check("errors read", m.errors.includes("Please enter a valid email address") && m.errors.includes("Please fix the errors below."), m.errors);
+      if (scene === "greenhouse") check("greenhouse by marker, required by asterisk", m.ats === "greenhouse" && m.counts.requiredEmpty === 3 && m.submitLabel === "Submit Application", m);
+      if (scene === "two_submits") check("two submit-like controls: no single submit", m.submitLabel === undefined, m);
+      if (scene === "chooser") {
+        window.__clicks = [];
+        const open = await call({ type: "RJF_OPEN_APPLICATION" });
+        check("chooser: Apply Manually pressed", open.ok && open.clicked === "Apply Manually" && window.__clicks.join() === "Apply Manually", { open, clicks: window.__clicks });
+      }
+      if (scene === "captcha") {
+        const sub = (await call({ type: "RJF_PAGE_MOMENT", gateToken: "tok" }), await call({ type: "RJF_SUBMIT_PAGE", gateToken: "tok" }));
+        check("submit refused while captcha shows", sub.outcome === "refused" && !window.__submitted, sub);
+      }
+      if (scene === "two_submits") {
+        window.__clicks = [];
+        const sub = (await call({ type: "RJF_PAGE_MOMENT", gateToken: "tok" }), await call({ type: "RJF_SUBMIT_PAGE", gateToken: "tok" }));
+        check("submit refused when ambiguous", sub.outcome === "refused" && !window.__clicks.length, sub);
+      }
+    }
+    check("nothing submitted", !window.__submitted);
+    return rows;
+  };
+</script>
+</body>
+</html>

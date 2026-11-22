@@ -21,11 +21,14 @@ export type ApplyEntryKind = "open" | "risky" | "other";
 // Controls that send something, share a profile with another site, or apply in one step are never pressed.
 const APPLY_RISKY = /\b(submit|send|finish|confirm|complete)\b|\b(one|1)[ -]?click\b|\b(quick|instant|express) apply\b|\bapply (with|using|via) (linkedin|indeed|google|seek|xing|glassdoor|facebook|github|(my |your )?(saved |last )?(profile|resume|cv))\b|\bapply with (your )?last application\b/;
 // Only these exact labels open an application. Matching is on the whole label, so "Apply filters" is "other".
-const APPLY_OPEN = /^(apply|apply now|apply here|apply today|apply online|easy apply|apply for (this|the) (job|role|position|opening|vacancy)|apply to (this|the) (job|role|position|opening)|apply for job|apply on (the )?company (site|website)|start (my |your |an )?application|begin (my |your |an )?application|start applying|i(m| am) interested|go to (the )?application( form)?|continue to (the )?application)$/;
+const APPLY_OPEN = /^(apply|apply now|apply manually|manually apply|apply without (a )?(resume|cv)|apply here|apply today|apply online|easy apply|apply for (this|the) (job|role|position|opening|vacancy)|apply to (this|the) (job|role|position|opening)|apply for job|apply on (the )?company (site|website)|start (my |your |an )?application|begin (my |your |an )?application|start applying|i(m| am) interested|go to (the )?application( form)?|continue to (the )?application)$/;
+
+const MANUAL = /^(apply manually|manually apply|apply without (a )?(resume|cv))$/;
+const norm = (text: string) => (text ?? "").normalize("NFKC").toLocaleLowerCase().replace(/[’']/g, "").replace(/[→›»>↗➔]+/g, " ").replace(/[.!:]+$/g, "").replace(/\s+/g, " ").trim();
 
 /** Classifies a control's label for "open the application form". Whole-label match only. */
 export function classifyApplyEntry(text: string): ApplyEntryKind {
-  const t = (text ?? "").normalize("NFKC").toLocaleLowerCase().replace(/[’']/g, "").replace(/[→›»>↗➔]+/g, " ").replace(/[.!:]+$/g, "").replace(/\s+/g, " ").trim();
+  const t = norm(text);
   if (!t || t.length > 50) return "other";
   if (APPLY_RISKY.test(t)) return "risky";
   return APPLY_OPEN.test(t) ? "open" : "other";
@@ -53,6 +56,9 @@ export function pickApplyEntry(controls: ApplyControl[]): ApplyPick {
       ? `The only way to apply here is “${risky.text.trim().slice(0, 40)}”, which may send your details straight away. Press it yourself if you want to.`
       : "No Apply button was found on this page. Open the application yourself; I’ll scan it once it appears." };
   }
+  // A chooser (Workday: "Autofill with Resume / Apply Manually / Use My Last Application") opens the form by hand.
+  const manual = open.filter(({ c }) => MANUAL.test(norm(c.text)));
+  if (manual.length) return { ok: true, index: manual[0].index };
   const targets = new Set(open.map(({ c }) => c.href).filter((h): h is string => Boolean(h)).map((h) => h.replace(/#.*$/, "")));
   if (targets.size > 1) return { ok: false, reason: "This page has Apply buttons that lead to different places. Pick the right one yourself." };
   return { ok: true, index: open[0].index };

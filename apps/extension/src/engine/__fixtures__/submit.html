@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apply - Synthetic one-page form</title>
+<style>body { font: 14px system-ui, sans-serif; margin: 24px; } label { display: block; margin: 6px 0; }</style>
+</head>
+<body>
+<!-- One-page application (Greenhouse/Lever-like) with voluntary EEO questions; the Submit press is judged. Fictional data only. -->
+<div id="app"></div>
+<template id="form-tpl">
+  <form id="application">
+    <h2>Apply for this job</h2>
+    <label>First Name *<input id="first" name="first_name" required></label>
+    <label>Last Name *<input id="last" name="last_name" required></label>
+    <label>Email *<input id="email" type="email" name="email" required></label>
+    <fieldset><legend>Are you legally authorized to work in the United States? *</legend>
+      <label><input type="radio" name="auth" value="yes" required> Yes</label><label><input type="radio" name="auth" value="no"> No</label></fieldset>
+    <h3>Voluntary Self-Identification</h3>
+    <label>Gender<select id="gender" name="gender"><option value="">Select...</option><option>Male</option><option>Female</option><option>Decline to self-identify</option></select></label>
+    <fieldset><legend>Veteran Status</legend>
+      <label><input type="radio" name="veteran" value="1"> I am not a protected veteran</label>
+      <label><input type="radio" name="veteran" value="2"> I identify as one or more of the classifications of protected veteran</label>
+      <label><input type="radio" name="veteran" value="3" id="vet-decline"> I don't wish to answer</label></fieldset>
+    <label><input type="checkbox" id="certify" required> I certify that the information provided is true and complete. *</label>
+    <button type="submit" id="submit">Submit Application</button>
+  </form>
+</template>
+<script>
+  window.__submitted = false; window.__mode = "confirm"; window.__clicks = [];
+  document.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) window.__clicks.push(b.textContent.trim()); }, true);
+  const app = document.getElementById("app");
+  const render = () => { app.innerHTML = document.getElementById("form-tpl").innerHTML; };
+  document.addEventListener("submit", (e) => {
+    e.preventDefault();
+    window.__submitted = true;
+    const mode = window.__mode;
+    setTimeout(() => {
+      if (mode === "confirm") app.innerHTML = "<h1>Thank you for applying!</h1><p>Your application has been received.</p>";
+      else if (mode === "invalid") { const d = document.createElement("div"); d.setAttribute("role", "alert"); d.textContent = "Your phone number is required."; app.prepend(d); }
+      else if (mode === "next") app.innerHTML = '<h2>Additional questions</h2><label>Portfolio<input id="p1"></label><label>Notice period<input id="p2"></label><button type="button">Next</button>';
+      // mode "silent": nothing happens
+    }, 600);
+  }, true);
+  render();
+
+  window.__engineTest = async ({ call }) => {
+    const rows = [];
+    const check = (name, pass, got) => rows.push({ name, pass: Boolean(pass), got });
+    const scan = await call({ type: "RJF_SCAN_PAGE", reveal: false, includeGuarded: true });
+    const by = (re) => scan.fields.find((f) => re.test(f.question || f.label));
+    const gender = by(/^gender/i), veteran = by(/veteran/i), auth = by(/authorized/i), certify = by(/certify/i);
+    check("classes", gender?.qclass === "eeo" && veteran?.qclass === "eeo" && auth?.qclass === "sensitive" && certify?.qclass === "declaration" && certify?.declaration === "truthfulness",
+      scan.fields.map((f) => `${f.question}:${f.qclass}:${f.declaration ?? ""}`));
+    const sub0 = await call({ type: "RJF_SUBMIT_PAGE", gateToken: "never-armed" });
+    check("unarmed token → refused", sub0.outcome === "refused" && /armed/.test(sub0.reason), sub0);
+    await call({ type: "RJF_PAGE_MOMENT", gateToken: "old" });
+    const sub1 = await call({ type: "RJF_SUBMIT_PAGE", gateToken: "other" });
+    check("mismatched token → refused", sub1.outcome === "refused", sub1);
+    const sub2 = await call({ type: "RJF_SUBMIT_PAGE", gateToken: "old" });
+    const sub2b = await call({ type: "RJF_SUBMIT_PAGE", gateToken: "old" });
+    check("armed token accepted once (then own checks refuse), second use refused", /required/.test(sub2.reason) && /armed/.test(sub2b.reason), [sub2, sub2b]);
+    history.replaceState(null, "", location.pathname + "?step=2");
+    await call({ type: "RJF_PAGE_MOMENT", gateToken: "moved" });
+    history.replaceState(null, "", location.pathname);
+    const sub3 = await call({ type: "RJF_SUBMIT_PAGE", gateToken: "moved" });
+    check("URL changed since arming → refused", sub3.outcome === "refused" && /address changed/.test(sub3.reason), sub3);
+
+    let sub = await call({ type: "RJF_SUBMIT_PAGE" });
+    check("no token → refused", sub.outcome === "refused" && !window.__submitted, sub);
+    sub = (await call({ type: "RJF_PAGE_MOMENT", gateToken: "g-1" }), await call({ type: "RJF_SUBMIT_PAGE", gateToken: "g-1" }));
+    check("required empty → refused with names", sub.outcome === "refused" && /First Name/.test(sub.reason) && !window.__submitted, sub);
+
+    const scan2 = await call({ type: "RJF_SCAN_PAGE", reveal: false, includeGuarded: true });
+    const id = (re) => scan2.fields.find((f) => re.test(f.question || f.label)).id;
+    const fill = await call({ type: "RJF_FILL_FIELDS", final: false, fields: [
+      { fieldId: id(/^first/i), value: "Jordan" }, { fieldId: id(/^last/i), value: "Avery" }, { fieldId: id(/^email/i), value: "jordan@example.test" },
+      { fieldId: id(/authorized/i), value: "Yes" }, { fieldId: id(/^gender/i), value: "", decline: true }, { fieldId: id(/veteran/i), value: "", eeoDecline: true },
+      { fieldId: id(/certify/i), value: "checked" },
+    ] });
+    check("fills incl. decline ok", fill.results.every((r) => r.ok), fill.results);
+    check("decline picked", document.getElementById("gender").value === "Decline to self-identify" && document.getElementById("vet-decline").checked, document.getElementById("gender").value);
+
+    const m = (await call({ type: "RJF_PAGE_MOMENT" })).moment;
+    check("ready: form, single submit, nothing required empty", m.moment === "form" && m.submitLabel === "Submit Application" && m.counts.requiredEmpty === 0 && !m.errors.length, m);
+    sub = (await call({ type: "RJF_PAGE_MOMENT", gateToken: "g-1" }), await call({ type: "RJF_SUBMIT_PAGE", gateToken: "g-1", expectLabel: "Submit application" }));
+    check("wrong expectLabel case-insensitive ok → confirmed", sub.ok && sub.outcome === "confirmed" && sub.pressed === "Submit Application" && sub.gateToken === "g-1" && window.__submitted, sub);
+
+    const refill = async () => {
+      const s = await call({ type: "RJF_SCAN_PAGE", reveal: false, includeGuarded: true });
+      const i = (re) => s.fields.find((f) => re.test(f.question || f.label)).id;
+      await call({ type: "RJF_FILL_FIELDS", final: false, fields: [{ fieldId: i(/^first/i), value: "J" }, { fieldId: i(/^last/i), value: "A" }, { fieldId: i(/^email/i), value: "j@example.test" }, { fieldId: i(/authorized/i), value: "Yes" }, { fieldId: i(/certify/i), value: "yes" }] });
+    };
+    for (const [mode, outcome] of [["invalid", "validation_error"], ["next", "step_advanced"], ["silent", "no_change"]]) {
+      render(); window.__mode = mode; window.__submitted = false;
+      await refill();
+      sub = (await call({ type: "RJF_PAGE_MOMENT", gateToken: "g-2" }), await call({ type: "RJF_SUBMIT_PAGE", gateToken: "g-2", expectLabel: "Submit Application" }));
+      check(`${mode} → ${outcome}`, sub.outcome === outcome && (outcome !== "validation_error" || sub.errors?.includes("Your phone number is required.")), sub);
+    }
+    render();
+    await refill();
+    window.__clicks = [];
+    sub = (await call({ type: "RJF_PAGE_MOMENT", gateToken: "g-3" }), await call({ type: "RJF_SUBMIT_PAGE", gateToken: "g-3", expectLabel: "Send application" }));
+    check("label mismatch → refused, nothing pressed", sub.outcome === "refused" && !window.__clicks.length, sub);
+    const cont = await call({ type: "RJF_CONTINUE_PAGE" });
+    check("continue never presses submit", !cont.ok && !window.__clicks.length, cont);
+    return rows;
+  };
+</script>
+</body>
+</html>

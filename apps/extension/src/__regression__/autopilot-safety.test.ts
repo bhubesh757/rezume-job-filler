@@ -182,6 +182,13 @@ describe("saved answers for sensitive questions", () => {
     expect(findSensitiveAnswer(answers.filter((a) => a.id !== "sponsorship"), "Will you require visa sponsorship?")).toBeUndefined();
     expect(findSensitiveAnswer(answers.filter((a) => a.id !== "work_authorization"), "Are you authorized to work in the US?")).toBeUndefined();
   });
+  it("an expected-salary answer never answers a current-salary question", () => {
+    const withExpected = [...answers, { id: "expected_salary", question: "Expected salary", answer: "Open to discussing" }];
+    expect(sensitiveTopic("Expected salary")).toBe("unknown");
+    expect(sensitiveTopic("What is your current base salary?")).toBe("salary_history");
+    expect(findSensitiveAnswer(withExpected, "What is your current base salary?")).toBeUndefined();
+    expect(findSensitiveAnswer(withExpected, "Please share your salary history")).toBeUndefined();
+  });
   it("no answer for criminal record / salary history / unknown topics", () => {
     expect(findSensitiveAnswer(answers, "Have you ever been convicted of a felony?")).toBeUndefined();
     expect(findSensitiveAnswer(answers, "What is your current base salary?")).toBeUndefined();

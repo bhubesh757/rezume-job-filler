@@ -56,7 +56,8 @@ export function sensitiveTopic(text: string): SensitiveTopic {
   if (/sponsor|visa/.test(t)) return "sponsorship";
   if (/authori[sz]|eligible to work|right to work|legally (permitted|eligible)/.test(t)) return "work_authorization";
   if (/criminal|convict|felony|offen[cs]e/.test(t)) return "criminal";
-  if (/salary|compensation|pay\b/.test(t)) return "salary_history";
+  // Only pay history (current / previous), never expectations: "Expected salary" is a normal saved answer.
+  if (/salary history|pay history|compensation history|(current|previous|prior|last|present)\b.{0,25}\b(salary|compensation|pay|ctc)\b/.test(t)) return "salary_history";
   if (/\bage\b|years of age|\b18\b|date of birth|birth.?date|\bdob\b/.test(t)) return "age";
   return "unknown";
 }

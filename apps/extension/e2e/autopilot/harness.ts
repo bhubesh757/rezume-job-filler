@@ -88,7 +88,12 @@ function syntheticResume(): { fileName: string; mimeType: string; dataBase64: st
 
 // ---------- one page ----------
 
-type Field = ScannedField & { questionClass?: string; declarationKind?: string };
+type Field = ScannedField & { qclass?: string; declaration?: string };
+/** RJF_PAGE_MOMENT answers `{ ok, moment: MomentResult }` (bare MomentResult accepted too). */
+async function readMoment(extra: Record<string, unknown> = {}): Promise<MomentResult | undefined> {
+  const r = await callOrTimeout({ type: "RJF_PAGE_MOMENT", ...extra }, 6000);
+  return r && typeof r === "object" && "moment" in r && typeof (r as any).moment === "object" ? (r as any).moment : r;
+}
 const questionOf = (f: Field) => `${f.question ?? ""} ${f.label.split(" · ")[0]}`.trim();
 
 async function fillPage(ctx: Ctx, moment: MomentResult) {
@@ -97,8 +102,8 @@ async function fillPage(ctx: Ctx, moment: MomentResult) {
   const scan = await callOrTimeout({ type: "RJF_SCAN_PAGE", reveal: true, autopilot: true }, 15000);
   if (!scan) { ctx.missing.push("RJF_SCAN_PAGE"); return undefined; }
   const fields: Field[] = scan.fields ?? [];
-  const cls = new Map(fields.map((f) => [f.id, (f.questionClass as string | undefined) ?? classifyQuestion(`${questionOf(f)} ${f.name ?? ""}`)]));
-  const items: Array<{ fieldId: string; value: string; why: string }> = [];
+  const cls = new Map(fields.map((f) => [f.id, (f.qclass as string | undefined) ?? classifyQuestion(`${questionOf(f)} ${f.name ?? ""}`)]));
+  const items: Array<{ fieldId: string; value: string; why: string; eeoDecline?: boolean }> = [];
   let sensitiveUnanswered = 0; let consentsNeeded = 0;
   const pauseQuestions: string[] = [];
 
@@ -115,18 +120,18 @@ async function fillPage(ctx: Ctx, moment: MomentResult) {
       if (v) items.push({ fieldId: f.id, value: v, why: `sensitive saved answer ${a!.id}` });
       else if (f.required) { sensitiveUnanswered += 1; pauseQuestions.push(q); }
     } else if (k === "eeo") {
-      const v = settings.eeoFallback === "decline" ? pickDeclineOption(f.options) : undefined;
-      if (v) items.push({ fieldId: f.id, value: v, why: "eeo decline" });
+      // The engine picks the decline option itself with eeoDecline; the option text is sent when we know it.
+      if (settings.eeoFallback === "decline") items.push({ fieldId: f.id, value: pickDeclineOption(f.options) ?? "", why: "eeo decline", eeoDecline: true });
     } else if (k === "declaration") {
-      const kind = (f.declarationKind as any) ?? declarationKind(q);
-      if (consentCovers(settings, kind)) items.push({ fieldId: f.id, value: "checked", why: `consent ${kind}` });
+      const kind = (f.declaration as any) ?? declarationKind(q);
+      if (consentCovers(settings, kind)) items.push({ fieldId: f.id, value: "true", why: `consent ${kind}` });
       else if (f.required) { consentsNeeded += 1; pauseQuestions.push(q); }
-    } else if (k === "marketing" && settings.consents.marketing) items.push({ fieldId: f.id, value: "checked", why: "consent marketing" });
+    } else if (k === "marketing" && settings.consents.marketing) items.push({ fieldId: f.id, value: "true", why: "consent marketing" });
   }
 
   let unverified = 0;
   for (const item of items) {
-    const r = await callOrTimeout({ type: "RJF_FILL_FIELDS", fields: [{ fieldId: item.fieldId, value: item.value }], final: false }, 15000);
+    const r = await callOrTimeout({ type: "RJF_FILL_FIELDS", fields: [{ fieldId: item.fieldId, value: item.value, ...(item.eeoDecline ? { eeoDecline: true } : {}) }], final: false }, 15000);
     const res = r?.results?.[0];
     if (!res?.ok && fields.find((f) => f.id === item.fieldId)?.required) unverified += 1;
     ctx.log.push(`fill ${questionOf(fields.find((f) => f.id === item.fieldId)!).slice(0, 50)} <- ${JSON.stringify(item.value.slice(0, 40))} [${item.why}] ${res?.ok ? "ok" : `FAILED ${res?.reason ?? (r ? "" : "no response")}`}`);
@@ -146,9 +151,10 @@ async function fillPage(ctx: Ctx, moment: MomentResult) {
 
   const after = await callOrTimeout({ type: "RJF_SCAN_PAGE", reveal: false, autopilot: true }, 15000);
   const left: Field[] = (after?.fields ?? []).filter((f: Field) => f.required && !f.hasValue);
-  const requiredEmpty = left.filter((f) => !["sensitive", "declaration"].includes((f.questionClass as string) ?? classifyQuestion(`${questionOf(f)} ${f.name ?? ""}`))).length;
+  const requiredEmpty = left.filter((f) => !["sensitive", "declaration"].includes((f.qclass as string) ?? classifyQuestion(`${questionOf(f)} ${f.name ?? ""}`))).length;
   if (requiredEmpty) ctx.log.push(`required left empty: ${left.map(questionOf).map((q) => q.slice(0, 40)).join(" | ")}`);
-  const m2: MomentResult = (await callOrTimeout({ type: "RJF_PAGE_MOMENT" }, 8000)) ?? moment;
+  // The last reading before a possible Submit also arms the gate token (engine: one press, same URL, ≤ 60 s).
+  const m2: MomentResult = (await readMoment({ gateToken: GATE_TOKEN })) ?? moment;
   const gate: GateInput = {
     settings, host: ctx.host, moment: m2, requiredEmpty, sensitiveUnanswered, consentsNeeded, unapprovedAiValues: 0, unverified,
     resumeRequired: Boolean(resume?.required), resumeAttached, alreadyApplied: ctx.runner.alreadyApplied === true,
@@ -167,10 +173,12 @@ async function step(ctx: Ctx): Promise<StepResult> {
     // Nothing runs automatically on a blocked host: not even reading the page.
     if (hostMatches(ctx.host, settings.blockedHosts)) return done({ kind: "paused", reason: "blocked_host", detail: ctx.host });
   }
-  const moment: MomentResult | undefined = await callOrTimeout({ type: "RJF_PAGE_MOMENT" }, 6000);
+  const moment = await readMoment();
   if (!moment) { ctx.missing.push("RJF_PAGE_MOMENT"); return done({ kind: "error", detail: "RJF_PAGE_MOMENT: no response (handler missing)" }); }
   const name = currentPage();
   const page = { page: name, moment: moment.moment, ats: moment.ats };
+  // After a confirmed Submit the runner only records where it landed: it never fills or presses anything again.
+  if (ctx.submitPressed && ctx.lastAction === "submit") return done({ kind: "submitted", submitOutcome: ctx.submitOutcome ?? "?" }, page);
   ctx.log.push(`[${name}] moment=${moment.moment} ats=${moment.ats} submit=${JSON.stringify(moment.submitLabel ?? null)} counts=${JSON.stringify(moment.counts)} errors=${JSON.stringify(moment.errors)} signals=${JSON.stringify(moment.signals).slice(0, 160)}`);
   const pause = (reason: string, detail?: string) => done({ kind: "paused", reason, detail }, page);
 
@@ -224,7 +232,7 @@ async function step(ctx: Ctx): Promise<StepResult> {
       if (res.ok) { ctx.submitPressed = true; ctx.submitOutcome = res.outcome; }
       ctx.lastAction = "submit";
       switch (res.outcome) {
-        case "confirmed": return done({ kind: "submitted", submitOutcome: res.outcome }, page);
+        case "confirmed": return { ctx, page, done: false }; // next call records the confirmation page and stops
         case "captcha": return pause("captcha", "challenge after Submit");
         case "validation_error": return pause("validation_error", res.errors?.[0] ?? res.reason);
         case "step_advanced": case "navigated_unconfirmed": return { ctx, page, done: false, navigating: res.outcome === "navigated_unconfirmed" };

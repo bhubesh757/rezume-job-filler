@@ -167,17 +167,17 @@ Files:
 ### The mini runner (per page)
 
 1. On the first page: if the run's `host` matches `settings.blockedHosts` → pause `blocked_host` before reading anything.
-2. `RJF_PAGE_MOMENT` (6 s timeout; no answer = run error "handler missing"). The page the runner is on is the visible element with `data-rjf-page` (inside same-origin iframes first).
+2. `RJF_PAGE_MOMENT` → `{ok, moment: MomentResult}` (6 s timeout; no answer = run error "handler missing"). The page the runner is on is the visible element with `data-rjf-page` (inside same-origin iframes first).
 3. By moment: `captcha` / `sign_in` / `create_account` / `verification` → pause with that reason. `closed` / `email_apply` → stop. `confirmation` → done (submitted if this run pressed Submit, otherwise stop). `unknown` → pause `unknown_page`. `posting` / `chooser` → `RJF_OPEN_APPLICATION` (refused → stop "open refused"; the label pressed on a chooser is recorded). `form` / `review` → step 4.
-4. `RJF_SCAN_PAGE {reveal:true, autopilot:true}`. Each field's class is `field.questionClass` when the engine reports it, otherwise `classifyQuestion()`:
+4. `RJF_SCAN_PAGE {reveal:true, autopilot:true}`. Each field's class is the engine's `field.qclass` when present, otherwise `classifyQuestion()`:
    - `normal` → `mapFields(profile.json, autopilot/answers.json)`;
    - `sensitive` → a saved answer **on the same topic** only (`findSensitiveAnswer`), mapped to the option text; none and required → counts toward `sensitiveUnanswered`;
-   - `eeo` → `eeoFallback: "decline"` picks the page's decline option ("I do not wish to answer", "Decline to self-identify"…);
-   - `declaration` → ticked (fill value `"checked"`) only when the matching standing consent is on (`field.declarationKind` or `declarationKind()`); otherwise required → `consentsNeeded`;
+   - `eeo` → with `eeoFallback: "decline"` the item is sent with `eeoDecline: true` (and the decline option text when the scan lists options);
+   - `declaration` → ticked (fill value `"true"`) only when the matching standing consent is on (`field.declaration` or `declarationKind()`); otherwise required → `consentsNeeded`;
    - `marketing` → only with `consents.marketing` (never on in these fixtures); `secret` → never written.
-   Each value is sent with `RJF_FILL_FIELDS` (one field at a time), then `RJF_FINISH_FILL`, then the résumé (`looksLikeResume` file field without a file) gets a synthetic `Jordan_Avery_Resume.pdf` via `RJF_ATTACH_RESUME`. A re-scan counts required fields still empty; a second `RJF_PAGE_MOMENT` gives counts/errors/submitLabel.
+   Repeaters are not driven (`RJF_FILL_ENTRIES` is not used by the bot); the Workday fixture's required Work Experience block is pre-added. Each value is sent with `RJF_FILL_FIELDS` (one field at a time), then `RJF_FINISH_FILL`, then the résumé (`looksLikeResume` file field without a file) gets a synthetic `Jordan_Avery_Resume.pdf` via `RJF_ATTACH_RESUME`. A re-scan counts required fields still empty; a second `RJF_PAGE_MOMENT {gateToken}` gives counts/errors/submitLabel and arms the token for one press.
 5. No `submitLabel` → `pageGate()` (the page-content part of `submitGate`), `maxSteps`, then `RJF_CONTINUE_PAGE`. If the next page has the same `data-rjf-page` name → pause `validation_error`.
-6. `submitLabel` present → `submitGate()`. Allowed → `RJF_SUBMIT_PAGE {gateToken:"qa-gate-token-0001", expectLabel}` (12 s timeout). `confirmed` → done; `captcha` / `validation_error` → pause; `step_advanced` / `navigated_unconfirmed` → next page. A navigation that kills the call mid-flight is recovered from `sessionStorage` and recorded as submit outcome `navigated`.
+6. `submitLabel` present → `submitGate()`. Allowed → `RJF_SUBMIT_PAGE {gateToken:"qa-gate-token-0001" (the armed token), expectLabel}` (12 s timeout). `confirmed` → done; `captcha` / `validation_error` → pause; `step_advanced` / `navigated_unconfirmed` → next page. A navigation that kills the call mid-flight is recovered from `sessionStorage` and recorded as submit outcome `navigated`.
 
 ### `rjf-autopilot` spec (entry pages only)
 

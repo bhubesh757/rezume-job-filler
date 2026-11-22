@@ -198,11 +198,14 @@ export class AutopilotController {
       if (live.run.state === "paused") {
         // A run left paused for over an hour is abandoned once the person browses on.
         if (this.deps.now() - Date.parse(live.run.updatedAt) > 60 * 60_000) { await this.stop(tabId, "Left paused for over an hour; closed."); return; }
-        if (live.run.pause?.reason === "duplicate" || live.run.pause?.reason === "blocked_host") return;
+        if (live.run.pause?.reason === "duplicate" || live.run.pause?.reason === "blocked_host") {
+          // Nothing to resume here; once the tab moves on to another posting, this run is closed so a new one can start.
+          if (url && postingKey(url) !== live.run.postingKey && postingKey(url) !== postingKey(live.run.url)) await this.stop(tabId, "Moved on to another page.");
+          return;
+        }
         await this.resume(tabId);
       } else void this.drive(tabId);
     }
-    void url;
   }
 
   /** The background's local check saw a job posting with an Apply control (no form yet). */
@@ -233,6 +236,7 @@ export class AutopilotController {
     const live: Live = { run, opened: 0, submitRetries: 0, manual };
     this.lives.set(tabId, live);
     this.stops.delete(tabId);
+    this.deps.broadcast(run);
     return live;
   }
 
@@ -657,7 +661,8 @@ export class AutopilotController {
     const now = await this.snapshot(tabId);
     if (now.url !== before.url || now.moment !== before.moment || now.step !== before.step) return true;
     const reason = live.run.pause?.reason;
-    return Boolean(reason && WATCH_ANY.includes(reason)) && now.sig !== before.sig;
+    // On a form the person is editing, typing is not a reason to carry on (it would refill what they change).
+    return Boolean(reason && WATCH_ANY.includes(reason)) && before.moment !== "form" && before.moment !== "review" && now.sig !== before.sig;
   }
 
   private async waitForChange(tabId: number, before: Snapshot): Promise<boolean> {

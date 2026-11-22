@@ -17,6 +17,8 @@ import { loadApplications, markSubmitted, postingKey, removeApplication, saveApp
 import { friendlyConnectionError, isStaleBuild, PANEL_BUILD } from "./connection";
 import { isSensitiveQuestion, markWrong, recordCorrection } from "./corrections";
 import type { AnswerSource, ContinueResult, OpenApplicationResult, UserEdit } from "./contracts";
+import { AutopilotPanel } from "../bot/AutopilotPanel";
+import type { AutopilotMode } from "../bot/contracts";
 import "../../autofill.css";
 
 interface AutofillPanelProps {
@@ -149,6 +151,9 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
   const [watchUrl, setWatchUrl] = useState("");
   const [filledLog, setFilledLog] = useState<FilledEntry[]>([]);
   const [edits, setEdits] = useState<EditRow[] | undefined>();
+  /** Autopilot's mode; while it is on, Autopilot (in the background) does the automatic scan / Apply press, not this panel. */
+  const [autopilotMode, setAutopilotMode] = useState<AutopilotMode | undefined>();
+  const manualAuto = autopilotMode === "off";
   const fit = useMemo(() => (pageJob ? jobFit(profile, pageJob.description) : undefined), [pageJob, profile]);
 
   useEffect(() => {
@@ -317,13 +322,13 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
 
   // Auto-detected application: read the page (without scrolling it) so suggestions are ready.
   useEffect(() => {
-    if (detected > 0 && status === "idle" && !fields.length && settings.autoDetect) { void scan(false); if (!pageJob) void readJob(true); }
+    if (detected > 0 && status === "idle" && !fields.length && settings.autoDetect) { if (manualAuto) void scan(false); if (!pageJob) void readJob(true); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detected]);
 
   // Job posting without a form: press its Apply button (opt-out setting), then the form is scanned when it appears.
   useEffect(() => {
-    if (!postingCheck || !settings.autoDetect || !settings.autoOpenApply || status !== "idle" || fields.length) return;
+    if (!postingCheck || !manualAuto || !settings.autoDetect || !settings.autoOpenApply || status !== "idle" || fields.length) return;
     void autoOpenApplication();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [postingCheck]);
@@ -586,9 +591,13 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
         <div>
           <p className="autofill-eyebrow">Application assistant</p>
           <h2 id="autofill-heading">Review &amp; fill</h2>
-          <p className="autofill-intro">Uses your saved profile and answers. You review everything; the application is never submitted for you.</p>
+          <p className="autofill-intro">{autopilotMode === "autopilot"
+            ? "Uses your saved profile and answers. Autopilot submits only when every check passes; anything it shouldn't answer is left to you."
+            : "Uses your saved profile and answers. You review everything; the application is never submitted for you."}</p>
         </div>
       </div>
+
+      <AutopilotPanel answers={answers} onAnswersChange={(next) => { setAnswers(next); void saveAnswers(next); }} onMode={setAutopilotMode} />
 
       <ApplicationsSummary list={applications}
         onRemove={(id) => updateApplications((list) => removeApplication(list, id))}
@@ -784,7 +793,9 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob }: Autofi
       <ul className="autofill-safety">
         <li>Passwords, IDs, payment, demographic, legal and consent questions are never filled or saved.</li>
         <li>Existing values are left alone unless you choose to replace them.</li>
-        <li>You submit the application yourself. Submit, Send and Finish buttons, and any Apply button on a form you’re filling, are never pressed.</li>
+        {autopilotMode === "autopilot"
+          ? <li>Only Autopilot presses Submit, and only after its checks pass (answers, résumé, no CAPTCHA, your limits). Scan and Fill never press Submit.</li>
+          : <li>You submit the application yourself. Submit, Send and Finish buttons, and any Apply button on a form you’re filling, are never pressed.</li>}
       </ul>
     </section>
   );

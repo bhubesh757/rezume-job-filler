@@ -407,6 +407,17 @@ describe("Autopilot run controller", () => {
     expect((f.local.data[AUTOPILOT_RUNS_KEY] as AutopilotRun[])[0].state).toBe("done");
   });
 
+  it("a duplicate run is closed when the tab moves on to another posting", async () => {
+    const browser = new FakeBrowser(happyPages());
+    const s = setup(browser, { applications: [{ id: "x", url: browser.page.url, title: "", company: "", status: "submitted", startedAt: "", updatedAt: "", filledCount: 1 }] });
+    await s.controller.start(7); await s.controller.whenIdle();
+    expect((await s.controller.status(7))?.pause?.reason).toBe("duplicate");
+    await s.controller.onPageLoaded(7, browser.page.url); // same posting: stays paused
+    expect((await s.controller.status(7))?.pause?.reason).toBe("duplicate");
+    await s.controller.onPageLoaded(7, "https://boards.greenhouse.io/acme/jobs/2002");
+    expect(await s.controller.status(7)).toBeUndefined();
+  });
+
   it("Stop ends the run (user_stopped) and nothing more happens", async () => {
     const browser = new FakeBrowser([{ url: "https://boards.greenhouse.io/acme/login", moment: "sign_in" }]);
     const s = setup(browser);

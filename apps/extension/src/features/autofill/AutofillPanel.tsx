@@ -13,13 +13,16 @@ import { AiError, classifiableFields, classifyUnknownFields, mappingsToCandidate
 import type { NewQuestion } from "./new-questions";
 import { ApplicationsSummary, JobCard, type PageJob } from "../application/Journey";
 import { jobFit } from "../application/jobFit";
+import { getJobSkills } from "../application/jobSkills";
+import { learnFromUserValues, NO_LEARN_HOSTS_KEY } from "./learn";
+import type { CountryContext } from "./countrySets";
 import { loadApplications, markSubmitted, postingKey, removeApplication, saveApplications, setNotes, setOutcome, submitManually, upsertApplication, type ApplicationRecord } from "../application/tracker";
 import { friendlyConnectionError, isStaleBuild, PANEL_BUILD } from "./connection";
 import { isSensitiveQuestion, markWrong, recordCorrection } from "./corrections";
 import type { AnswerSource, ContinueResult, OpenApplicationResult, UserEdit } from "./contracts";
 import { AutopilotPanel } from "../bot/AutopilotPanel";
 import type { AutopilotMode } from "../bot/contracts";
-import { COUNTRY_SETS_KEY, type QuestionCell, type UserValue } from "../journey/contracts";
+import { COUNTRY_SETS_KEY, type JobSkills, type QuestionCell, type UserValue } from "../journey/contracts";
 import { INITIAL_JOURNEY, journeyReducer, totalFilled, type PrimaryActionId } from "../journey/journeyState";
 import { tailorDecision } from "../journey/tailorGate";
 import { cellsFromScan, stateAfterFill } from "../journey/scanCells";
@@ -168,7 +171,10 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob, onOpenHo
   /** Autopilot's mode; while it is on, Autopilot (in the background) does the automatic scan / Apply press, not this panel. */
   const [autopilotMode, setAutopilotMode] = useState<AutopilotMode | undefined>();
   const manualAuto = autopilotMode === "off";
-  const fit = useMemo(() => (pageJob ? jobFit(profile, pageJob.description) : undefined), [pageJob, profile]);
+  // Job skills (#1): cached per posting, extracted locally (the hosted API is used only when the user turned AI on).
+  const [jobSkills, setJobSkills] = useState<{ url: string; skills: JobSkills } | undefined>();
+  const skillsForJob = pageJob && jobSkills?.url === pageJob.url ? jobSkills.skills : undefined;
+  const fit = useMemo(() => (pageJob ? jobFit(profile, pageJob.description, skillsForJob) : undefined), [pageJob, profile, skillsForJob]);
   // ---------- v0.12 journey (#15) ----------
   const [journey, dispatch] = useReducer(journeyReducer, INITIAL_JOURNEY);
   const journeyRef = useRef(journey);
@@ -181,6 +187,8 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob, onOpenHo
   const chipOn = useRef(false);
   const decision = useMemo(() => tailorDecision(fit), [fit]);
   const country = useMemo(() => countryFor(pageJob, countrySets), [pageJob, countrySets]);
+  /** Country answer sets (#4) used when matching saved answers: the job's country wins over generic answers. */
+  const countryCtx = useMemo<CountryContext | undefined>(() => (country?.hasAnswers ? { sets: Object.fromEntries(countrySets.map((set) => [set.country, set])), country: country.country } : undefined), [country, countrySets]);
 
   useEffect(() => {
     void loadAnswers().then(setAnswers);
@@ -211,6 +219,57 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob, onOpenHo
     } catch { /* no storage outside the extension */ }
     return () => runtime?.onMessage?.removeListener(listener);
   }, []);
+
+  useEffect(() => {
+    if (!pageJob?.description) return;
+    let cancelled = false;
+    const local = (globalThis as typeof globalThis & { chrome?: { storage?: { local?: { get(k: string): Promise<Record<string, unknown>>; set(v: Record<string, unknown>): Promise<void> } } } }).chrome?.storage?.local;
+    void getJobSkills({ url: pageJob.url, text: pageJob.description, title: pageJob.title }, local ? { storage: local } : {})
+      .then((skills) => { if (!cancelled) setJobSkills({ url: pageJob.url, skills }); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [pageJob]);
+
+  // Keyword highlights (#2): skills the job names, marked in the posting itself (matched vs missing from your résumé).
+  const [keywordsShown, setKeywordsShown] = useState(false);
+  const [keywordNote, setKeywordNote] = useState("");
+  useEffect(() => { setKeywordsShown(false); setKeywordNote(""); }, [pageJob?.url]);
+  async function toggleKeywords() {
+    try {
+      if (keywordsShown) { await send({ type: "RJF_CLEAR_KEYWORDS_ACTIVE_TAB" }); setKeywordsShown(false); setKeywordNote(""); return; }
+      const r = await send({ type: "RJF_HIGHLIGHT_KEYWORDS_ACTIVE_TAB", matched: fit?.matched ?? [], missing: fit?.missing ?? [] });
+      if (r.ok === false) { setKeywordNote("This page can't show highlights."); return; }
+      setKeywordsShown(true);
+      setKeywordNote(`${Number(r.matchedHits ?? 0)} on your résumé · ${Number(r.missingHits ?? 0)} missing`);
+    } catch { setKeywordNote("This page can't show highlights."); }
+  }
+
+  // Silent learning (#9): when the user is done on a page (their move), values they typed in fields we did not fill
+  // become saved answers. Sensitive questions, secrets and sites where learning is off are never saved.
+  const learnedFor = useRef("");
+  useEffect(() => {
+    if (journey.stage !== "your_move" && journey.stage !== "submitted") return;
+    const key = `${journey.job?.url ?? ""}#${totalFilled(journey)}`;
+    if (learnedFor.current === key) return;
+    learnedFor.current = key;
+    void (async () => {
+      try {
+        const r = await send({ type: "RJF_USER_VALUES_ACTIVE_TAB" });
+        const values = Array.isArray(r.values) ? r.values as UserValue[] : [];
+        if (!values.length) return;
+        const storage = (globalThis as typeof globalThis & { chrome?: { storage?: { local?: { get(k: string): Promise<Record<string, unknown>> } } } }).chrome?.storage?.local;
+        const off = await storage?.get(NO_LEARN_HOSTS_KEY).then((x) => x?.[NO_LEARN_HOSTS_KEY]).catch(() => undefined);
+        let host: string | undefined;
+        try { host = new URL(journey.job?.url ?? "").hostname; } catch { /* no job url */ }
+        const current = await loadAnswers();
+        const result = learnFromUserValues(current, values, new Date(), { host, offHosts: Array.isArray(off) ? off as string[] : [] });
+        if (!result.saved.length) return;
+        setAnswers(result.answers); await saveAnswers(result.answers);
+        setSavedThisApp((n) => n + result.saved.length);
+      } catch { /* page gone or older engine: nothing learned */ }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [journey.stage]);
 
   // Journey: the job on the page and its fit feed the stage machine.
   useEffect(() => {
@@ -366,7 +425,7 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob, onOpenHo
     setFileFields(files); setAttachOutcome(undefined);
     setFileTarget(files.find((f) => f.looksLikeResume)?.id ?? (files.length === 1 ? files[0].id : ""));
     setPageTitle(typeof result.pageTitle === "string" ? result.pageTitle : "Current page");
-    const mapping = mapFields(result.fields, profile, answers);
+    const mapping = mapFields(result.fields, profile, answers, countryCtx);
     setCandidates(mapping.candidates); setSkipped(mapping.skipped);
     dispatch({ type: "questions_read", cells: cellsFromScan(result.fields, mapping.candidates as AutofillCandidate[], mapping.skipped, files) });
     scanGen.current += 1;
@@ -627,7 +686,7 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob, onOpenHo
     const updated = upsertAnswers(answers, items.map((i) => ({ question: i.question, answer: i.answer })));
     setAnswers(updated); await saveAnswers(updated); setSavedThisApp((n) => n + items.length);
     const ids = new Set(items.map((i) => i.fieldId));
-    const added = (mapFields(fields.filter((f) => ids.has(f.id)), profile, updated).candidates as AutofillCandidate[]).filter((c) => c.source === "answer");
+    const added = (mapFields(fields.filter((f) => ids.has(f.id)), profile, updated, countryCtx).candidates as AutofillCandidate[]).filter((c) => c.source === "answer");
     const addedIds = new Set(added.map((c) => c.fieldId));
     setSkipped((s) => s.filter((x) => !addedIds.has(x.fieldId)));
     setCandidates((c) => [...c.filter((x) => !addedIds.has(x.fieldId)), ...added]);
@@ -755,6 +814,14 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob, onOpenHo
         </div>
       )}
       <JourneyJobCard job={journey.job} fit={fit} resumeName={resume?.name} countryLine={journey.job ? countryLine(country) : undefined} />
+      {journey.job && fit && fit.matched.length + fit.missing.length > 0 && (
+        <p className="rjf-keywords-row">
+          <button type="button" className="autofill-button autofill-button--quiet autofill-button--small" aria-pressed={keywordsShown} onClick={() => void toggleKeywords()}>
+            {keywordsShown ? "Hide keywords on the page" : "Show job keywords on the page"}
+          </button>
+          {keywordNote && <span className="rjf-keywords-note"> {keywordNote}</span>}
+        </p>
+      )}
       {journey.stage !== "submitted" && (
         <StatusCard state={journey} readyToFill={selected.length} busy={busy} line={statusLine} hidePrimary={journey.stage === "review" && Boolean(review.current)} onAction={onPrimary}>
           {(journey.stage === "fit" || journey.stage === "tailor") && fit && (

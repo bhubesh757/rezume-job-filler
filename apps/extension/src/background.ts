@@ -56,9 +56,15 @@ const FORWARDED: Record<string, string> = {
   RJF_OPEN_APPLICATION_ACTIVE_TAB: "RJF_OPEN_APPLICATION",
   RJF_USER_EDITS_ACTIVE_TAB: "RJF_USER_EDITS",
   RJF_PAGE_MOMENT_ACTIVE_TAB: "RJF_PAGE_MOMENT",
+  // v0.12 journey: on-page chip, keyword highlights, values the user typed.
+  RJF_JUMP_CHIP_ACTIVE_TAB: "RJF_JUMP_CHIP",
+  RJF_JUMP_CHIP_CLEAR_ACTIVE_TAB: "RJF_JUMP_CHIP_CLEAR",
+  RJF_HIGHLIGHT_KEYWORDS_ACTIVE_TAB: "RJF_HIGHLIGHT_KEYWORDS",
+  RJF_CLEAR_KEYWORDS_ACTIVE_TAB: "RJF_CLEAR_KEYWORDS",
+  RJF_USER_VALUES_ACTIVE_TAB: "RJF_USER_VALUES",
 };
 /** Page-level actions answered by the top frame only. */
-const TOP_FRAME_ONLY = new Set(["RJF_PAGE_TEXT", "RJF_JOB_INFO", "RJF_PAGE_STATUS", "RJF_CHECK_SUBMISSION"]);
+const TOP_FRAME_ONLY = new Set(["RJF_PAGE_TEXT", "RJF_JOB_INFO", "RJF_PAGE_STATUS", "RJF_CHECK_SUBMISSION", "RJF_HIGHLIGHT_KEYWORDS", "RJF_CLEAR_KEYWORDS"]);
 /** Per tab: the frame whose page moment was used last; RJF_SUBMIT_PAGE goes to that frame (the one it armed). */
 const momentFrame = new Map<number, number>();
 
@@ -218,6 +224,13 @@ async function routeAction(tabId: number, action: string, message: Record<string
     const { frameId, local } = split(String(message.fieldId));
     return (await send(tabId, frameId, { type: action, fieldId: local })) ?? { ok: false };
   }
+  if (action === "RJF_JUMP_CHIP") {
+    // One chip per page: clear it in the other frames, then pin it in the frame that owns the field.
+    const { frameId, local } = split(String(message.fieldId));
+    if (!Number.isInteger(frameId) || !frames.includes(frameId)) return { ok: false, reason: "That field is no longer on the page." };
+    await Promise.all(frames.filter((f) => f !== frameId).map((f) => send(tabId, f, { type: "RJF_JUMP_CHIP_CLEAR" }, 3000)));
+    return (await send(tabId, frameId, { type: action, fieldId: local, label: message.label, remaining: message.remaining })) ?? { ok: false, reason: "The page did not respond." };
+  }
   if (action === "RJF_FILL_FIELDS" || action === "RJF_HIGHLIGHT_FIELDS" || action === "RJF_MARK_FIELDS") {
     const targets = action === "RJF_FILL_FIELDS" ? [...byFrame.keys()] : frames;
     const out = await Promise.all(targets.map(async (frameId) => ({ frameId, r: await send(tabId, frameId, { type: action, fields: byFrame.get(frameId) ?? [], final: message.final }, 60000) })));
@@ -235,6 +248,7 @@ async function routeAction(tabId: number, action: string, message: Record<string
     results: out.flatMap(({ frameId, r }) => prefix(frameId, r?.results)),
     answers: out.flatMap(({ frameId, r }) => prefix(frameId, r?.answers)),
     edits: out.flatMap(({ frameId, r }) => prefix(frameId, r?.edits)),
+    values: out.flatMap(({ frameId, r }) => prefix(frameId, r?.values)),
     undoAvailable: out.reduce((n, { r }) => n + (typeof r?.undoAvailable === "number" ? r.undoAvailable : 0), 0),
     nextRequiredLabel: out.map(({ r }) => r?.nextRequiredLabel).find((v) => typeof v === "string" && v),
   };

@@ -407,6 +407,8 @@ export function mapFields(fields: ScannedField[], profile: ResumeProfile, answer
     const saved = question ? findSavedAnswer(question, answers, country) : undefined;
     if (saved) {
       let value = saved.answer.answer;
+      // A date picker ("Pick date…", dd/mm/yyyy) takes a date, not free text such as a notice period ("30 days").
+      if (expectsDate(field) && !looksLikeDate(value)) { noOption.set(field.id, `saved answer “${value.slice(0, 40)}” (this field wants a date)`); continue; }
       if (CHOICE_KINDS.includes(kind) && field.options?.length) {
         const option = matchOption(field.options, value);
         if (!option) { noOption.set(field.id, `saved answer “${value.slice(0, 40)}”`); continue; }
@@ -434,6 +436,18 @@ export function mapFields(fields: ScannedField[], profile: ResumeProfile, answer
         : "No confident match to a profile fact",
     })),
   };
+}
+
+const DATE_HINT = /\b(pick|select|choose|enter) (a )?date\b|\b(dd|mm)\s*[/.-]\s*(mm|dd)\b|\byyyy\b|\bmm\s*\/\s*yy/i;
+/** The field asks for a calendar date (native date input, segmented date, or a date-picker placeholder). */
+export function expectsDate(field: Pick<ScannedField, "inputType" | "dateFormat" | "placeholder">): boolean {
+  return field.inputType === "date" || field.inputType === "datetime-local" || field.inputType === "month" || Boolean(field.dateFormat) || DATE_HINT.test(field.placeholder ?? "");
+}
+const MONTHS = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(st|nd|rd|th)?,?\s+\d{4}\b|\b\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?,?\s+\d{4}\b/i;
+/** A value that is itself a date ("2027-01-15", "15/01/2027", "Jan 15, 2027"); "30 days" or "Immediately" is not. */
+export function looksLikeDate(value: string): boolean {
+  const v = value.trim();
+  return /^\d{4}-\d{2}(-\d{2})?$/.test(v) || /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(v) || /^\d{1,2}[/.-]\d{4}$/.test(v) || MONTHS.test(v);
 }
 
 export function fieldLabel(field: ScannedField): string {

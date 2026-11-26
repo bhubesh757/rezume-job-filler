@@ -20,11 +20,15 @@ import { focusField, clearHighlights, highlight, showStatus, hideStatus, markFie
 import { clearKeywords, highlightKeywords } from "./engine/highlight";
 import { continuePage, openApplication, jobInfo, watchSubmission, submissionState, armSubmit, pageMoment, submitPage } from "./engine/page";
 import { scan, revealWholePage } from "./engine/scan";
+import { loadCachedRules } from "./engine/rules/active";
 
 // ---------- messaging ----------
 
 if (!state.installed && chromeApi?.runtime?.onMessage) {
   state.installed = true;
+  // Remote rules (data only, validated) cached by the background; the bundled rules stay in force until they load.
+  const local = (chromeApi as { storage?: { local?: { get(key: string): Promise<Record<string, unknown>> } } }).storage?.local;
+  if (local) void loadCachedRules((k) => local.get(k), "rezume.rules.v1").catch(() => undefined);
   chromeApi.runtime.onMessage.addListener((message, _sender, respond) => {
     const type = String(message.type);
     if (type === "RJF_PING") { respond({ ok: true, build: BUILD }); return false; }

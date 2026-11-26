@@ -99,3 +99,7 @@
   .jr-pulse, .jr-cell.is-filling, .jr-done.is-celebrating h2, .jr-done__burst i { animation: none; }
   .jr-done__burst { display: none; }
 }
+
+/* Keyword highlights toggle (#2) */
+.rjf-keywords-row { margin: 4px 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rjf-keywords-note { font-size: 12px; opacity: 0.75; }

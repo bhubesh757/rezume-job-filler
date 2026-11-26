@@ -1,5 +1,6 @@
 // Which country's answers the panel fills for (#4, display side). Pure. Answer sets themselves belong to Agent C.
 import type { CountryAnswerSet } from "./contracts";
+import { countryFromLocation } from "../autofill/countrySets";
 
 export const COUNTRY_NAMES: Record<string, string> = {
   IN: "India", US: "United States", GB: "United Kingdom", CA: "Canada", DE: "Germany", SG: "Singapore", AE: "United Arab Emirates", AU: "Australia", NL: "Netherlands", IE: "Ireland",
@@ -23,6 +24,9 @@ const TLD: Record<string, string> = { in: "IN", uk: "GB", ca: "CA", de: "DE", sg
 /** Country the job is in, from its location text, then the description, then the site's country domain. */
 export function detectCountry(job: { location?: string; description?: string; url?: string } | undefined): string | undefined {
   if (!job) return undefined;
+  // The answers feature's resolver (countries, states and cities, ambiguity-aware) speaks first for the location.
+  const resolved = countryFromLocation(job.location);
+  if (resolved) return resolved;
   for (const text of [job.location, job.description?.slice(0, 1500)]) {
     if (!text) continue;
     const hit = HINTS.find(([, re]) => re.test(text));

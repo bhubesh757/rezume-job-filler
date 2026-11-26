@@ -4,7 +4,9 @@ import type { ContinueResult, OpenApplicationResult } from "../features/autofill
 import { classifyApplyEntry, classifyNavButton, pickApplyEntry } from "../features/autofill/page-nav";
 import type { ApplyControl } from "../features/autofill/page-nav";
 import type { AtsSystem, MomentResult, SubmitResult } from "../features/bot/contracts";
-import { ATS_MARKERS, detectAts } from "./ats";
+import { atsMarkers, detectAts } from "./ats";
+import { extractJobCapture, portalFor } from "./portals/extract";
+import { activeRules } from "./rules/active";
 import { judgeSubmit } from "./judge";
 import type { PageSnapshot } from "./judge";
 import { classifyMoment, parseStep } from "./moment";
@@ -129,7 +131,24 @@ export function jobInfo() {
   const company = squash(String(org?.name ?? "")) || meta('meta[property="og:site_name"]') || (host ? host[0].toUpperCase() + host.slice(1) : "");
   const fromLd = posting?.description ? squash(String(posting.description).replace(/<[^>]+>/g, " ")) : "";
   const description = (fromLd || squash(descriptionBlock()?.innerText ?? document.body?.innerText ?? "")).slice(0, 8000);
-  return { title: title.slice(0, 160), company: company.slice(0, 120), url: location.href.split("#")[0], description };
+  const base = { title: title.slice(0, 160), company: company.slice(0, 120), url: location.href.split("#")[0], description };
+  // v0.12 (#21): job portals (Naukri, foundit, Instahyre…) and JSON-LD give location/salary; portal selectors win.
+  try {
+    const rules = activeRules();
+    const cap = extractJobCapture(document, location.href, rules);
+    const onPortal = !!portalFor(location.href, rules);
+    return {
+      title: (onPortal && cap.title) || base.title,
+      company: (onPortal && cap.company) || base.company,
+      url: base.url,
+      description: (onPortal && cap.description) || base.description,
+      ...(cap.location ? { location: cap.location } : {}),
+      ...(cap.salary ? { salary: cap.salary } : {}),
+      ...(cap.portal !== "other" ? { portal: cap.portal } : {}),
+    };
+  } catch {
+    return base;
+  }
 }
 
 // Submission: the user submits; we only notice it. A trusted submit/click on a submit control sets a flag on the
@@ -393,7 +412,7 @@ export function readPage(): PageRead {
     for (const el of Array.from(root.querySelectorAll<HTMLElement>("iframe[src], script[src]"))) {
       try { embedHosts.add(new URL(el.getAttribute("src")!, location.href).hostname); } catch { /* bad URL */ }
     }
-    for (const [ats, selector] of ATS_MARKERS) {
+    for (const [ats, selector] of atsMarkers()) {
       if (markers.includes(ats)) continue;
       try { if (root.querySelector(selector)) markers.push(ats); } catch { /* selector unsupported */ }
     }

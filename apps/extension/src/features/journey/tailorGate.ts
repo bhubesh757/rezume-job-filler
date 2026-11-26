@@ -16,8 +16,10 @@ export function coverage(fit: FitLike | undefined): number | undefined {
 export function tailorDecision(fit: FitLike | undefined, threshold = TAILOR_THRESHOLD): TailorDecision {
   const share = coverage(fit);
   if (share === undefined) return { tailor: false, reason: "no_description" };
-  if (share >= threshold) return { tailor: false, reason: "fits" };
+  const limit = Number.isFinite(threshold) ? Math.min(1, Math.max(0, threshold)) : TAILOR_THRESHOLD;
   const missing = [...new Set((fit?.missing ?? []).map((s) => s.trim()).filter(Boolean))];
+  // Nothing named that the résumé lacks: tailoring has nothing to add.
+  if (share >= limit || !missing.length) return { tailor: false, reason: "fits" };
   return { tailor: true, reason: "gaps", missing };
 }
 

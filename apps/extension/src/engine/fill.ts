@@ -1,16 +1,33 @@
 // Page engine — The fill run (verify every write), undo, user edits and captured answers.
 import type { UserEdit } from "../features/autofill/contracts";
+import type { BadgeSource, FillProgressEvent, QuestionState, UserValue } from "../features/journey/contracts";
 import { inferChoiceKey } from "../features/autofill/option-pick";
 import { pickDeclineOption } from "./questions";
-import { state, isSelect, isInput, isControl, squash, excluded, pause, normalize, CHOICE_KEYS, type Field, type OriginalValue } from "./core";
-import { isVisible, labelFor, optionText, ariaChecked, ariaOptionText, radioFirst, radioQuestion, radioTexts, radioRequired, comboboxOptions, boxVisible } from "./dom";
+import { chromeApi, state, isSelect, isInput, isControl, squash, excluded, pause, normalize, CHOICE_KEYS, type Field, type OriginalValue } from "./core";
+import { scannedByParent, isVisible, labelFor, optionText, ariaChecked, ariaOptionText, radioFirst, radioQuestion, radioTexts, radioRequired, comboboxOptions, boxVisible } from "./dom";
 import { undoAttachments, undoCount } from "./files";
+import { cleanSource, progressState } from "./marks";
+import { userValues as computeUserValues, type UserValueInput } from "./uservalues";
 import { reduceMotion, moveGuideTo, markGuide, removeGuide } from "./overlay";
 import { setNativeValue, press, isSubmitLike, pointerClick, fieldName, visibleListboxes, enabledOption, menuOpen, liveElement, waitForOptions, chooseFromMenu, currentValue, writeField, restoreDate, promptLabelOf, waitPromptOptions, clearPrompt, boxesOf, restoreBoxes } from "./write";
 
 // ---------- fill / undo / capture ----------
 
-export type FillItem = { fieldId: string; value: string; key?: string; decline?: boolean; eeoDecline?: boolean };
+/** RJF_FILL_FIELDS item. `source` / `confidence` (optional, v0.12) only shape the RJF_FILL_PROGRESS events. */
+export type FillItem = { fieldId: string; value: string; key?: string; decline?: boolean; eeoDecline?: boolean; source?: BadgeSource; confidence?: number };
+
+/** Required by markup (radio groups: any radio), used for "required" progress and for parking the view. */
+export function fieldRequired(f: Field): boolean {
+  return f.kind === "radio" ? radioRequired(f) : (isControl(f.element) && f.element.required) || f.element.getAttribute("aria-required") === "true";
+}
+
+/** One RJF_FILL_PROGRESS broadcast (#6). Best effort: nobody listening is fine. */
+function progress(fieldId: string, field: Field | undefined, qstate: QuestionState, source: BadgeSource | undefined, started: number) {
+  let question = "";
+  try { question = field ? questionOf(field) : ""; } catch { /* detached */ }
+  const event: FillProgressEvent = { type: "RJF_FILL_PROGRESS", fieldId, question, state: qstate, ...(source ? { source } : {}), elapsedMs: Math.max(0, Date.now() - started) };
+  try { void Promise.resolve(chromeApi?.runtime?.sendMessage?.(event as unknown as Record<string, unknown>)).catch(() => undefined); } catch { /* extension reloaded */ }
+}
 
 /** The element that stands for a field on screen (first radio / box of a group, or the control). */
 export const anchorElement = (field: Field): HTMLElement => (field.kind === "radio" ? radioFirst(field) : field.element) as HTMLElement;
@@ -71,15 +88,20 @@ export async function choicesOf(fieldId: string, field: Field): Promise<string[]
 
 export async function fill(items: FillItem[], final = true) {
   const results: Array<{ fieldId: string; ok: boolean; reason?: string; value?: string }> = [];
+  const started = Date.now();
   for (const item of items) {
     const field = state.fields.get(item.fieldId);
+    const source = cleanSource(item.source);
+    const settle = (ok: boolean) => progress(item.fieldId, field, progressState({ source, confidence: item.confidence }, ok, Boolean(field && fieldRequired(field))), source, started);
     if (field && field.kind !== "radio" && !field.element.isConnected) { try { liveElement(item.fieldId, field.element as HTMLElement, ""); } catch { /* reported below */ } }
     if (!field || !anchorElement(field).isConnected || !fieldShown(field)) {
       results.push({ fieldId: item.fieldId, ok: false, reason: "Field is no longer available on the page." });
+      settle(false);
       continue;
     }
     const decline = item.decline === true || item.eeoDecline === true;
-    if (!decline && !String(item.value ?? "").trim()) { results.push({ fieldId: item.fieldId, ok: false, reason: "The reviewed value is empty." }); continue; }
+    if (!decline && !String(item.value ?? "").trim()) { results.push({ fieldId: item.fieldId, ok: false, reason: "The reviewed value is empty." }); settle(false); continue; }
+    progress(item.fieldId, field, "filling", source, started);
     const anchor = anchorElement(field);
     anchor.scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });
     await moveGuideTo(anchor);
@@ -111,12 +133,14 @@ export async function fill(items: FillItem[], final = true) {
       state.originals.set(item.fieldId, { ...(first ?? before), filledValue: currentValue(field) });
       results.push({ fieldId: item.fieldId, ok: true, ...(decline ? { value } : {}) });
       markGuide(true);
+      settle(true);
     } catch (error) {
       try {
         if (normalize(original) !== normalize(currentValue(field)) && !(field.kind === "combobox" && !field.prompt && !original)) await restoreValue(item.fieldId, field, before);
       } catch { /* leave as is */ }
       results.push({ fieldId: item.fieldId, ok: false, reason: error instanceof Error ? error.message : "Could not verify the value." });
       markGuide(false);
+      settle(false);
     }
     await pause(reduceMotion() ? 0 : 120);
   }
@@ -128,7 +152,7 @@ export async function fill(items: FillItem[], final = true) {
 export function finishFill(results: Array<{ fieldId: string; ok: boolean }> = []) {
   removeGuide();
   const scanned = [...state.fields.entries()];
-  const next = scanned.find(([, f]) => (f.kind === "radio" ? radioRequired(f) : (isControl(f.element) && f.element.required) || f.element.getAttribute("aria-required") === "true") && !currentValue(f).trim());
+  const next = scanned.find(([, f]) => fieldRequired(f) && !currentValue(f).trim());
   const firstOk = results.find((r) => r.ok);
   const target = next?.[1] ?? (firstOk ? state.fields.get(firstOk.fieldId) : undefined);
   (target?.kind === "radio" ? radioFirst(target) : target?.element)?.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
@@ -196,4 +220,23 @@ export function capture() {
       return { fieldId: id, question: question.slice(0, 200), kind: field.kind, value: currentValue(field).slice(0, 2000) };
     })
     .filter((item) => item.question && item.value.trim() && !excluded(item.question));
+}
+
+/** Values the user typed or chose themselves (RJF_USER_VALUES, #9): sensitive questions are never reported. */
+export function userValues(): UserValue[] {
+  if (scannedByParent()) return [];
+  const inputs: UserValueInput[] = [];
+  for (const [id, field] of state.fields) {
+    if (!anchorElement(field).isConnected) continue;
+    const d = state.descriptors?.get(id);
+    let current = "";
+    try { current = currentValue(field); } catch { continue; }
+    const filled = state.originals.get(id)?.filledValue;
+    inputs.push({
+      fieldId: id, question: d?.question || questionOf(field), label: d?.label, kind: field.kind, inputType: d?.inputType,
+      autocomplete: d?.autocomplete, name: d?.name, qclass: d?.qclass, multi: Boolean(field.group && field.group.length > 1),
+      initial: state.initials?.get(id), ...(filled !== undefined ? { filled } : {}), current,
+    });
+  }
+  return computeUserValues(inputs);
 }

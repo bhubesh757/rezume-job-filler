@@ -4,7 +4,7 @@ import { formatOf } from "./dates";
 import { state, BUTTONISH, tag, isSelect, isTextarea, isInput, isControl, squash, excluded, pause, type FieldKind, type Descriptor, type Control, type Field } from "./core";
 import { roots, scannedByParent, isVisible, ownText, byIdIn, contextFor, labelFor, groupQuestion, optionText, ariaChecked, ariaOptionText, fieldId, comboboxOptions, shownValue, verdictFor, verdictProps, boxVisible } from "./dom";
 import { clearHighlights } from "./overlay";
-import { isSubmitLike, dateGroups, dateValue, promptContainer, selectedTexts } from "./write";
+import { currentValue, isSubmitLike, dateGroups, dateValue, promptContainer, selectedTexts } from "./write";
 
 // ----- discovery -----
 
@@ -21,6 +21,7 @@ export function labelledByRequired(el: Element): boolean {
 export function scan(guarded = true): Descriptor[] {
   clearHighlights();
   state.fields.clear();
+  state.descriptors?.clear();
   if (scannedByParent()) return [];
   return discover(roots(), guarded);
 }
@@ -174,7 +175,20 @@ export function discover(scopes: ParentNode[], guarded: boolean): Descriptor[] {
       ...(single ? {} : { options: group.map(optionText) }), hasValue: group.some((g) => g.checked), ...verdictProps(verdict),
     });
   }
+  remember(out);
   return out;
+}
+
+/** Keeps each descriptor and the value a field showed the first time it was seen (a user's own answer differs). */
+function remember(found: Descriptor[]) {
+  const descriptors = (state.descriptors ??= new Map());
+  const initials = (state.initials ??= new Map());
+  for (const d of found) {
+    descriptors.set(d.id, d);
+    if (initials.has(d.id)) continue;
+    const field = state.fields.get(d.id);
+    if (field) { try { initials.set(d.id, currentValue(field)); } catch { /* unreadable now: no baseline */ } }
+  }
 }
 
 // ---------- page traversal ----------

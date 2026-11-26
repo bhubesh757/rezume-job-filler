@@ -34,7 +34,7 @@ export function continuePage(): ContinueResult {
   const submits: string[] = [];
   for (const root of roots()) {
     for (const el of Array.from(root.querySelectorAll<HTMLElement>("button, input[type=submit], input[type=button], [role=button]"))) {
-      if (el.closest("[data-rjf-pill], [data-rjf-guide], [data-rjf-badges]") || !isVisible(el)) continue;
+      if (el.closest(OUR_UI) || !isVisible(el)) continue;
       if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") continue;
       const text = controlText(el);
       const kind = classifyNavButton(text);
@@ -60,7 +60,7 @@ export function applicationFormVisible(): boolean {
   for (const root of roots()) {
     for (const el of Array.from(root.querySelectorAll<HTMLElement>("input, select, textarea"))) {
       const type = (el as HTMLInputElement).type?.toLowerCase();
-      if (["hidden", "submit", "button", "reset", "image", "search"].includes(type) || !isVisible(el) || el.closest("[data-rjf-pill], [data-rjf-guide], [data-rjf-badges]")) continue;
+      if (["hidden", "submit", "button", "reset", "image", "search"].includes(type) || !isVisible(el) || el.closest(OUR_UI)) continue;
       count += 1;
       if (/e-?mail|first.?name|last.?name|full.?name|phone/i.test(`${el.getAttribute("name")} ${el.id} ${el.getAttribute("autocomplete")} ${el.getAttribute("aria-label")} ${el.getAttribute("placeholder")} ${(el as HTMLInputElement).type}`)) contact = true;
     }
@@ -95,6 +95,21 @@ export function openApplication(): OpenApplicationResult {
 
 // ---------- application journey: job details, on-page status, field badges, confirmation ----------
 
+const JOB_WORDS = /responsibilit|qualification|requirement|what you('|’)ll do|about the role|experience with|nice to have|you will/gi;
+
+/** The block that looks most like a job posting (wording and length), if any. */
+export function descriptionBlock(): HTMLElement | undefined {
+  let best: { el: HTMLElement; score: number } | undefined;
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>("main, article, section, [class*=description i], [id*=description i], [class*=job i]"))) {
+    if (el.closest(OUR_UI)) continue;
+    const text = el.innerText ?? "";
+    if (text.length < 400) continue;
+    const score = (text.match(JOB_WORDS)?.length ?? 0) * 1000 - Math.abs(text.length - 6000) / 10;
+    if (!best || score > best.score) best = { el, score };
+  }
+  return best?.el;
+}
+
 /** Title, company and description of the job on this page. Read only when the panel asks (user action or opt-in detection). */
 export function jobInfo() {
   const meta = (sel: string) => document.querySelector<HTMLMetaElement>(sel)?.content?.trim() ?? "";
@@ -112,17 +127,8 @@ export function jobInfo() {
   const title = squash(String(posting?.title ?? "")) || heading || meta('meta[property="og:title"]') || document.title;
   const host = location.hostname.replace(/^(www|careers|jobs|apply|boards)\./, "").split(".")[0] ?? "";
   const company = squash(String(org?.name ?? "")) || meta('meta[property="og:site_name"]') || (host ? host[0].toUpperCase() + host.slice(1) : "");
-  // The job text: the block that looks most like a posting, else the page body.
-  const JOB_WORDS = /responsibilit|qualification|requirement|what you('|’)ll do|about the role|experience with|nice to have|you will/gi;
-  let best: { el: Element; score: number } | undefined;
-  for (const el of Array.from(document.querySelectorAll("main, article, section, [class*=description i], [id*=description i], [class*=job i]"))) {
-    const text = (el as HTMLElement).innerText ?? "";
-    if (text.length < 400) continue;
-    const score = (text.match(JOB_WORDS)?.length ?? 0) * 1000 - Math.abs(text.length - 6000) / 10;
-    if (!best || score > best.score) best = { el, score };
-  }
   const fromLd = posting?.description ? squash(String(posting.description).replace(/<[^>]+>/g, " ")) : "";
-  const description = (fromLd || squash((best?.el as HTMLElement | undefined)?.innerText ?? document.body?.innerText ?? "")).slice(0, 8000);
+  const description = (fromLd || squash(descriptionBlock()?.innerText ?? document.body?.innerText ?? "")).slice(0, 8000);
   return { title: title.slice(0, 160), company: company.slice(0, 120), url: location.href.split("#")[0], description };
 }
 
@@ -137,7 +143,7 @@ export function watchSubmission() {
   document.addEventListener("click", (event) => {
     if (!event.isTrusted) return;
     const target = (event.target as Element | null)?.closest("button, input[type=submit], [role=button]");
-    if (target && /submit|apply|send/i.test(`${target.textContent ?? ""} ${(target as HTMLInputElement).value ?? ""} ${target.getAttribute("aria-label") ?? ""}`)) submitSeen = true;
+    if (target && !target.closest(OUR_UI) && /submit|apply|send/i.test(`${target.textContent ?? ""} ${(target as HTMLInputElement).value ?? ""} ${target.getAttribute("aria-label") ?? ""}`)) submitSeen = true;
   }, true);
 }
 export function submissionState() {

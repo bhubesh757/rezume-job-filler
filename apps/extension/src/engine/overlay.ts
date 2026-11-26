@@ -1,8 +1,11 @@
-// Page engine — Everything the extension draws on the page: the guide, field highlights, the status pill and field badges.
+// Page engine — Everything the extension draws on the page: the guide, field highlights, the status pill, field badges
+// and the jump chip.
 // All of it lives in our own fixed layers appended to <html>; nothing is inserted next to the site's fields.
 import { chromeApi, state, pause, type StyleSnapshot } from "./core";
 import { viewOf, isVisible, radioFirst, containerOf } from "./dom";
 import { fileFront } from "./files";
+import { badgeLabel, chipArrow, chipText, markLook, normalizeMarks } from "./marks";
+import type { FieldMark } from "../features/journey/contracts";
 
 // ---------- visual guide ("eye") ----------
 
@@ -160,8 +163,9 @@ export function showStatus(text: string, opts: { done?: number; total?: number; 
 }
 export function hideStatus() { pill?.remove(); pill = undefined; }
 
-// Badges: small tags beside fields ("Filled for you" / "Needs you"), drawn in an overlay so the site's DOM is untouched.
-export type Badge = { fieldId: string; kind: "filled" | "needs"; tag: HTMLSpanElement };
+// Badges (#7): small tags beside fields ("From your profile", "Please check", "Required · needs you"…), drawn in an
+// overlay layer so the site's DOM under the field is never touched. One <span> per badge.
+export type Badge = { mark: FieldMark; tag: HTMLSpanElement };
 export let badges: Badge[] = [];
 export let badgeLayer: HTMLDivElement | undefined;
 export let badgeFrame = 0;
@@ -171,44 +175,146 @@ export function anchorOf(fieldId: string): HTMLElement | undefined {
   const el = (field.kind === "radio" ? radioFirst(field).closest("fieldset, [role=radiogroup], div") : field.element) as HTMLElement | null;
   return el && el.isConnected ? (isVisible(el) ? el : containerOf(el) as HTMLElement) : undefined;
 }
+/** Puts a tag just above the right edge of its field (hidden while the field is in another document or not shown). */
+function placeTag(tag: HTMLElement, fieldId: string) {
+  const el = anchorOf(fieldId);
+  if (!el || el.ownerDocument !== document) { tag.style.display = "none"; return; }
+  const r = el.getBoundingClientRect();
+  tag.style.display = r.width ? "block" : "none";
+  tag.style.transform = `translate(${Math.max(2, r.right - tag.offsetWidth)}px, ${Math.max(2, r.top - 11)}px)`;
+}
 export function placeBadges() {
   badgeFrame = 0;
-  for (const b of badges) {
-    const el = anchorOf(b.fieldId);
-    if (!el || el.ownerDocument !== document) { b.tag.style.display = "none"; continue; }
-    const r = el.getBoundingClientRect();
-    b.tag.style.display = r.width ? "block" : "none";
-    b.tag.style.transform = `translate(${Math.max(2, r.right - b.tag.offsetWidth)}px, ${Math.max(2, r.top - 11)}px)`;
-  }
+  for (const b of badges) placeTag(b.tag, b.mark.fieldId);
+  placeChip();
 }
 export const schedulePlace = () => { if (!badgeFrame) badgeFrame = window.requestAnimationFrame(placeBadges); };
-export function markFields(items: Array<{ fieldId: string; kind: "filled" | "needs" }>) {
+let listening = false;
+function listen(on: boolean) {
+  if (on === listening) return;
+  listening = on;
+  const method = on ? "addEventListener" : "removeEventListener";
+  window[method]("scroll", schedulePlace, true);
+  window[method]("resize", schedulePlace);
+}
+
+function overlayLayer(attr: "rjfBadges" | "rjfChip", z: string): HTMLDivElement {
+  const layer = document.createElement("div");
+  layer.dataset[attr] = "true";
+  Object.assign(layer.style, { position: "fixed", inset: "0", pointerEvents: "none", zIndex: z, margin: "0", padding: "0" } satisfies Partial<CSSStyleDeclaration>);
+  document.documentElement.appendChild(layer);
+  return layer;
+}
+
+function styleTag(tag: HTMLElement, mark: Pick<FieldMark, "kind" | "source" | "confidence">) {
+  const look = markLook(mark);
+  Object.assign(tag.style, {
+    position: "absolute", left: "0", top: "0", padding: "2px 8px", borderRadius: "999px", whiteSpace: "nowrap",
+    font: "600 10.5px/1.4 system-ui, -apple-system, sans-serif", letterSpacing: "0", textTransform: "none",
+    color: look.color, background: look.background, border: `1px ${look.borderStyle} ${look.border}`,
+    boxShadow: "0 1px 2px rgba(0,0,0,.08)", transition: "none",
+  } satisfies Partial<CSSStyleDeclaration>);
+}
+
+/** RJF_MARK_FIELDS: replaces the badges. Takes v0.11 ({fieldId, kind}) and v0.12 FieldMark items. Returns how many show. */
+export function markFields(raw: unknown): number {
   clearMarks();
-  if (!items.length) return;
-  badgeLayer = document.createElement("div");
-  badgeLayer.dataset.rjfBadges = "true";
+  const items = normalizeMarks(raw).filter((m) => state.fields.has(m.fieldId)); // stale or unknown ids: nothing to point at
+  if (!items.length) return 0;
+  badgeLayer = overlayLayer("rjfBadges", "2147483645");
   badgeLayer.setAttribute("aria-hidden", "true");
-  Object.assign(badgeLayer.style, { position: "fixed", inset: "0", pointerEvents: "none", zIndex: "2147483645" } satisfies Partial<CSSStyleDeclaration>);
-  document.documentElement.appendChild(badgeLayer);
-  for (const item of items) {
-    if (!state.fields.has(item.fieldId)) continue; // stale or unknown id: nothing to point at
+  for (const mark of items) {
     const tag = document.createElement("span");
-    tag.textContent = item.kind === "filled" ? "✓ Filled for you" : "● Needs you";
-    Object.assign(tag.style, {
-      position: "absolute", left: "0", top: "0", padding: "2px 8px", borderRadius: "999px", whiteSpace: "nowrap",
-      font: "600 10.5px/1.4 system-ui, -apple-system, sans-serif",
-      color: item.kind === "filled" ? "#145c43" : "#8a4b0f", background: item.kind === "filled" ? "#dff5ea" : "#fdebd3",
-      border: `1px solid ${item.kind === "filled" ? "#9fd8bd" : "#efc48d"}`,
-    } satisfies Partial<CSSStyleDeclaration>);
+    tag.textContent = badgeLabel(mark);
+    tag.dataset.kind = mark.kind;
+    if (mark.source) tag.dataset.source = mark.source;
+    tag.dataset.field = mark.fieldId;
+    styleTag(tag, mark);
     badgeLayer.appendChild(tag);
-    badges.push({ ...item, tag });
+    badges.push({ mark, tag });
   }
   placeBadges();
-  window.addEventListener("scroll", schedulePlace, true);
-  window.addEventListener("resize", schedulePlace);
+  listen(true);
+  return badges.length;
 }
 export function clearMarks() {
-  window.removeEventListener("scroll", schedulePlace, true);
-  window.removeEventListener("resize", schedulePlace);
   badgeLayer?.remove(); badgeLayer = undefined; badges = [];
+  if (!chip) listen(false);
+}
+
+// ---------- jump chip (#8): "↑ Notice period · 3 left", pinned on the page; a click takes the user to the field ----------
+
+type Chip = { layer: HTMLDivElement; button: HTMLButtonElement; tag: HTMLSpanElement; fieldId: string; label: string; remaining: number; outlined?: { el: HTMLElement; before: StyleSnapshot } };
+let chip: Chip | undefined;
+
+const CHIP_OUTLINE = "#b4540a";
+
+function focusTarget(fieldId: string): HTMLElement | undefined {
+  const field = state.fields.get(fieldId);
+  if (!field) return undefined;
+  const el = (field.kind === "radio" ? radioFirst(field) : field.segments?.[0]?.el ?? field.element) as HTMLElement;
+  return el.isConnected ? el : undefined;
+}
+
+function placeChip() {
+  if (!chip) return;
+  placeTag(chip.tag, chip.fieldId);
+  const el = anchorOf(chip.fieldId);
+  const r = el && el.ownerDocument === document ? el.getBoundingClientRect() : undefined;
+  const text = chipText(chip.label, chip.remaining, r ? chipArrow(r.top, r.bottom, window.innerHeight) : "↑");
+  if (chip.button.textContent !== text) chip.button.textContent = text;
+}
+
+/** Goes to the chip's field: scroll it into view and focus it (never opens a picker or presses anything). */
+export function jumpToChip(): boolean {
+  if (!chip) return false;
+  const target = focusTarget(chip.fieldId);
+  const anchor = anchorOf(chip.fieldId);
+  if (!target || !anchor) return false;
+  anchor.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
+  window.setTimeout(() => { try { target.focus({ preventScroll: true }); } catch { /* not focusable */ } schedulePlace(); }, reduceMotion() ? 0 : 320);
+  return true;
+}
+
+/** RJF_JUMP_CHIP: shows (or moves) the chip and marks its field with an outline and a "Please check" tag. */
+export function showJumpChip(fieldId: string, label: string, remaining: number): boolean {
+  clearJumpChip();
+  const anchor = anchorOf(fieldId);
+  if (!anchor) return false;
+  const layer = overlayLayer("rjfChip", "2147483646");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.rjfChipButton = "true";
+  button.setAttribute("aria-label", `Go to “${label.slice(0, 80)}”${remaining >= 1 ? `, ${Math.floor(remaining)} left to look at` : ""}`);
+  Object.assign(button.style, {
+    position: "absolute", top: "14px", right: "14px", pointerEvents: "auto", cursor: "pointer", margin: "0",
+    display: "inline-flex", alignItems: "center", gap: "6px", maxWidth: "min(420px, calc(100vw - 28px))",
+    padding: "7px 14px", border: `1px solid ${CHIP_OUTLINE}`, borderRadius: "10px",
+    font: "600 12.5px/1.3 system-ui, -apple-system, sans-serif", color: "#4a2306", background: "#fff7ec",
+    boxShadow: "0 6px 18px rgba(74,35,6,.18)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+    transition: "none", textTransform: "none", letterSpacing: "0",
+  } satisfies Partial<CSSStyleDeclaration>);
+  button.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); jumpToChip(); });
+  const tag = document.createElement("span");
+  tag.dataset.rjfCheckTag = "true";
+  tag.setAttribute("aria-hidden", "true");
+  tag.textContent = badgeLabel({ kind: "check" });
+  styleTag(tag, { kind: "check" });
+  layer.append(button, tag);
+  const before = snapshot(anchor);
+  anchor.style.setProperty("outline", `2px dashed ${CHIP_OUTLINE}`, "important");
+  anchor.style.setProperty("outline-offset", "3px", "important");
+  chip = { layer, button, tag, fieldId, label, remaining, outlined: { el: anchor, before } };
+  placeChip();
+  listen(true);
+  return true;
+}
+
+export function clearJumpChip() {
+  const c = chip;
+  chip = undefined;
+  if (!c) return;
+  c.layer.remove();
+  if (c.outlined) { const { el, before } = c.outlined; el.style.outline = before.outline; el.style.outlineOffset = before.outlineOffset; }
+  if (!badgeLayer) listen(false);
 }

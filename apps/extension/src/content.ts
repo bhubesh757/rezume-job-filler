@@ -5,17 +5,19 @@
 // posting's Apply control only to OPEN the form when the user turned that on (RJF_OPEN_APPLICATION), and never
 // sends page values anywhere except back to the panel.
 // Bundled on its own as content.js (a classic script): import only modules no other entry imports.
-// The page engine itself lives in ./engine/* (core, dom, scan, write, files, fill, overlay, page, entries); this file only
+// The page engine itself lives in ./engine/* (core, dom, scan, write, files, fill, overlay, highlight, page, entries); this file only
 // routes messages. Every engine module is imported only from here, so content.js stays one self-contained chunk.
 import type { ContinueResult, OpenApplicationResult } from "./features/autofill/contracts";
 import type { SubmitResult } from "./features/bot/contracts";
+import type { KeywordHighlightResult, UserValuesResult } from "./features/journey/contracts";
 import type { EntryValues, RepeaterSection } from "./engine/repeaters";
 import { chromeApi, BUILD, state, squash } from "./engine/core";
 import { scannedByParent } from "./engine/dom";
 import { fillEntries } from "./engine/entries";
 import { scanFiles, attachResume, type AttachFile } from "./engine/files";
-import { fill, finishFill, undo, userEdits, capture, type FillItem } from "./engine/fill";
-import { focusField, clearHighlights, highlight, showStatus, hideStatus, markFields, clearMarks } from "./engine/overlay";
+import { fill, finishFill, undo, userEdits, userValues, capture, type FillItem } from "./engine/fill";
+import { focusField, clearHighlights, highlight, showStatus, hideStatus, markFields, clearMarks, showJumpChip, clearJumpChip } from "./engine/overlay";
+import { clearKeywords, highlightKeywords } from "./engine/highlight";
 import { continuePage, openApplication, jobInfo, watchSubmission, submissionState, armSubmit, pageMoment, submitPage } from "./engine/page";
 import { scan, revealWholePage } from "./engine/scan";
 
@@ -38,7 +40,7 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
       respond({ ok: true });
       return false;
     }
-    if (type === "RJF_CLEAR_HIGHLIGHTS") { clearHighlights(); clearMarks(); respond({ ok: true }); return false; }
+    if (type === "RJF_CLEAR_HIGHLIGHTS") { clearJumpChip(); clearHighlights(); clearMarks(); respond({ ok: true }); return false; }
     if (type === "RJF_FILL_FIELDS") {
       const fields = Array.isArray(message.fields) ? message.fields as FillItem[] : [];
       void fill(fields, message.final !== false).then((response) => respond({ ok: true, ...response }), () => respond({ ok: false, error: "Filling stopped unexpectedly." }));
@@ -52,8 +54,14 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
         .then(respond, () => respond({ ok: false, manual: true, reason: "Attaching stopped unexpectedly. Attach the file yourself." }));
       return true;
     }
-    if (type === "RJF_UNDO_FIELDS") { clearMarks(); void undo().then((results) => respond({ ok: true, results })); return true; }
+    if (type === "RJF_UNDO_FIELDS") { clearJumpChip(); clearMarks(); void undo().then((results) => respond({ ok: true, results })); return true; }
     if (type === "RJF_USER_EDITS") { respond({ ok: true, edits: userEdits() }); return false; }
+    if (type === "RJF_USER_VALUES") {
+      let result: UserValuesResult;
+      try { result = { ok: true, values: userValues() }; } catch { result = { ok: false, values: [] }; }
+      respond(result);
+      return false;
+    }
     if (type === "RJF_CONTINUE_PAGE") {
       let result: ContinueResult;
       try { result = !scannedByParent() ? continuePage() : { ok: false, reason: "This frame is part of its parent page; the parent moves to the next step." }; }
@@ -97,8 +105,31 @@ if (!state.installed && chromeApi?.runtime?.onMessage) {
       return false;
     }
     if (type === "RJF_MARK_FIELDS") {
-      markFields((Array.isArray(message.fields) ? message.fields as Array<{ fieldId: string; kind: "filled" | "needs" }> : []).filter((f) => f.kind === "filled" || f.kind === "needs"));
-      respond({ ok: true });
+      // v0.11 items ({fieldId, kind: "filled" | "needs"}) and v0.12 FieldMark items (kind + source / confidence).
+      respond({ ok: true, shown: markFields(message.fields) });
+      return false;
+    }
+    if (type === "RJF_JUMP_CHIP") {
+      const fieldId = String(message.fieldId ?? "");
+      const shown = state.fields.has(fieldId) && showJumpChip(fieldId, String(message.label ?? "").slice(0, 200), Number(message.remaining) || 0);
+      if (shown) { respond({ ok: true }); return false; }
+      if (window !== window.top) { clearJumpChip(); return false; } // the frame that holds the field answers
+      clearJumpChip();
+      // Give a child frame that holds the field the first word; the first answer wins.
+      window.setTimeout(() => respond({ ok: false, reason: "That question is no longer on the page." }), 250);
+      return true;
+    }
+    if (type === "RJF_JUMP_CHIP_CLEAR") { clearJumpChip(); respond({ ok: true }); return false; }
+    if (type === "RJF_HIGHLIGHT_KEYWORDS") {
+      if (window !== window.top) return false; // job text lives in the top page
+      let result: KeywordHighlightResult;
+      try { result = highlightKeywords(message.matched, message.missing); } catch { result = { ok: false, matchedHits: 0, missingHits: 0 }; }
+      respond(result);
+      return false;
+    }
+    if (type === "RJF_CLEAR_KEYWORDS") {
+      if (window !== window.top) return false;
+      respond(clearKeywords());
       return false;
     }
     if (type === "RJF_CHECK_SUBMISSION") { watchSubmission(); respond({ ok: true, ...submissionState() }); return false; }

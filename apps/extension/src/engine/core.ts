@@ -54,6 +54,10 @@ export type ContentState = {
   highlights: Map<string, StyleSnapshot>;
   fileInputs?: Map<string, HTMLInputElement>;
   attached?: Map<string, AttachedFile>;
+  /** Last scan's descriptor per field id (question, class, type): read by RJF_USER_VALUES. */
+  descriptors?: Map<string, Descriptor>;
+  /** What each field showed the first time the engine saw it (kept across rescans): a user's own answer differs. */
+  initials?: Map<string, string>;
   nextId: number;
   installed: boolean;
   /** Build that created this state; a different build starts fresh. */
@@ -63,6 +67,8 @@ export type ContentState = {
 export interface ChromeContentApi {
   runtime: {
     onMessage: { addListener(listener: (message: Record<string, unknown>, sender: unknown, respond: (value: unknown) => void) => boolean | void): void };
+    /** Broadcast to the extension (progress events, Stop). Absent in test pages; may reject when nobody listens. */
+    sendMessage?(message: Record<string, unknown>): Promise<unknown> | void;
   };
 }
 export const chromeApi = (globalThis as typeof globalThis & { chrome?: ChromeContentApi }).chrome;
@@ -75,9 +81,7 @@ export const state: ContentState = prior && prior.build === BUILD ? prior : (pag
   fields: new Map(), ids: new WeakMap(), originals: new Map(), highlights: new Map(), nextId: 0, installed: false, build: BUILD,
 });
 
-// Sensitive, legal, demographic and consent questions are never scanned or filled. One-time / verification codes
-// (OTP, 2FA/MFA, PIN, security codes) are never read, sent, saved or filled either.
-export const EXCLUDED = /password|passwd|passcode|\botp\b|one.?time.?(code|password|passcode|pin|token)|verification.?(code|pin|token)|verify.?code|confirmation.?code|auth(entication|orization)?.?code|access.?code|security.?(code|pin)|\b2fa\b|\bmfa\b|two.?(factor|step)|multi.?factor|\bpin\b(?!\s*-?code)|pin.?number|sms.?code|\btotp\b|\bssn\b|social.?security|national.?id|national.?insurance|aadhaa?r|\bpan\b.?(card|number)|passport|government.?id|tax.?id|credit.?card|card.?number|cvv|payment|bank.?account|routing.?number|iban|\brace\b|ethnic|gender|pronoun|sexual.?orientation|disabilit|veteran|military.?status|religio|date.?of.?birth|birth.?date|\bdob\b|\bage\b|marital|citizenship|visa|work.?(permit|authori[sz]ation)|authori[sz]ed to work|legally (authori[sz]ed|eligible)|sponsor(ship)?|criminal|convict|felony|background.?check|demographic|self.?identif|consent|captcha|recaptcha|hcaptcha|i (agree|accept|acknowledge|certify|confirm)|agree to|terms.?(and|&).?conditions|privacy.?policy|salary.?history|current.?(salary|compensation)|previous.?(salary|compensation)/i;
+export { EXCLUDED, excluded } from "./sensitive";
 export const BUTTONISH = new Set(["submit", "button", "reset", "image", "file", "hidden", "password", "range", "color"]);
 
 export const tag = (el: Element | null | undefined) => el?.tagName ?? "";
@@ -88,10 +92,10 @@ export const isControl = (el: Element | null | undefined): el is Control => isIn
 
 export const squash = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
 
-export function excluded(signal: string): boolean { return EXCLUDED.test(signal); }
 
 export const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 export const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, " ").trim();
 export const CHOICE_KEYS: ChoiceKey[] = ["country", "region", "degree", "yearsExperience"];
 export type Realm = Window & typeof globalThis;
-export const OUR_UI = "[data-rjf-pill], [data-rjf-guide], [data-rjf-badges]";
+/** Everything the engine draws on the page; never read, counted or clicked as part of the site. */
+export const OUR_UI = "[data-rjf-pill], [data-rjf-guide], [data-rjf-badges], [data-rjf-chip], [data-rjf-kw-style]";

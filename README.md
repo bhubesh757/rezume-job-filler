@@ -346,6 +346,7 @@ API_ACCESS_TOKEN=             # required when HOST is not loopback
 APP_ORIGIN=chrome-extension://replace-with-extension-id
 AI_SERVICE_URL=               # optional: forward AI routes to apps/ai (e.g. http://127.0.0.1:8790)
 AI_SERVICE_TOKEN=             # shared secret for apps/ai; required when AI_SERVICE_URL is not loopback
+RULES_PATH=                   # optional: rules JSON served at GET /api/rules (default: apps/extension/src/rules/default-rules.json)
 ```
 
 On Gemini's free tier, Google may use submitted content to improve its products; prefer the paid tier or synthetic data for real resumes.
@@ -362,6 +363,8 @@ Drafts are capped at ~150 words (or the field's `maxlength`), limited to 3 per m
 Set `APP_ORIGIN` to the exact extension ID from `chrome://extensions`; local Vite origins are allowed for development. The API disables request logging and binds to `127.0.0.1`. It sends no contact fields to OpenAI and includes only resume facts it considers relevant, but it does send the job description. Confirm before sending profile or job text; the UI asks before each API action.
 
 The API address and access token are entered in the extension (Tailor/ATS → **API connection**) and stored only in `chrome.storage.local`; saving asks Chrome for permission to reach that HTTPS origin. `VITE_API_BASE_URL` only sets the default.
+
+**Remote rules (v0.12).** `GET /api/rules` serves a versioned rules *data* bundle (ATS host patterns and page markers, job-portal selectors, question synonyms, sensitive phrases — never code) with an ETag. The file is `RULES_PATH`, else the extension's bundled `default-rules.json`; it is validated at startup with the extension's own validator and an invalid file stops the server. With an API connection saved, the extension's background checks for a new bundle at most every 6 hours (If-None-Match), caches it in `chrome.storage.local`, and the page engine validates it again and lays it over the bundled rules per ATS system / portal / synonym key; remote rules can only add sensitive phrases, never remove them. Any error keeps the bundled rules. With no connection saved, nothing is fetched.
 
 ## Deployment boundary
 

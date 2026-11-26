@@ -1,58 +1,44 @@
 // Applicant-tracking-system fingerprints. Pure: the page engine collects the inputs (host, embedded frame and
-// script hosts, which marker selectors match) and this decides. No DOM access here.
+// script hosts, which marker selectors match) and this decides. No DOM access here. Page engine (content.js) only.
 import type { AtsSystem } from "../features/bot/contracts";
+import { activeRules, bundledRules } from "./rules/active";
+import type { RulesData } from "./rules/validate";
 
-/** Host suffixes per system (matched against the page host and the hosts of embedded frames/scripts). */
-const HOSTS: Array<[AtsSystem, RegExp]> = [
-  ["workday", /(^|\.)(myworkdayjobs|myworkday|myworkdaysite|workday)\.com$/],
-  ["greenhouse", /(^|\.)greenhouse\.io$/],
-  ["lever", /(^|\.)lever\.co$/],
-  ["ashby", /(^|\.)ashbyhq\.com$/],
-  ["smartrecruiters", /(^|\.)smartrecruiters\.com$/],
-  ["icims", /(^|\.)icims\.com$/],
-  ["successfactors", /(^|\.)(successfactors\.(com|eu)|sapsf\.(com|eu|cn)|jobs\.sap\.com)$/],
-  ["taleo", /(^|\.)taleo\.net$/],
-  ["oracle_hcm", /(^|\.)(oraclecloud\.com)$/],
-  ["workable", /(^|\.)workable\.com$/],
-  ["bamboohr", /(^|\.)bamboohr\.com$/],
-  ["jobvite", /(^|\.)jobvite\.com$/],
-  ["recruitee", /(^|\.)recruitee\.com$/],
-  ["teamtailor", /(^|\.)teamtailor\.com$/],
-  ["personio", /(^|\.)personio\.(de|com)$/],
-  ["breezy", /(^|\.)breezy\.hr$/],
-  ["rippling", /(^|\.)rippling(-ats)?\.com$/],
-  ["eightfold", /(^|\.)eightfold\.ai$/],
-  ["phenom", /(^|\.)phenompeople\.com$/],
-  ["keka", /(^|\.)keka\.com$/],
-  ["darwinbox", /(^|\.)darwinbox\.(in|com)$/],
-  ["zoho_recruit", /(^|\.)(zohorecruit\.(com|in|eu|com\.au)|recruit\.zoho\.(com|in|eu))$/],
-];
+/** Every system this build knows how to drive ("generic" excluded). Rules for other systems are ignored. */
+const KNOWN_SYSTEMS: ReadonlySet<string> = new Set<AtsSystem>([
+  "workday", "greenhouse", "lever", "ashby", "smartrecruiters", "icims", "successfactors", "taleo", "workable", "bamboohr",
+  "jobvite", "recruitee", "teamtailor", "personio", "breezy", "rippling", "oracle_hcm", "eightfold", "phenom", "keka",
+  "darwinbox", "zoho_recruit",
+]);
+const isKnown = (system: string): system is AtsSystem => KNOWN_SYSTEMS.has(system);
 
-/** DOM markers (CSS selectors) that identify a system on a company-branded host. Order: most specific first. */
-export const ATS_MARKERS: Array<[AtsSystem, string]> = [
-  ["workday", "[data-automation-id='jobPostingHeader'], [data-automation-id='applyManually'], [data-automation-id='bottom-navigation-next-button'], [data-automation-id='pageFooterNextButton'], [data-uxi-widget-type], [data-automation-id='wd-Popup']"],
-  ["greenhouse", "#grnhse_app, iframe#grnhse_iframe, #application_form[action*='greenhouse'], [data-provides='greenhouse'], .application--form [class*='greenhouse']"],
-  ["lever", ".lever-application-form, form[action*='lever.co'], .posting-apply [data-qa='btn-apply'], #lever-jobs-container, .postings-btn, .posting-headline, form.application-form, .application-question, .application-confirmation"],
-  ["ashby", "#ashby_embed, [class*='ashby-application-form'], [class*='_ashby'], iframe[src*='ashbyhq.com']"],
-  ["smartrecruiters", "oc-oneclick-form, spl-form-element, [class*='smartrecruiters'], iframe[src*='smartrecruiters.com']"],
-  ["icims", "#icims_content_iframe, iframe[src*='icims.com'], [class*='iCIMS_']"],
-  ["successfactors", "[id*='sfDialog'], [class*='sfDialog'], .jobApplyContainer[data-sf], [id^='__xmlview']"],
-  ["taleo", "[id*='requisitionDescriptionInterface'], [id^='et-ef-content'], form[name='ftlform']"],
-  ["oracle_hcm", "[data-qa='apply-flow'], .apply-flow, [class*='candidate-experience']"],
-  ["workable", "[data-ui='application-form'], [data-ui='apply-button'], iframe[src*='workable.com']"],
-  ["bamboohr", "[class*='BambooHR'], #BambooHR, iframe[src*='bamboohr.com']"],
-  ["jobvite", "[class*='jv-'][class*='apply'], .jv-page, iframe[src*='jobvite.com']"],
-  ["recruitee", "[class*='recruitee'], iframe[src*='recruitee.com']"],
-  ["teamtailor", "[data-controller*='teamtailor'], meta[name='generator'][content*='Teamtailor']"],
-  ["personio", "[class*='personio'], iframe[src*='personio']"],
-  ["breezy", "[class*='breezy'], iframe[src*='breezy.hr']"],
-  ["rippling", "[data-testid*='rippling'], iframe[src*='rippling']"],
-  ["eightfold", "[class*='eightfold'], #pcs-body-container"],
-  ["phenom", "[data-ph-at-id], [ph-tevent], [data-ph-id]"],
-  ["keka", "[class*='keka'], iframe[src*='keka.com']"],
-  ["darwinbox", "[class*='darwinbox'], iframe[src*='darwinbox']"],
-  ["zoho_recruit", "[class*='zrsite'], iframe[src*='zohorecruit']"],
-];
+// Host patterns and DOM markers are rules data (src/rules/default-rules.json, optionally overlaid by validated
+// remote rules: see ./rules/active.ts). Order matters: the first matching entry wins.
+function compileHosts(rules: RulesData): Array<[AtsSystem, RegExp]> {
+  const out: Array<[AtsSystem, RegExp]> = [];
+  for (const { system, pattern } of rules.atsHosts) {
+    if (!isKnown(system)) continue;
+    try { out.push([system, new RegExp(pattern)]); } catch { /* validated already; never let one bad entry break detection */ }
+  }
+  return out;
+}
+const markersOf = (rules: RulesData): Array<[AtsSystem, string]> =>
+  rules.atsMarkers.flatMap(({ system, selector }) => (isKnown(system) ? [[system, selector] as [AtsSystem, string]] : []));
+
+let compiled: { rules: RulesData; hosts: Array<[AtsSystem, RegExp]>; markers: Array<[AtsSystem, string]> } | undefined;
+function current() {
+  const rules = activeRules();
+  if (compiled?.rules !== rules) compiled = { rules, hosts: compileHosts(rules), markers: markersOf(rules) };
+  return compiled;
+}
+
+/** DOM markers (CSS selectors) that identify a system on a company-branded host, from the bundled rules. Order: most specific first. */
+export const ATS_MARKERS: Array<[AtsSystem, string]> = markersOf(bundledRules());
+
+/** DOM markers from the rules in force (bundled, or bundled + remote). Prefer this over ATS_MARKERS. */
+export function atsMarkers(): Array<[AtsSystem, string]> {
+  return current().markers;
+}
 
 export interface AtsInput {
   host: string;
@@ -66,7 +52,7 @@ export interface AtsInput {
 
 function byHost(host: string): AtsSystem | undefined {
   const h = host.toLowerCase().replace(/\.$/, "");
-  for (const [ats, re] of HOSTS) {
+  for (const [ats, re] of current().hosts) {
     if (!re.test(h)) continue;
     // oraclecloud.com hosts many products: only the candidate-experience pages are Oracle Recruiting.
     return ats;

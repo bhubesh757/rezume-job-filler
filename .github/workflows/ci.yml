@@ -46,6 +46,9 @@ jobs:
       - name: Autopilot end-to-end (headless Chrome, multi-page ATS flows through submit)
         run: pnpm --filter @rezume/extension exec node e2e/run.mjs autopilot
 
+      - name: Job-portal capture fixtures (headless Chrome, Naukri / foundit / Instahyre / JSON-LD)
+        run: pnpm --filter @rezume/extension exec node src/engine/portals/__fixtures__/run.mjs
+
       - name: Build extension and API
         run: pnpm build
 

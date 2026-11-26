@@ -18,6 +18,8 @@ import { registerMe } from "./account/me.js";
 import { registerJobs } from "./jobs/routes.js";
 import { connectPglite, connectPostgres, migrate, type Db } from "./db/index.js";
 import { findWebDist, registerWeb } from "./web.js";
+import { registerRules, rulesFromEnv } from "./rules/routes.js";
+import { fileURLToPath } from "node:url";
 
 import { timingSafeEqual } from "node:crypto";
 
@@ -44,6 +46,17 @@ if (aiServiceSetting && "problem" in aiServiceSetting) {
   process.exit(1);
 }
 const aiService: AiServiceConfig | undefined = aiServiceSetting;
+
+// Remote rules data (GET /api/rules): RULES_PATH, else the extension's bundled rules; an invalid file stops startup.
+const rulesSetting = rulesFromEnv(process.env, [
+  "apps/extension/src/rules/default-rules.json",
+  "../extension/src/rules/default-rules.json",
+  fileURLToPath(new URL("../../extension/src/rules/default-rules.json", import.meta.url)),
+]);
+if (rulesSetting.problem) {
+  process.stderr.write(`Refusing to start: ${rulesSetting.problem}\n`);
+  process.exit(1);
+}
 
 const app = Fastify({ logger: false, bodyLimit: 750_000, disableRequestLogging: true });
 
@@ -105,6 +118,8 @@ app.addHook("onRequest", async (request, reply) => {
   }
 });
 
+registerRules(app, rulesSetting.rules);
+
 app.get("/api/health", async () => ({
   status: "ok",
   ...(await providerHealth()),
@@ -112,6 +127,7 @@ app.get("/api/health", async () => ({
   accounts: Boolean(db),
   webApp: Boolean(webDist),
   aiService: Boolean(aiService),
+  rulesVersion: rulesSetting.rules?.bundle.version ?? null,
 }));
 
 async function providerHealth(): Promise<{ provider: string; aiReady: boolean; model: string }> {

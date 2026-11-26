@@ -140,12 +140,24 @@ export interface RulesBundle {
   issuedAt: string;
   atsHosts: Array<{ system: string; pattern: string }>;      // RegExp source strings
   atsMarkers: Array<{ system: string; selector: string }>;
-  portals: Array<{ portal: string; hostPattern: string; title?: string; company?: string; location?: string; description?: string }>;
+  portals: Array<{ portal: string; hostPattern: string; title?: string; company?: string; location?: string; description?: string;
+    /** Optional (v0.12 #21): RegExp source the URL path must match (e.g. Naukri "^/job-listings-"). */
+    pathPattern?: string;
+    /** Optional (v0.12 #21): selector for the salary text. */
+    salary?: string }>;
   questionSynonyms: Record<string, string[]>;
+  /** Optional (v0.12 #21): plain phrases that make a question sensitive (never filled). "=pan" means the whole question. Remote rules can only add to these. */
+  sensitiveQuestions?: string[];
 }
 export const RULES_CACHE_KEY = "rezume.rules.v1";
 
 // ---------- job portals (#21) ----------
 
 export type JobPortal = "naukri" | "foundit" | "instahyre" | "linkedin" | "indeed" | "other";
-export interface JobCapture { portal: JobPortal; url: string; title: string; company: string; location: string; description: string }
+export interface JobCapture {
+  portal: JobPortal; url: string; title: string; company: string; location: string; description: string;
+  /** Optional (v0.12 #21): salary text as the page shows it, e.g. "₹12–18 LPA" (never inferred). */
+  salary?: string;
+  /** Optional (v0.12 #21): where the fields came from. */
+  via?: "portal" | "json-ld" | "page";
+}

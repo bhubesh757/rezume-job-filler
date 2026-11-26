@@ -16,3 +16,15 @@ describe("Indian form wordings (Keka / Darwinbox / Naukri) in saved answers", ()
     expect(findSavedAnswer(answers, "Current Annual CTC")).toBeUndefined();
   });
 });
+
+describe("review fixes: any current-pay wording is sensitive; PAN India is not", () => {
+  it.each(["CTC", "What is your CTC?", "CTC (current)", "Total CTC", "Fixed CTC", "CTC in LPA", "Salary (current)", "Present CTC", "Last drawn CTC", "Last drawn salary", "Current package (LPA)"])("%s is sensitive", (q) => {
+    expect(isSensitiveQuestion(q)).toBe(true);
+  });
+  it.each(["Expected CTC", "ECTC", "Expected salary", "Desired compensation", "Salary expectations", "Are you open to Pan India relocation?", "Willing to work PAN India?", "Peter Pan"])("%s stays fillable", (q) => {
+    expect(isSensitiveQuestion(q)).toBe(false);
+  });
+  it.each(["PAN", "PAN No.", "PAN Number", "PAN card details", "Permanent Account Number"])("%s is still blocked", (q) => {
+    expect(isSensitiveQuestion(q)).toBe(true);
+  });
+});

@@ -1,6 +1,7 @@
 // Page engine — Reading the page: roots (shadow DOM, same-origin frames), visibility, labels and questions, field ids, shown values.
 import type { DeclarationKind, QuestionClass } from "../features/bot/contracts";
 import { classifyQuestion } from "./questions";
+import { withRules } from "./rules/apply";
 import { state, tag, isSelect, isTextarea, isInput, isControl, squash, excluded, type FieldEl, type Field } from "./core";
 
 // ---------- discovery ----------
@@ -207,14 +208,15 @@ export function shownValue(el: FieldEl): string {
 // ----- Autopilot question classes -----
 
 /** Safety class of a question. The old exclusion list still applies: anything it catches is at least "sensitive". */
-export function verdictFor(signal: string, kind: string, autocomplete = ""): { qclass: QuestionClass; declaration?: DeclarationKind } {
+export function verdictFor(signal: string, kind: string, autocomplete = ""): { qclass: QuestionClass; declaration?: DeclarationKind; intent?: string } {
   const ac = autocomplete.toLowerCase();
   const extra = /^cc-|\bcc-/.test(ac) ? " credit card" : /bday/.test(ac) ? " date of birth" : /one-time-code/.test(ac) ? " one-time code" : /password/.test(ac) ? " password" : "";
   const verdict = classifyQuestion(`${signal}${extra}`, kind);
   if (verdict.qclass === "normal" && excluded(`${signal}${extra}`)) return { qclass: "sensitive" };
-  return verdict;
+  // Rules data (bundled + validated remote) can only add sensitivity, and gives a matching hint (intent).
+  try { return withRules(signal, verdict); } catch { return verdict; }
 }
-export const verdictProps = (v: { qclass: QuestionClass; declaration?: DeclarationKind }) => ({ qclass: v.qclass, ...(v.declaration ? { declaration: v.declaration } : {}) });
+export const verdictProps = (v: { qclass: QuestionClass; declaration?: DeclarationKind; intent?: string }) => ({ qclass: v.qclass, ...(v.declaration ? { declaration: v.declaration } : {}), ...(v.intent ? { intent: v.intent } : {}) });
 
 /** A tick box or radio is usable when it, or its label, is visible (custom styles often hide the native box). */
 export function boxVisible(input: HTMLInputElement): boolean {

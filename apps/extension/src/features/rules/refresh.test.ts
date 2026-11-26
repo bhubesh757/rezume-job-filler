@@ -175,3 +175,13 @@ describe("refreshRules", () => {
     expect((await refreshRules(f.deps)).status).toBe("updated");
   });
 });
+
+describe("refreshRules size guard (review)", () => {
+  it("refuses a body whose content-length is over the cap without reading it", async () => {
+    let read = false;
+    const f = fakes({ connection: { baseUrl: "http://127.0.0.1:8787", accessToken: "" }, respond: () => ({ status: 200, headers: { get: (n: string) => (n.toLowerCase() === "content-length" ? String(10 * 1024 * 1024) : null) }, text: async () => { read = true; return "{}"; } }) });
+    const r = await refreshRules(f.deps);
+    expect(r.status).toBe("failed");
+    expect(read).toBe(false);
+  });
+});

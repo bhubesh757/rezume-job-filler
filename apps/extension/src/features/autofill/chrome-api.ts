@@ -23,7 +23,12 @@ export interface ScannedField extends FieldDescriptor {
   dateFormat?: string;
   /** Multi-select prompt: fill with "A; B" (or a category path "Job Board > LinkedIn"). */
   multi?: boolean;
+  /** v0.12: meaning from the rules' question synonyms (e.g. "notice_period", "expected_ctc"), set by the page engine. */
+  intent?: string;
 }
+
+/** Rules intents that map to a saved-answer meaning: the canonical question used to look the answer up. */
+const INTENT_QUESTION: Record<string, string> = { notice_period: "What is your notice period?", expected_ctc: "Expected salary" };
 
 /** FillItem `eeoDecline: true` (alias `decline: true`) picks the question's "prefer not to answer" option (voluntary EEO only). */
 export interface DeclineFillItem { fieldId: string; value: string; eeoDecline: true }
@@ -404,7 +409,8 @@ export function mapFields(fields: ScannedField[], profile: ResumeProfile, answer
     }
 
     // Not a profile fact: try the user's saved answers.
-    const saved = question ? findSavedAnswer(question, answers, country) : undefined;
+    const viaIntent = field.intent && INTENT_QUESTION[field.intent] ? INTENT_QUESTION[field.intent] : undefined;
+    const saved = (question ? findSavedAnswer(question, answers, country) : undefined) ?? (viaIntent ? findSavedAnswer(viaIntent, answers, country) : undefined);
     if (saved) {
       let value = saved.answer.answer;
       // A date picker ("Pick date…", dd/mm/yyyy) takes a date, not free text such as a notice period ("30 days").

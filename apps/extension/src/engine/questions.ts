@@ -40,11 +40,16 @@ function declarationKind(text: string): DeclarationKind {
  * ("text", "textarea", "select", "radio", "checkbox", "combobox", "date"…). `declaration` is set for checkboxes
  * (and yes/no statements) that are declarations or marketing opt-ins.
  */
+/** Pay questions other than an expected/desired figure ("CTC", "Total CTC", "Salary (current)", "Last drawn"): on
+ * Indian forms a bare "CTC" means current CTC. Never filled from profile, never learned. */
+const PAY_WORDS = /\b(ctc|salary|salaries|compensation|package|remuneration|emoluments)\b|\bcctc\b|last.?drawn/i;
+const EXPECTED_PAY = /expect|\bectc\b|desired|expectation|target|asking|preferred|anticipated|range for (this|the) (role|position)/i;
+const currentPay = (t: string): boolean => PAY_WORDS.test(t) && !EXPECTED_PAY.test(t);
 export function classifyQuestion(text: string, kind = "text"): QuestionVerdict {
   const t = squash(text);
   if (!t) return { qclass: "normal" };
   if (SECRET.test(t)) return { qclass: "secret" };
-  if (SENSITIVE.test(t)) return { qclass: "sensitive" };
+  if (SENSITIVE.test(t) || currentPay(t)) return { qclass: "sensitive" };
   const box = kind === "checkbox";
   if (box && MARKETING.test(t)) return { qclass: "marketing", declaration: "marketing" };
   if (DECLARATION.test(t)) {

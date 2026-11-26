@@ -115,6 +115,13 @@ export async function refreshRules(deps: RulesRefreshDeps, options: { force?: bo
       await save(deps, entry);
       return { status: "failed", entry, error: entry.error };
     }
+    // Refuse an oversized body before buffering it when the server states its size.
+    const declared = Number(response.headers.get("content-length") ?? "");
+    if (Number.isFinite(declared) && declared > RULES_MAX_BYTES) {
+      const entry = keep("rules too large");
+      await save(deps, entry);
+      return { status: "failed", entry, error: entry.error };
+    }
     const text = await response.text();
     const checked = precheckRules(text);
     if (!checked.ok) {

@@ -14,7 +14,8 @@ import type { NewQuestion } from "./new-questions";
 import { ApplicationsSummary, JobCard, type PageJob } from "../application/Journey";
 import { jobFit } from "../application/jobFit";
 import { getJobSkills } from "../application/jobSkills";
-import { learnFromUserValues, NO_LEARN_HOSTS_KEY } from "./learn";
+import { forgetLearned, learnFromUserValues, NO_LEARN_HOSTS_KEY, setLearningOff } from "./learn";
+import { collectValues, hostOf, learnedNoteText, type LearnedNote } from "../journey/learning";
 import type { CountryContext } from "./countrySets";
 import { loadApplications, markSubmitted, postingKey, removeApplication, saveApplications, setNotes, setOutcome, submitManually, upsertApplication, type ApplicationRecord } from "../application/tracker";
 import { friendlyConnectionError, isStaleBuild, PANEL_BUILD } from "./connection";
@@ -244,32 +245,68 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob, onOpenHo
     } catch { setKeywordNote("This page can't show highlights."); }
   }
 
-  // Silent learning (#9): when the user is done on a page (their move), values they typed in fields we did not fill
-  // become saved answers. Sensitive questions, secrets and sites where learning is off are never saved.
-  const learnedFor = useRef("");
-  useEffect(() => {
-    if (journey.stage !== "your_move" && journey.stage !== "submitted") return;
-    const key = `${journey.job?.url ?? ""}#${totalFilled(journey)}`;
-    if (learnedFor.current === key) return;
-    learnedFor.current = key;
-    void (async () => {
+  // Silent learning (#9): values the user types are collected while they work on a page and learned once, when they
+  // leave it (Next, their own Submit, another job). Sensitive questions, secrets and "don't learn here" sites never.
+  const typedValues = useRef(new Map<string, UserValue>());
+  const [learned, setLearned] = useState<{ note: LearnedNote; ids: string[]; restore: Array<{ id: string; previous?: SavedAnswer }> } | undefined>();
+  async function readTypedValues() {
+    try {
+      const r = await send({ type: "RJF_USER_VALUES_ACTIVE_TAB" });
+      if (Array.isArray(r.values)) typedValues.current = collectValues(typedValues.current, r.values as UserValue[]);
+      return Array.isArray(r.values) ? r.values as UserValue[] : [];
+    } catch { return []; }
+  }
+  async function learnNow() {
+    const values = [...typedValues.current.values()];
+    typedValues.current = new Map();
+    if (!values.length) return;
+    try {
+      const storage = (globalThis as typeof globalThis & { chrome?: { storage?: { local?: { get(k: string): Promise<Record<string, unknown>> } } } }).chrome?.storage?.local;
+      const off = await storage?.get(NO_LEARN_HOSTS_KEY).then((x) => x?.[NO_LEARN_HOSTS_KEY]).catch(() => undefined);
+      const host = hostOf(journeyRef.current.job?.url);
+      const current = await loadAnswers();
+      const result = learnFromUserValues(current, values, new Date(), { host, offHosts: Array.isArray(off) ? off as string[] : [] });
+      if (!result.saved.length) return;
+      setAnswers(result.answers); await saveAnswers(result.answers);
+      setSavedThisApp((n) => n + result.saved.length);
+      setLearned((prev) => ({
+        note: { count: (prev?.note.count ?? 0) + result.saved.length, host, questions: [...(prev?.note.questions ?? []), ...result.saved.map((a) => a.question)] },
+        ids: [...(prev?.ids ?? []), ...result.saved.map((a) => a.id)],
+        restore: [...(prev?.restore ?? []), ...result.saved.map((a) => ({ id: a.id, previous: a.previous }))],
+      }));
+    } catch { /* learning is best effort */ }
+  }
+  async function undoLearned(stopHere = false) {
+    if (!learned) return;
+    const next = forgetLearned(await loadAnswers(), learned.ids, learned.restore);
+    setAnswers(next); await saveAnswers(next);
+    setSavedThisApp((n) => Math.max(0, n - learned.ids.length));
+    if (stopHere && learned.note.host) {
       try {
-        const r = await send({ type: "RJF_USER_VALUES_ACTIVE_TAB" });
-        const values = Array.isArray(r.values) ? r.values as UserValue[] : [];
-        if (!values.length) return;
-        const storage = (globalThis as typeof globalThis & { chrome?: { storage?: { local?: { get(k: string): Promise<Record<string, unknown>> } } } }).chrome?.storage?.local;
+        const storage = (globalThis as typeof globalThis & { chrome?: { storage?: { local?: { get(k: string): Promise<Record<string, unknown>>; set(v: Record<string, unknown>): Promise<void> } } } }).chrome?.storage?.local;
         const off = await storage?.get(NO_LEARN_HOSTS_KEY).then((x) => x?.[NO_LEARN_HOSTS_KEY]).catch(() => undefined);
-        let host: string | undefined;
-        try { host = new URL(journey.job?.url ?? "").hostname; } catch { /* no job url */ }
-        const current = await loadAnswers();
-        const result = learnFromUserValues(current, values, new Date(), { host, offHosts: Array.isArray(off) ? off as string[] : [] });
-        if (!result.saved.length) return;
-        setAnswers(result.answers); await saveAnswers(result.answers);
-        setSavedThisApp((n) => n + result.saved.length);
-      } catch { /* page gone or older engine: nothing learned */ }
-    })();
+        await storage?.set({ [NO_LEARN_HOSTS_KEY]: setLearningOff(Array.isArray(off) ? off as string[] : [], learned.note.host, true) });
+      } catch { /* storage unavailable */ }
+    }
+    setLearned(undefined);
+  }
+  // While the user is on the page after a fill (review / their move), keep the latest values they typed.
+  useEffect(() => {
+    if (journey.stage !== "your_move") return;
+    const timer = window.setInterval(() => { void readTypedValues(); }, 3000);
+    return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [journey.stage]);
+  // Leaving the page by their own Submit: learn what was collected (the page itself may already be gone).
+  useEffect(() => { if (journey.stage === "submitted") void learnNow(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [journey.stage]);
+  // Another job: learn what was typed on the previous one, then start a fresh note.
+  const learnJob = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const url = journey.job?.url;
+    if (learnJob.current && url !== learnJob.current) void learnNow().then(() => setLearned(undefined));
+    learnJob.current = url;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [journey.job?.url]);
 
   // Journey: the job on the page and its fit feed the stage machine.
   useEffect(() => {
@@ -286,8 +323,7 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob, onOpenHo
     if (journey.stage !== "review") return;
     const timer = window.setInterval(async () => {
       try {
-        const r = await send({ type: "RJF_USER_VALUES_ACTIVE_TAB" });
-        const values = Array.isArray(r.values) ? r.values as UserValue[] : [];
+        const values = await readTypedValues();
         for (const fieldId of resolvedByUser(reviewView(journeyRef.current.cells, journeyRef.current.skipped).queue, values)) dispatch({ type: "review_resolved", fieldId, how: "answered" });
       } catch { /* older page engine or page navigating: Skip / Stop still work */ }
     }, 2500);
@@ -574,6 +610,7 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob, onOpenHo
       if (!settings.autoContinue) { summary += verified ? " Review the page. If the form has more pages: Click Next yourself, then Scan again." : " Review the page and submit it yourself."; break; }
       if (!verified) { summary += " Not moving on: finish this page yourself first."; break; }
       if (page >= MAX_PAGES) { summary += ` Stopped after ${MAX_PAGES} pages. Review and continue yourself.`; break; }
+      await readTypedValues(); await learnNow();
       const moved = await continueOnPage();
       if (!moved.ok) { summary += ` ${moved.reason ?? "Not moving on."}`; break; }
       setNotice(`Clicked “${moved.clicked ?? "Next"}”. Reading the next page…`);
@@ -841,6 +878,13 @@ export function AutofillPanel({ profile, jobDescription = "", onUseJob, onOpenHo
           onDownload={resume ? () => saveCopy(resume.file) : undefined} onEditAnswer={editRecap} onOpenApplications={openApplications} onNext={nextJob} />
       )}
 
+      {learned && (
+        <p className="rjf-learned-note" role="status">
+          {learnedNoteText(learned.note)}{" "}
+          <button type="button" className="autofill-button autofill-button--quiet autofill-button--small" onClick={() => void undoLearned()}>Undo</button>
+          {learned.note.host && <button type="button" className="autofill-button autofill-button--quiet autofill-button--small" onClick={() => void undoLearned(true)}>Undo and don't learn on {learned.note.host}</button>}
+        </p>
+      )}
       <details className="jr-details" open={detailsOpen} onToggle={(e) => setDetailsOpen(e.currentTarget.open)}>
       <summary>Answers, résumé and settings</summary>
       <div className="autofill-panel__header">

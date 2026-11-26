@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Platform Engineer | Brightwater Systems Careers</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:560px}</style></head>
+<body><h1>Platform Engineer</h1>
+<nav>Jobs · Teams · Python meetups</nav>
+<section class="job-description" id="jd"><h2>About the role</h2>
+<p id="p1">Responsibilities: you will build low-latency services in C++ and Node.js, and own our CI/CD pipeline end to end.</p>
+<p id="p2">Qualifications: strong Python and Java experience; JavaScript is a plus but not required. Python 3 is our default.</p>
+<p id="p3">Experience with machine learning or Machine-Learning platforms, Kubernetes and Go is nice to have.</p>
+<p>We are a small team that writes things down in Google Docs, reviews code kindly and ships carefully every week. You will pair with product engineers and own reliability work across our data platform.</p>
+<textarea id="notes">Python Go</textarea><input id="lang" value="Python Kubernetes">
+<script>var hidden = "Python Kubernetes";</script>
+<span style="display:none">Python Kubernetes Go</span>
+<span aria-hidden="true">Kubernetes</span>
+<button type="button">Python quiz</button>
+</section>
+<footer>Brightwater Systems · Python Software Foundation sponsor</footer>
+<script type="application/json" id="rjf-expected">{"fields":{},
+"steps":[
+ {"eval":"document.getElementById('jd').innerHTML","as":"before"},
+ {"send":{"type":"RJF_HIGHLIGHT_KEYWORDS","matched":["Python","C++","Node.js","CI/CD","Java"],"missing":["Kubernetes","Go","machine learning","Rust","C"]},"as":"kw"},
+ {"eval":"Array.from(CSS.highlights.get('rjf-kw-matched')||[]).map(function(r){return r.toString();})","as":"matchedText"},
+ {"eval":"Array.from(CSS.highlights.get('rjf-kw-missing')||[]).map(function(r){return r.toString();})","as":"missingText"},
+ {"eval":"Array.from(CSS.highlights.get('rjf-kw-matched')||[]).concat(Array.from(CSS.highlights.get('rjf-kw-missing')||[])).every(function(r){var p=r.startContainer.parentElement;return !!p.closest('#jd') && !p.closest('textarea,script,button,[aria-hidden=true]');})","as":"inside"},
+ {"eval":"document.getElementById('jd').innerHTML","as":"after"},
+ {"eval":"(function(){var s=document.querySelector('style[data-rjf-kw-style]');return !!s && /::highlight\\(rjf-kw-matched\\)/.test(s.textContent) && /::highlight\\(rjf-kw-missing\\)/.test(s.textContent);})()","as":"style"},
+ {"send":{"type":"RJF_HIGHLIGHT_KEYWORDS","matched":["Go"],"missing":[]},"as":"again"},
+ {"eval":"!CSS.highlights.has('rjf-kw-missing') && CSS.highlights.get('rjf-kw-matched').size === 1","as":"replaced"},
+ {"send":{"type":"RJF_HIGHLIGHT_KEYWORDS","matched":"Python","missing":[1,null,"   "]},"as":"junk"},
+ {"send":{"type":"RJF_CLEAR_KEYWORDS"},"as":"cleared"},
+ {"eval":"!CSS.highlights.has('rjf-kw-matched') && !CSS.highlights.has('rjf-kw-missing') && !document.querySelector('style[data-rjf-kw-style]')","as":"clean"},
+ {"eval":"(window.__H = window.Highlight, delete window.Highlight, typeof window.Highlight)","as":"apiGone"},
+ {"send":{"type":"RJF_HIGHLIGHT_KEYWORDS","matched":["Python"],"missing":["Go"]},"as":"noApi"},
+ {"eval":"(window.Highlight = window.__H, typeof window.Highlight)","as":"apiBack"},
+ {"eval":"!document.querySelector('style[data-rjf-kw-style]') && !CSS.highlights.has('rjf-kw-matched')","as":"noApiClean"}
+],
+"checks":{
+"highlight answers ok":"__rjfSteps.kw.ok === true",
+"matched hit count":"__rjfSteps.kw.matchedHits === 6",
+"missing hit count":"__rjfSteps.kw.missingHits === 4",
+"counts equal the registered ranges":"__rjfSteps.matchedText.length === __rjfSteps.kw.matchedHits && __rjfSteps.missingText.length === __rjfSteps.kw.missingHits",
+"matched terms, in page order (C++, Node.js, CI/CD, Java not in JavaScript)":"JSON.stringify(__rjfSteps.matchedText) === JSON.stringify(['C++','Node.js','CI/CD','Python','Java','Python'])",
+"missing terms (multi-word, hyphenated, case-insensitive; Go not in Google; C not in C++)":"JSON.stringify(__rjfSteps.missingText) === JSON.stringify(['machine learning','Machine-Learning','Kubernetes','Go'])",
+"only visible description text (no inputs, scripts, buttons, hidden or nav/footer text)":"__rjfSteps.inside === true",
+"page DOM untouched":"__rjfSteps.before === __rjfSteps.after",
+"our highlight styles added":"__rjfSteps.style === true",
+"a new request replaces the old highlights":"__rjfSteps.again.matchedHits === 1 && __rjfSteps.again.missingHits === 0 && __rjfSteps.replaced === true",
+"junk term lists are harmless":"__rjfSteps.junk.ok === true && __rjfSteps.junk.matchedHits === 0 && __rjfSteps.junk.missingHits === 0",
+"clear removes highlights and styles":"__rjfSteps.cleared.ok === true && __rjfSteps.clean === true",
+"without the Highlight API: graceful no-op":"__rjfSteps.apiGone === 'undefined' && __rjfSteps.noApi.ok === false && __rjfSteps.noApi.matchedHits === 0 && __rjfSteps.noApi.missingHits === 0 && __rjfSteps.noApiClean === true",
+"API restored for the page":"__rjfSteps.apiBack === 'function'"
+},"notes":"v0.12 keyword highlights (#2): CSS Custom Highlight API over the job description only; whole words, case-insensitive, symbol terms; no DOM changes; no-op without the API."}</script>
+</body></html>

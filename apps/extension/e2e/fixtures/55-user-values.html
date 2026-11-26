@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Fernwood Studio (user values)</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:520px}input:not([type=radio]):not([type=checkbox]),select{width:100%;padding:.5rem;box-sizing:border-box;margin-bottom:.8rem}</style></head>
+<body><h2>Product Engineer</h2><form id="f">
+<label for="fn">First name</label><input id="fn" autocomplete="given-name">
+<label for="em">Email</label><input id="em" type="email">
+<label for="site">Personal website</label><input id="site" type="url" autocomplete="url">
+<label for="nick">Preferred name</label><input id="nick" value="JL">
+<label for="office">Preferred office</label><select id="office"><option value="">Choose…</option><option>Austin</option><option>Denver</option></select>
+<label for="hours">Hours per week</label><input id="hours">
+<fieldset><legend>Preferred shift</legend><label><input type="radio" name="shift" id="shift-day" value="day"> Day</label><label><input type="radio" name="shift" id="shift-night" value="night"> Night</label></fieldset>
+<fieldset><legend>Locations you would consider</legend><label><input type="checkbox" name="locs" id="loc-austin" value="austin"> Austin</label><label><input type="checkbox" name="locs" id="loc-remote" value="remote"> Remote</label></fieldset>
+<label for="pw">Create a password</label><input id="pw" type="password">
+<label for="gender">Gender</label><select id="gender"><option value="">Choose…</option><option>Woman</option><option>Man</option><option>Prefer not to say</option></select>
+<label for="dob">Date of birth</label><input id="dob">
+<label for="salary">Current salary</label><input id="salary">
+<label><input type="checkbox" id="terms"> I agree to the terms and conditions</label>
+<p><button type="submit">Submit application</button></p></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#fn":"firstName","#em":"email","#site":"website","#nick":"skip","#office":"skip","#hours":"skip","#pw":"skip","#gender":"skip","#dob":"skip","#salary":"skip"},
+"steps":[
+ {"user":{"#em":"jordan.a@example.test","#site":"","#office":"Austin","#hours":"40","#pw":"hunter2!","#gender":"Woman","#dob":"1990-01-01","#salary":"100000"}},
+ {"click":"#shift-night"},{"click":"#loc-remote"},{"click":"#terms"},
+ {"wait":150},
+ {"send":{"type":"RJF_USER_VALUES"},"as":"uv"},
+ {"eval":"(window.__uv = function(sel){var id=__rjfId(sel);return (__rjfSteps.uv.values||[]).filter(function(v){return v.fieldId===id;})[0];}, true)"},
+ {"send":{"type":"RJF_SCAN_PAGE","reveal":false},"as":"rescan"},
+ {"send":{"type":"RJF_USER_VALUES"},"as":"uv2"}
+],
+"checks":{
+"answers ok":"__rjfSteps.uv.ok === true && Array.isArray(__rjfSteps.uv.values)",
+"exactly the user's own non-sensitive answers":"JSON.stringify(__rjfSteps.uv.values.map(function(v){return v.fieldId;}).sort()) === JSON.stringify(['#em','#office','#hours','#shift-day','#loc-austin'].map(__rjfId).sort())",
+"changed after filling (email) is reported as text":"__uv('#em') && __uv('#em').kind === 'text' && __uv('#em').value === 'jordan.a@example.test' && __uv('#em').question === 'Email'",
+"select chosen by the user is a choice":"__uv('#office') && __uv('#office').kind === 'choice' && __uv('#office').value === 'Austin'",
+"typed into an empty field":"__uv('#hours') && __uv('#hours').value === '40' && __uv('#hours').question === 'Hours per week'",
+"radio chosen by the user":"__uv('#shift-day') && __uv('#shift-day').kind === 'choice' && __uv('#shift-day').value === 'Night' && __uv('#shift-day').question === 'Preferred shift'",
+"multi-choice tick boxes":"__uv('#loc-austin') && __uv('#loc-austin').value === 'Remote'",
+"filled and unchanged: not reported":"!__uv('#fn')",
+"filled then cleared: not reported":"!__uv('#site')",
+"site-prefilled and unchanged: not reported":"!__uv('#nick')",
+"password never reported":"JSON.stringify(__rjfSteps.uv).indexOf('hunter2') < 0",
+"demographics never reported":"!__uv('#gender') && JSON.stringify(__rjfSteps.uv).indexOf('Woman') < 0",
+"date of birth never reported":"!__uv('#dob') && JSON.stringify(__rjfSteps.uv).indexOf('1990') < 0",
+"salary history never reported":"!__uv('#salary') && JSON.stringify(__rjfSteps.uv).indexOf('100000') < 0",
+"consent tick box never reported":"!__uv('#terms') && !/terms/i.test(JSON.stringify(__rjfSteps.uv))",
+"a rescan keeps the first-seen baseline":"__rjfSteps.rescan.ok === true && JSON.stringify(__rjfSteps.uv2) === JSON.stringify(__rjfSteps.uv)",
+"never submitted":"window.__submitted !== true"
+},"notes":"v0.12 RJF_USER_VALUES (#9): values the user typed or chose in fields we did not fill, or changed after filling; sensitive fields (password, demographics, DOB, salary history, consent) never reported."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

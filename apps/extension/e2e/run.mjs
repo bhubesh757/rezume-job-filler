@@ -65,6 +65,8 @@ await cdp("Page.enable");
 
 let failed = 0; let total = 0;
 for (const fixture of fixtures) {
+  // Fixtures named "*reduced-motion*" run with prefers-reduced-motion: reduce; every other one with no preference.
+  await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: fixture.includes("reduced-motion") ? "reduce" : "no-preference" }] });
   await cdp("Page.navigate", { url: `${base}/${fixture}` });
   await sleep(900);
   await cdp("Runtime.evaluate", { expression: `new Promise((ok, no) => { const s = document.createElement("script"); s.src = "/__harness.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); })`, awaitPromise: true });

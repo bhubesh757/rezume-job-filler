@@ -101,6 +101,14 @@ Messages an older engine does not answer (`RJF_ATTACH_RESUME`) time out after 8 
 | 47-apply-form-open-refused | Form already open with a submit button labelled "Apply": refused (`alreadyOpen`), nothing pressed |
 | 48-apply-one-click-refused | Only 1-Click / Apply with Indeed / Quick Apply: refused, nothing pressed |
 | 49-apply-ambiguous-refused | Two Apply links to different pages: refused, no navigation |
+| 50-badge-kinds | v0.12 badges: every `FieldMark` kind, sources, v0.11 payloads, unknown ids/kinds/sources dropped, one overlay element per badge, site DOM unchanged |
+| 51-jump-chip | `RJF_JUMP_CHIP` / `_CLEAR`: "↓ label · N left", click scrolls + focuses, outline and "Please check" tag in the overlay, radio groups, unknown field refused, page reading ignores the chip |
+| 52-chip-reduced-motion | run with `prefers-reduced-motion: reduce`: no animation, instant jump and focus |
+| 53-keyword-highlights | `RJF_HIGHLIGHT_KEYWORDS` / `RJF_CLEAR_KEYWORDS`: CSS Custom Highlight ranges over the job description only (C++, Node.js, CI/CD, Java vs JavaScript, multi-word, hidden/inputs/scripts skipped), exact counts, no DOM change, no-op without the API |
+| 54-fill-progress | `RJF_FILL_PROGRESS` events: filling → filled / ai / check / required, source and question, never the value |
+| 55-user-values | `RJF_USER_VALUES`: the user's own typed/chosen answers only; password, demographics, DOB, salary history and consent never reported; baseline kept across a rescan |
+
+v0.12 adds `"steps"`: a list run after the fill (before `checks`): `{"send": {message}, "as": "name"}` (any string `"@<selector>"` in the message becomes that field's scanned id; `"@@missing"` stays unknown), `{"user": {"<sel>": "value"}}`, `{"click": "<sel>"}`, `{"wait": ms}`, `{"eval": "<JS>", "as": "name"}`. Results are on `window.__rjfSteps`, `window.__rjfId(sel)` gives a field's id, and messages the engine broadcasts (`RJF_FILL_PROGRESS`) are on `window.__rjfSent` (see `shim.ts`). Fixtures whose name contains `reduced-motion` run with `prefers-reduced-motion: reduce`.
 
 New `rjf-expected` keys: `"continue": {"expect":"clicked","label":"Next"} | {"expect":"refused"}` and `"userEdits": {"<selector>": "<new value>"}` (see `src/features/autofill/contracts.ts`). v0.9.1 adds `"openApply": {"expect":"clicked","label":"Apply now"} | {"expect":"refused","alreadyOpen"?:true}`: the harness sends `RJF_OPEN_APPLICATION` and checks exactly that one control was clicked in-page (`navigating:false`), or nothing was.
 

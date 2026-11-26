@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Orchard Logistics (progress)</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:520px}input,select,textarea{width:100%;padding:.5rem;box-sizing:border-box;margin-bottom:.8rem}</style></head>
+<body><h2>Routing Engineer</h2><form id="f">
+<label for="fn">First name</label><input id="fn" autocomplete="given-name">
+<label for="em">Email</label><input id="em" type="email">
+<label for="why">Why do you want to work here?</label><textarea id="why" rows="3"></textarea>
+<label for="size">T-shirt size *</label><select id="size" required><option value="">Select…</option><option>S</option><option>M</option><option>L</option></select>
+<label for="nick">Nickname</label><input id="nick">
+<label for="hours">Hours per week</label><input id="hours">
+<p><button type="submit">Submit application</button></p></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#fn":"firstName","#em":"email","#why":"answer:why_company","#size":"skip","#nick":"skip","#hours":"skip"},
+"expectFailures":{"#size":"XXL"},
+"steps":[
+ {"eval":"(window.__ev = function(sel){var id=__rjfId(sel);return __rjfSent.filter(function(e){return e.type==='RJF_FILL_PROGRESS'&&e.fieldId===id;});}, window.__mark = __rjfSent.length, true)"},
+ {"send":{"type":"RJF_FILL_FIELDS","final":false,"fields":[
+   {"fieldId":"@#nick","value":"JL","source":"ai"},
+   {"fieldId":"@#hours","value":"40","source":"profile","confidence":0.5},
+   {"fieldId":"@@missing","value":"x","source":"answer"}]},"as":"fill2"},
+ {"eval":"__rjfSent.slice(__mark)","as":"batch"}
+],
+"checks":{
+"every event is a FillProgressEvent":"__rjfSent.length > 0 && __rjfSent.every(function(e){return e.type==='RJF_FILL_PROGRESS' && typeof e.fieldId==='string' && typeof e.question==='string' && typeof e.state==='string' && typeof e.elapsedMs==='number' && e.elapsedMs>=0;})",
+"events never carry values":"__rjfSent.every(function(e){return Object.keys(e).every(function(k){return ['type','fieldId','question','state','source','elapsedMs'].indexOf(k)>=0;});}) && JSON.stringify(__rjfSent).indexOf('example.test') < 0 && JSON.stringify(__rjfSent).indexOf('Jordan') < 0",
+"profile field: filling → filled":"JSON.stringify(__ev('#fn').map(function(e){return e.state;})) === '[\"filling\",\"filled\"]'",
+"profile field carries its source and question":"__ev('#fn').every(function(e){return e.source==='profile' && e.question==='First name';})",
+"email: filling → filled":"JSON.stringify(__ev('#em').map(function(e){return e.state;})) === '[\"filling\",\"filled\"]'",
+"saved answer: source answer, filled":"__ev('#why').length === 2 && __ev('#why')[1].state === 'filled' && __ev('#why')[1].source === 'answer'",
+"failed required field: filling → required":"JSON.stringify(__ev('#size').map(function(e){return e.state;})) === '[\"filling\",\"required\"]' && __ev('#size')[1].question === 'T-shirt size'",
+"AI value: filling → ai":"JSON.stringify(__ev('#nick').map(function(e){return e.state+':'+e.source;})) === '[\"filling:ai\",\"ai:ai\"]'",
+"low-confidence value: filling → check":"JSON.stringify(__ev('#hours').map(function(e){return e.state;})) === '[\"filling\",\"check\"]'",
+"unknown field: one check event, no question":"__rjfSent.filter(function(e){return e.fieldId==='@missing'||e.fieldId==='@@missing';}).length === 1 && __rjfSent.filter(function(e){return e.fieldId==='@@missing';})[0].state === 'check' && __rjfSent.filter(function(e){return e.fieldId==='@@missing';})[0].question === ''",
+"elapsed time never goes backwards within a fill":"__rjfSteps.batch.length === 5 && __rjfSteps.batch.every(function(e,i,a){return i===0||e.elapsedMs>=a[i-1].elapsedMs;})",
+"progress does not change the fill result":"__rjfSteps.fill2.ok === true && __rjfSteps.fill2.results.length === 3 && __rjfSteps.fill2.results[0].ok === true && __rjfSteps.fill2.results[2].ok === false",
+"values written":"document.getElementById('nick').value === 'JL' && document.getElementById('hours').value === '40'",
+"never submitted":"window.__submitted !== true"
+},"notes":"v0.12 fill progress (#6): one RJF_FILL_PROGRESS per state change (filling → filled / ai / check / required), with source and question, never the value."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

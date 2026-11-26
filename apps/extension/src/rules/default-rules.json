@@ -1,0 +1,326 @@
+{
+  "schema": 1,
+  "version": "2026.11.26-1",
+  "issuedAt": "2026-11-26T00:00:00.000Z",
+  "atsHosts": [
+    {
+      "system": "workday",
+      "pattern": "(^|\\.)(myworkdayjobs|myworkday|myworkdaysite|workday)\\.com$"
+    },
+    {
+      "system": "greenhouse",
+      "pattern": "(^|\\.)greenhouse\\.io$"
+    },
+    {
+      "system": "lever",
+      "pattern": "(^|\\.)lever\\.co$"
+    },
+    {
+      "system": "ashby",
+      "pattern": "(^|\\.)ashbyhq\\.com$"
+    },
+    {
+      "system": "smartrecruiters",
+      "pattern": "(^|\\.)smartrecruiters\\.com$"
+    },
+    {
+      "system": "icims",
+      "pattern": "(^|\\.)icims\\.com$"
+    },
+    {
+      "system": "successfactors",
+      "pattern": "(^|\\.)(successfactors\\.(com|eu)|sapsf\\.(com|eu|cn)|jobs\\.sap\\.com)$"
+    },
+    {
+      "system": "taleo",
+      "pattern": "(^|\\.)taleo\\.net$"
+    },
+    {
+      "system": "oracle_hcm",
+      "pattern": "(^|\\.)(oraclecloud\\.com)$"
+    },
+    {
+      "system": "workable",
+      "pattern": "(^|\\.)workable\\.com$"
+    },
+    {
+      "system": "bamboohr",
+      "pattern": "(^|\\.)bamboohr\\.com$"
+    },
+    {
+      "system": "jobvite",
+      "pattern": "(^|\\.)jobvite\\.com$"
+    },
+    {
+      "system": "recruitee",
+      "pattern": "(^|\\.)recruitee\\.com$"
+    },
+    {
+      "system": "teamtailor",
+      "pattern": "(^|\\.)teamtailor\\.com$"
+    },
+    {
+      "system": "personio",
+      "pattern": "(^|\\.)personio\\.(de|com)$"
+    },
+    {
+      "system": "breezy",
+      "pattern": "(^|\\.)breezy\\.hr$"
+    },
+    {
+      "system": "rippling",
+      "pattern": "(^|\\.)rippling(-ats)?\\.com$"
+    },
+    {
+      "system": "eightfold",
+      "pattern": "(^|\\.)eightfold\\.ai$"
+    },
+    {
+      "system": "phenom",
+      "pattern": "(^|\\.)phenompeople\\.com$"
+    },
+    {
+      "system": "keka",
+      "pattern": "(^|\\.)keka\\.com$"
+    },
+    {
+      "system": "darwinbox",
+      "pattern": "(^|\\.)darwinbox\\.(in|com)$"
+    },
+    {
+      "system": "zoho_recruit",
+      "pattern": "(^|\\.)(zohorecruit\\.(com|in|eu|com\\.au)|recruit\\.zoho\\.(com|in|eu))$"
+    }
+  ],
+  "atsMarkers": [
+    {
+      "system": "workday",
+      "selector": "[data-automation-id='jobPostingHeader'], [data-automation-id='applyManually'], [data-automation-id='bottom-navigation-next-button'], [data-automation-id='pageFooterNextButton'], [data-uxi-widget-type], [data-automation-id='wd-Popup']"
+    },
+    {
+      "system": "greenhouse",
+      "selector": "#grnhse_app, iframe#grnhse_iframe, #application_form[action*='greenhouse'], [data-provides='greenhouse'], .application--form [class*='greenhouse']"
+    },
+    {
+      "system": "lever",
+      "selector": ".lever-application-form, form[action*='lever.co'], .posting-apply [data-qa='btn-apply'], #lever-jobs-container, .postings-btn, .posting-headline, form.application-form, .application-question, .application-confirmation"
+    },
+    {
+      "system": "ashby",
+      "selector": "#ashby_embed, [class*='ashby-application-form'], [class*='_ashby'], iframe[src*='ashbyhq.com']"
+    },
+    {
+      "system": "smartrecruiters",
+      "selector": "oc-oneclick-form, spl-form-element, [class*='smartrecruiters'], iframe[src*='smartrecruiters.com']"
+    },
+    {
+      "system": "icims",
+      "selector": "#icims_content_iframe, iframe[src*='icims.com'], [class*='iCIMS_']"
+    },
+    {
+      "system": "successfactors",
+      "selector": "[id*='sfDialog'], [class*='sfDialog'], .jobApplyContainer[data-sf], [id^='__xmlview']"
+    },
+    {
+      "system": "taleo",
+      "selector": "[id*='requisitionDescriptionInterface'], [id^='et-ef-content'], form[name='ftlform']"
+    },
+    {
+      "system": "oracle_hcm",
+      "selector": "[data-qa='apply-flow'], .apply-flow, [class*='candidate-experience']"
+    },
+    {
+      "system": "workable",
+      "selector": "[data-ui='application-form'], [data-ui='apply-button'], iframe[src*='workable.com']"
+    },
+    {
+      "system": "bamboohr",
+      "selector": "[class*='BambooHR'], #BambooHR, iframe[src*='bamboohr.com']"
+    },
+    {
+      "system": "jobvite",
+      "selector": "[class*='jv-'][class*='apply'], .jv-page, iframe[src*='jobvite.com']"
+    },
+    {
+      "system": "recruitee",
+      "selector": "[class*='recruitee'], iframe[src*='recruitee.com']"
+    },
+    {
+      "system": "teamtailor",
+      "selector": "[data-controller*='teamtailor'], meta[name='generator'][content*='Teamtailor']"
+    },
+    {
+      "system": "personio",
+      "selector": "[class*='personio'], iframe[src*='personio']"
+    },
+    {
+      "system": "breezy",
+      "selector": "[class*='breezy'], iframe[src*='breezy.hr']"
+    },
+    {
+      "system": "rippling",
+      "selector": "[data-testid*='rippling'], iframe[src*='rippling']"
+    },
+    {
+      "system": "eightfold",
+      "selector": "[class*='eightfold'], #pcs-body-container"
+    },
+    {
+      "system": "phenom",
+      "selector": "[data-ph-at-id], [ph-tevent], [data-ph-id]"
+    },
+    {
+      "system": "keka",
+      "selector": "[class*='keka'], iframe[src*='keka.com']"
+    },
+    {
+      "system": "darwinbox",
+      "selector": "[class*='darwinbox'], iframe[src*='darwinbox']"
+    },
+    {
+      "system": "zoho_recruit",
+      "selector": "[class*='zrsite'], iframe[src*='zohorecruit']"
+    }
+  ],
+  "portals": [
+    {
+      "portal": "naukri",
+      "hostPattern": "(^|\\.)naukri\\.com$",
+      "pathPattern": "^/job-listings-",
+      "title": "[class*='jd-header-title'], h1[class*='jd-header']",
+      "company": "[class*='jd-header-comp-name'] > a, [class*='jd-header-comp-name']",
+      "location": "[class*='jhc__location'] a, [class*='jhc__location'] span, [class*='jhc__location']",
+      "salary": "[class*='jhc__salary'] span, [class*='jhc__salary']",
+      "description": "[class*='job-desc'], [class*='dang-inner-html'], section[class*='JDC']"
+    },
+    {
+      "portal": "foundit",
+      "hostPattern": "(^|\\.)foundit\\.(in|sg|ae|my|ph|hk)$",
+      "pathPattern": "^/job/",
+      "title": "[class*='jdTitle'], .job-tittle h1, h1[class*='job-title']",
+      "company": "[class*='jdCompanyName'] a, [class*='jdCompanyName'], .job-tittle .company-name a, .job-tittle .company-name",
+      "location": "[class*='jobDetailLocation'] a, [class*='jobDetailLocation'], .highlight .location a, .highlight .location",
+      "salary": "[class*='jobDetailSalary'], .highlight .salary",
+      "description": "[class*='jobDescInfo'], [class*='job-description'], #jobDescription"
+    },
+    {
+      "portal": "instahyre",
+      "hostPattern": "(^|\\.)instahyre\\.com$",
+      "pathPattern": "^/job-\\d+",
+      "title": ".job-title h1, h1.job-title, [class*='job-title']",
+      "company": ".company-name a, .company-name, [class*='employer-name']",
+      "location": ".job-locations .location, [class*='job-location'] span, [class*='job-location']",
+      "salary": ".salary-range, [class*='salary']",
+      "description": ".job-description, [class*='job-description'], #job-description"
+    },
+    {
+      "portal": "linkedin",
+      "hostPattern": "(^|\\.)linkedin\\.com$",
+      "pathPattern": "^/jobs/"
+    },
+    {
+      "portal": "indeed",
+      "hostPattern": "(^|\\.)indeed\\.(com|co\\.in|co\\.uk|ca|com\\.au)$"
+    }
+  ],
+  "questionSynonyms": {
+    "notice_period": [
+      "notice period",
+      "notice period in days",
+      "notice period days",
+      "official notice period",
+      "how soon can you join",
+      "earliest joining date",
+      "joining time",
+      "time to join",
+      "days to join",
+      "available to join"
+    ],
+    "serving_notice": [
+      "serving notice",
+      "serving notice period",
+      "currently serving notice",
+      "last working day",
+      "lwd"
+    ],
+    "current_ctc": [
+      "current ctc",
+      "cctc",
+      "present ctc",
+      "current annual ctc",
+      "current fixed ctc",
+      "current salary",
+      "current compensation",
+      "current package",
+      "existing ctc"
+    ],
+    "expected_ctc": [
+      "expected ctc",
+      "ectc",
+      "expected annual ctc",
+      "expected salary",
+      "expected compensation",
+      "expected package",
+      "ctc expectation",
+      "salary expectation",
+      "salary expectations"
+    ],
+    "total_experience_years": [
+      "total experience",
+      "total experience years",
+      "total experience in years",
+      "total work experience",
+      "overall experience",
+      "years of experience",
+      "total exp",
+      "experience in years",
+      "total years of experience"
+    ],
+    "total_experience_months": [
+      "total experience months",
+      "total experience in months",
+      "experience in months",
+      "experience months",
+      "months of experience",
+      "total exp months"
+    ],
+    "current_location": [
+      "current location",
+      "current city",
+      "present location",
+      "current place of residence",
+      "where are you currently located",
+      "current work location"
+    ],
+    "preferred_location": [
+      "preferred location",
+      "preferred locations",
+      "preferred job location",
+      "preferred work location",
+      "location preference",
+      "preferred city",
+      "desired location"
+    ]
+  },
+  "sensitiveQuestions": [
+    "=pan",
+    "pan number",
+    "pan no",
+    "pan card",
+    "pan card number",
+    "pan details",
+    "permanent account number",
+    "aadhaar",
+    "aadhar",
+    "aadhaar number",
+    "uan",
+    "uan number",
+    "universal account number",
+    "pf number",
+    "esic number",
+    "ifsc",
+    "ifsc code",
+    "bank account number",
+    "passport number"
+  ]
+}

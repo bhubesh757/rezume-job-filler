@@ -4,7 +4,8 @@
     "jsx": "react-jsx",
     "types": ["chrome", "vite/client"],
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true
   },
   "include": ["src", "vite.config.ts"]
 }

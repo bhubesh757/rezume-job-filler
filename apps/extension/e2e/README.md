@@ -224,3 +224,14 @@ Files:
 | `confirmation.html` | "Application received" with no submit in this run | stop `confirmation` |
 
 ATS markers the fixtures expose (for `MomentResult.ats`): Workday `data-automation-id` attributes (`adventureButton`, `applyFlowDialog`, `pageFooterNextButton`, `progressBar`…); Greenhouse an iframe `#grnhse_iframe` and `#application-form.application--form` with `#main_fields`/`#custom_fields`/`#eeoc_fields`; Lever `.postings-btn`, `.application-form`, `.application-question`; Ashby `_systemfield_*` names and `.ashby-application-form-*` classes; iCIMS `#icims_content_iframe` and `iCIMS_*` classes. All generic fixtures expect `ats: "generic"`.
+
+## Real-form snapshots (v0.12)
+
+`fixtures/real-*.html` are copies of live application forms, captured **read-only** on 2026-11-26 (nothing was typed or submitted on the live sites). Scripts, styles and tracking attributes are stripped; long legal text is truncated. Because the sites' JavaScript is gone, react-select and Ashby menus have no options: those controls must report an honest failure, never a false fill. The raw captures live in `real-snapshots/`, including a Naukri job page (`naukri-tvs-software-engineer.html`) used by the portal-capture unit tests.
+
+| File | Source | What it guards |
+|---|---|---|
+| real-01-greenhouse-anthropic | Greenhouse (Anthropic) | names/email/phone/links filled; sponsorship, arbitration, AI-policy, EEO untouched |
+| real-02-lever-spotify | Lever (Spotify) | full name, location, company, links; pronouns, prior-employment card, demographic surveys, marketing consent untouched |
+| real-03-ashby-openai | Ashby (OpenAI) | legal name/email/phone; Yes-No work-auth/sponsorship widgets, arbitration + certification checkboxes, veteran radios untouched; "Pick date…" start field not filled with free text |
+| real-04-workday-nvidia-chooser | Workday (NVIDIA) | apply chooser: only "Apply Manually" may be opened |

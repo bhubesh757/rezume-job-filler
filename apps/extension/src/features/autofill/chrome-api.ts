@@ -2,6 +2,7 @@
 import type { FieldCandidate, FieldDescriptor, FieldMappingResponse, ResumeProfile } from "@rezume/contracts";
 import type { FileFieldDescriptor } from "../library/types";
 import { findSavedAnswer as findByMeaning } from "./corrections";
+import { findAnswerWithCountry, type CountryContext } from "./countrySets";
 
 export type FieldKind = "text" | "textarea" | "select" | "radio" | "checkbox" | "combobox";
 
@@ -358,14 +359,17 @@ export function questionSimilarity(a: string, b: string): number {
   return shared / Math.min(A.size, B.size) * (shared / Math.max(A.size, B.size)) ** 0.25;
 }
 
-/** Best saved answer by meaning (see corrections.ts); 0.6 keeps lower-scored matches as unticked suggestions. */
-export function findSavedAnswer(question: string, answers: SavedAnswer[]): { answer: SavedAnswer; score: number } | undefined {
-  return findByMeaning(answers, question, 0.6);
+/**
+ * Best saved answer by meaning (see corrections.ts); 0.6 keeps lower-scored matches as unticked suggestions.
+ * With a country context (countrySets.ts), the user's answer for the job's country wins over a generic one.
+ */
+export function findSavedAnswer(question: string, answers: SavedAnswer[], country?: CountryContext): { answer: SavedAnswer; score: number } | undefined {
+  return country ? findAnswerWithCountry(answers, question, country, 0.6) : findByMeaning(answers, question, 0.6);
 }
 
 // ---------- mapping ----------
 
-export function mapFields(fields: ScannedField[], profile: ResumeProfile, answers: SavedAnswer[] = []): FieldMappingResponse & { candidates: AutofillCandidate[] } {
+export function mapFields(fields: ScannedField[], profile: ResumeProfile, answers: SavedAnswer[] = [], country?: CountryContext): FieldMappingResponse & { candidates: AutofillCandidate[] } {
   const values = flattenProfile(profile);
   const missing = new Map<string, string>();
   const noOption = new Map<string, string>();
@@ -400,7 +404,7 @@ export function mapFields(fields: ScannedField[], profile: ResumeProfile, answer
     }
 
     // Not a profile fact: try the user's saved answers.
-    const saved = question ? findSavedAnswer(question, answers) : undefined;
+    const saved = question ? findSavedAnswer(question, answers, country) : undefined;
     if (saved) {
       let value = saved.answer.answer;
       if (CHOICE_KINDS.includes(kind) && field.options?.length) {

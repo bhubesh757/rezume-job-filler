@@ -25,6 +25,16 @@ class Loose(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+# ---------- job skills ----------
+
+MAX_SKILLS_TEXT = 40_000
+
+
+class SkillsRequest(Strict):
+    text: Str(MAX_SKILLS_TEXT, 20, strip=True)
+    title: Optional[Str(300)] = None
+
+
 # ---------- classify ----------
 
 class ClassifyField(Loose):

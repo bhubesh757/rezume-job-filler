@@ -52,7 +52,7 @@ const INTENTS: Array<[string, RegExp]> = [
 const intentOf = (q: string) => INTENTS.find(([, re]) => re.test(q))?.[0];
 
 /** Similarity of two questions by meaning, 0..1. */
-function meaningScore(a: string, b: string): number {
+export function meaningScore(a: string, b: string): number {
   const ka = meaningKey(a);
   const kb = meaningKey(b);
   if (ka && ka === kb) return 1;

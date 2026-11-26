@@ -1,5 +1,7 @@
 // Local, explainable skill fit between a profile and a job description. Nothing leaves the browser.
 import type { ResumeProfile } from "@rezume/contracts";
+import { canonicalSkill, findSkillEntry, mentionsSkill } from "@rezume/analysis/skills";
+import type { JobSkills } from "../journey/contracts";
 
 /** Skills and tools commonly named in job posts. Matching is whole-word and case-insensitive. */
 const VOCABULARY = [
@@ -23,17 +25,27 @@ export interface JobFit {
 }
 
 function profileText(profile: ResumeProfile): string {
+  return profileTextRaw(profile).toLowerCase();
+}
+
+/** Profile evidence with its original case (case-sensitive skill spellings such as "Go" or "R" need it). */
+function profileTextRaw(profile: ResumeProfile): string {
   return [
     profile.headline, profile.summary?.text,
     ...profile.skills.map((s) => s.name),
     ...profile.experience.flatMap((e) => [e.title, ...e.bullets.map((b) => b.text)]),
     ...profile.projects.map((p) => `${p.name} ${p.details ?? ""}`),
     ...profile.certifications.map((c) => c.name),
-  ].filter(Boolean).join(" \n ").toLowerCase();
+  ].filter(Boolean).join(" \n ");
 }
 
-/** Which skills the job asks for, and which of them your profile shows evidence of. */
-export function jobFit(profile: ResumeProfile, description: string): JobFit {
+/**
+ * Which skills the job asks for, and which of them your profile shows evidence of.
+ * Without `skills` this is the v0.11 behaviour (small fixed vocabulary). With extracted `skills` (local or API, see
+ * jobSkills.ts) those are the asked skills, and matching is synonym-aware: "k8s" in the profile counts for Kubernetes.
+ */
+export function jobFit(profile: ResumeProfile, description: string, skills?: JobSkills): JobFit {
+  if (skills) return jobFitFromSkills(profile, description, skills);
   const job = description.toLowerCase();
   if (job.trim().length < 80) return { matched: [], missing: [], total: 0, level: "unknown" };
   const mine = profileText(profile);
@@ -48,6 +60,37 @@ export function jobFit(profile: ResumeProfile, description: string): JobFit {
   const matched: string[] = [];
   const missing: string[] = [];
   for (const lower of asked.keys()) (contains(mine, lower) ? matched : missing).push(display(lower));
+  const total = matched.length + missing.length;
+  const ratio = total ? matched.length / total : 0;
+  return { matched, missing, total, level: total < 3 ? "unknown" : ratio >= 0.6 ? "strong" : ratio >= 0.35 ? "good" : "stretch" };
+}
+
+/** True when the profile text shows the skill under its name, any vocabulary alias, or one of `aliases`. */
+export function profileHasSkill(profileEvidence: string, name: string, aliases: string[] = []): boolean {
+  const entry = findSkillEntry(name);
+  if (entry ? mentionsSkill(profileEvidence, entry.name) : mentionsSkill(profileEvidence, name)) return true;
+  return aliases.some((alias) => alias.trim().length >= 2 && mentionsSkill(profileEvidence, alias));
+}
+
+function jobFitFromSkills(profile: ResumeProfile, description: string, extracted: JobSkills): JobFit {
+  if ((description ?? "").trim().length < 80 && !extracted.skills.length) return { matched: [], missing: [], total: 0, level: "unknown" };
+  const evidence = profileTextRaw(profile);
+  const asked = new Map<string, { name: string; aliases: string[] }>(); // canonical lower -> skill
+  for (const skill of extracted.skills) {
+    const name = canonicalSkill(skill.name);
+    if (name && !asked.has(name.toLowerCase())) asked.set(name.toLowerCase(), { name, aliases: skill.aliases ?? [] });
+  }
+  // Profile skills the posting names that the vocabulary does not know (e.g. an in-house tool).
+  for (const skill of profile.skills) {
+    const name = skill.name.trim();
+    const key = canonicalSkill(name).toLowerCase();
+    if (name.length >= 2 && !asked.has(key) && !findSkillEntry(name) && mentionsSkill(description ?? "", name)) asked.set(key, { name, aliases: [] });
+  }
+  // Prefer the profile's own spelling for display ("K8s" stays as the user wrote it when it is their skill name).
+  const display = (key: string, fallback: string) => profile.skills.find((s) => canonicalSkill(s.name).toLowerCase() === key)?.name ?? fallback;
+  const matched: string[] = [];
+  const missing: string[] = [];
+  for (const [key, skill] of asked) (profileHasSkill(evidence, skill.name, skill.aliases) ? matched : missing).push(display(key, skill.name));
   const total = matched.length + missing.length;
   const ratio = total ? matched.length / total : 0;
   return { matched, missing, total, level: total < 3 ? "unknown" : ratio >= 0.6 ? "strong" : ratio >= 0.35 ? "good" : "stretch" };

@@ -16,7 +16,9 @@ import { encodeFile } from "./features/library/files";
 import { addUploadedVersion, emptyLibrary } from "./features/library/library";
 import { loadLibrary, notifyLibraryChanged, saveLibrary } from "./features/library/persist";
 
-type Tab = "resume" | "tailor" | "ats" | "autofill";
+/** Home tools. The application journey is its own view, shown first whenever the active tab has a job or form. */
+type Tab = "resume" | "tailor" | "ats";
+type View = "home" | "journey";
 type Template = "clear" | "editorial" | "compact";
 
 const initialProfile = createSampleProfile();
@@ -26,6 +28,8 @@ export default function App() {
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [tailoredVersion, setTailoredVersion] = useState<SavedTailoredResume>();
   const [tab, setTab] = useState<Tab>("resume");
+  const [view, setView] = useState<View>("home");
+  const openHome = (next: Tab) => { setTab(next); setView("home"); };
   const [template, setTemplate] = useState<Template>("clear");
   const [sectionOrder, setSectionOrder] = useState<ResumeSectionKey[]>(DEFAULT_SECTION_ORDER);
   const [saving, setSaving] = useState(false);
@@ -41,15 +45,15 @@ export default function App() {
   useEffect(() => { void loadConnection().then((connection) => setApiBase(connection.baseUrl)); }, []);
   const [pendingTailoredExport, setPendingTailoredExport] = useState<"pdf" | "docx">();
 
-  // When the active tab shows an application form, or Autopilot starts / pauses / finishes there, open the Autofill tab.
+  // Journey-first: when the active tab shows an application form, or Autopilot starts / pauses / finishes there, show the journey.
   useEffect(() => {
     type Rt = { onMessage?: { addListener(l: (m: Record<string, unknown>) => void): void; removeListener(l: (m: Record<string, unknown>) => void): void } };
     const runtime = (globalThis as typeof globalThis & { chrome?: { runtime?: Rt } }).chrome?.runtime;
     const listener = (m: Record<string, unknown>) => {
       if (m.active !== true) return;
-      if (m.type === "RJF_FORM_DETECTED" && typeof m.count === "number" && m.count > 0) setTab("autofill");
+      if (m.type === "RJF_FORM_DETECTED" && typeof m.count === "number" && m.count > 0) setView("journey");
       const state = (m.run as { state?: string } | undefined)?.state;
-      if (m.type === "RJF_AUTOPILOT_UPDATE" && (state === "detecting" || state === "paused" || state === "done")) setTab("autofill");
+      if (m.type === "RJF_AUTOPILOT_UPDATE" && (state === "detecting" || state === "paused" || state === "done")) setView("journey");
     };
     runtime?.onMessage?.addListener(listener);
     return () => runtime?.onMessage?.removeListener(listener);
@@ -98,7 +102,7 @@ export default function App() {
         stored = ` ${error instanceof Error ? error.message : "The original file could not be saved to the library."}`;
       }
       setNotice(`Imported draft created locally. Review every field before treating it as a confirmed fact.${stored}`);
-      setTab("resume");
+      openHome("resume");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "That file could not be read.");
     }
@@ -169,7 +173,7 @@ export default function App() {
 
   const tabs: Array<{ id: Tab; label: string; icon: string }> = [
     { id: "resume", label: "Resume", icon: "01" }, { id: "tailor", label: "Tailor", icon: "02" },
-    { id: "ats", label: "ATS check", icon: "03" }, { id: "autofill", label: "Autofill", icon: "04" },
+    { id: "ats", label: "ATS check", icon: "03" },
   ];
 
   const focusEditor = (targetId: string) => {
@@ -181,16 +185,18 @@ export default function App() {
     card.querySelector<HTMLElement>("input, textarea, select")?.focus({ preventScroll: true });
   };
 
-  return <main className="workspace">
+  return <main className={`workspace ${view === "journey" ? "is-journey" : "is-home"}`}>
     <header className="topbar">
-      <a className="brand" href="#resume" onClick={(event) => { event.preventDefault(); setTab("resume"); }} aria-label="Rezume home">
+      <a className="brand" href="#resume" onClick={(event) => { event.preventDefault(); openHome("resume"); }} aria-label="Rezume home">
         <span className="brand-mark">r.</span><span>rezume<span className="brand-light">/workbench</span></span>
       </a>
-      <div className="topbar-right"><span className="local-indicator"><i /> LOCAL PROFILE</span><span className="save-state">{saving ? "Saving…" : "Saved on this device"}</span><button className="avatar" title="Personal workspace">R</button></div>
+      <div className="topbar-right">{view === "journey"
+        ? <button type="button" className="view-toggle" onClick={() => setView("home")} aria-label="Home: résumé, tailoring, ATS check and library">⌂ Home</button>
+        : <button type="button" className="view-toggle is-apply" onClick={() => setView("journey")} aria-label="Back to the application on this tab">Application ›</button>}<span className="local-indicator"><i /> LOCAL PROFILE</span><span className="save-state">{saving ? "Saving…" : "Saved on this device"}</span><button className="avatar" title="Personal workspace">R</button></div>
     </header>
 
     <div className="app-layout">
-      <aside className="sidebar">
+      <aside className="sidebar" hidden={view !== "home"}>
         <div className="side-label">WORKSPACE</div>
         <nav className="main-nav" aria-label="Workspace sections">
           {tabs.map((item) => <button key={item.id} className={`nav-item ${tab === item.id ? "active" : ""}`} onClick={() => setTab(item.id)}>
@@ -205,7 +211,8 @@ export default function App() {
       </aside>
 
       <section className="content-area">
-        <div className="page-head"><div><div className="eyebrow">{tab === "resume" ? "YOUR MATERIALS" : "APPLICATION WORKSPACE"}</div><h1>{tab === "resume" ? "Resume workspace" : tab === "tailor" ? "Tailor for a role" : tab === "ats" ? "Readiness check" : "Application assist"}</h1><p>{tab === "resume" ? "Build a clear, fact-based resume that sounds like you." : tab === "tailor" ? "Make a targeted draft and review every source-linked change." : tab === "ats" ? "See what is easy to parse and where the evidence can improve." : "Inspect fields, review matches, then fill only what you approve."}</p></div>
+        {view === "home" && <>
+        <div className="page-head"><div><div className="eyebrow">{tab === "resume" ? "HOME · YOUR MATERIALS" : "HOME · TOOLS"}</div><h1>{tab === "resume" ? "Resume workspace" : tab === "tailor" ? "Tailor for a role" : "Readiness check"}</h1><p>{tab === "resume" ? "Build a clear, fact-based resume that sounds like you." : tab === "tailor" ? "Make a targeted draft and review every source-linked change." : "See what is easy to parse and where the evidence can improve."}</p></div>
           <div className="page-actions">{tab === "resume" && <><label className="button button-quiet upload-button">↑ Import resume<input type="file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" onChange={(event) => void importFile(event.currentTarget.files?.[0])} /></label><button className="button button-primary" onClick={() => { setTab("resume"); setPendingExport("pdf"); }}>Export PDF <span>↗</span></button></>}</div>
         </div>
 
@@ -302,7 +309,9 @@ export default function App() {
           {report && <div className="ats-report"><div className="ats-overview"><div className="score-ring"><strong>{report.overallScore ?? "—"}</strong><small>/100</small></div><div><div className="eyebrow">ESTIMATED READINESS</div><h2>{report.overallScore == null ? "Score withheld" : report.overallScore >= 75 ? "Strong document signals" : report.overallScore >= 50 ? "A few areas to refine" : "More evidence needed"}</h2><p>{report.caveats.join(" ") || `Confidence: ${report.confidence}. Scores are based on visible evidence.`}</p></div></div><div className="component-scores">{report.components.map((component) => <article className="component-card" key={component.id}><div className="component-title"><strong>{component.label}</strong><span>{component.score}/{component.maxScore}</span></div><div className="meter"><i style={{ width: `${component.maxScore ? Math.min(100, (component.score / component.maxScore) * 100) : 0}%` }} /></div><p>{component.explanation}</p><div className="evidence-chips">{component.evidence.map((line, index) => <span key={index}>{line}</span>)}</div>{component.fixes.length > 0 && <ul>{component.fixes.map((line, index) => <li key={index}>{line}</li>)}</ul>}</article>)}</div><div className="requirements-grid"><div><h3>Matched requirements</h3>{report.matchedRequirements.map((item) => <p className="requirement matched" key={item.phrase}>✓ {item.phrase} <small>{item.matchType}</small></p>)}</div><div><h3>Not found</h3>{report.missingRequirements.map((item) => <p className="requirement missing" key={item}>+ {item}</p>)}</div></div></div>}
         </section>}
 
-        {tab === "autofill" && <div className="autofill-wrap"><AutofillPanel profile={profile} jobDescription={jobDescription} onUseJob={(job) => { setJobDescription(job.description); if (job.title) setJobTitle(job.title); }} /></div>}
+        </>}
+        {/* Always mounted so a fill in progress keeps its state while you look at Home. */}
+        <div className="autofill-wrap" hidden={view !== "journey"}><AutofillPanel profile={profile} jobDescription={jobDescription} onOpenHome={openHome} onUseJob={(job) => { setJobDescription(job.description); if (job.title) setJobTitle(job.title); }} /></div>
 
         <footer className="page-footer"><span>Built around your verified experience.</span><span>Resume data stays in this browser unless you choose an API action.</span></footer>
       </section>

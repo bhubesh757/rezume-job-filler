@@ -215,6 +215,9 @@ importers:
 
   apps/extension:
     dependencies:
+      '@rezume/analysis':
+        specifier: workspace:*
+        version: link:../../packages/analysis
       '@rezume/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts

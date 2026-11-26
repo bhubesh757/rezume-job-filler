@@ -2,6 +2,7 @@ import { AutopilotController, NoAccessError } from "./features/bot/runner";
 import { createChromeDeps, NOTIFICATION_PREFIX } from "./features/bot/chrome-deps";
 import { pickEntriesReply, pickMomentFrame, type FrameMoment } from "./features/bot/frames";
 import type { MomentResult } from "./features/bot/contracts";
+import { refreshRulesInBackground } from "./features/rules/refresh";
 
 interface ChromeBackgroundApi {
   runtime: {
@@ -238,6 +239,9 @@ async function routeAction(tabId: number, action: string, message: Record<string
     nextRequiredLabel: out.map(({ r }) => r?.nextRequiredLabel).find((v) => typeof v === "string" && v),
   };
 }
+
+// Remote rules (data only): refreshed at most every 6 hours whenever the worker starts; bundled rules otherwise.
+refreshRulesInBackground();
 
 const BUILD = typeof __RJF_BUILD__ === "string" ? __RJF_BUILD__ : "dev";
 

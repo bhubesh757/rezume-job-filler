@@ -1,6 +1,7 @@
 // Applications this browser has worked on: started when you fill a form, marked sent when the site confirms
 // after YOU submit it. Stored locally only.
 export type ApplicationStatus = "in_progress" | "submitted";
+export type SubmitMethod = "site" | "manual" | "autopilot";
 
 /** What happened after you applied. Set by you; never inferred. */
 export type ApplicationOutcome = "heard_back" | "interviewing" | "offer" | "rejected" | "no_response";
@@ -18,6 +19,8 @@ export interface ApplicationRecord {
   startedAt: string;
   updatedAt: string;
   submittedAt?: string;
+  /** How it was sent: the site confirmed it, the user said so ("I sent it myself"), or Autopilot submitted it. */
+  submitMethod?: SubmitMethod;
   resumeVersionId?: string;
   resumeName?: string;
   filledCount: number;
@@ -53,10 +56,20 @@ export function upsertApplication(list: ApplicationRecord[], input: { url: strin
   }, ...list];
 }
 
-export function markSubmitted(list: ApplicationRecord[], url: string, now = new Date()): ApplicationRecord[] {
+export function markSubmitted(list: ApplicationRecord[], url: string, now = new Date(), method: SubmitMethod = "site"): ApplicationRecord[] {
   const key = postingKey(url);
   const at = now.toISOString();
-  return list.map((a) => (postingKey(a.url) === key && a.status !== "submitted" ? { ...a, status: "submitted", submittedAt: at, updatedAt: at } : a));
+  return list.map((a) => (postingKey(a.url) === key && a.status !== "submitted" ? { ...a, status: "submitted", submittedAt: at, updatedAt: at, submitMethod: method } : a));
+}
+
+/**
+ * "I sent it myself" (#12): the user says they submitted this application. Creates the entry if the panel never
+ * tracked it (e.g. they filled it by hand), then marks it sent with method "manual". An entry already sent is kept as is.
+ */
+export function submitManually(list: ApplicationRecord[], input: { url: string; title: string; company: string; resumeVersionId?: string; resumeName?: string; filledCount?: number }, now = new Date()): ApplicationRecord[] {
+  if (!input.url) return list;
+  const tracked = upsertApplication(list, input, now);
+  return markSubmitted(tracked, input.url, now, "manual");
 }
 
 /** Records (or clears, with undefined) what happened after applying. Only sent applications can have an outcome. */

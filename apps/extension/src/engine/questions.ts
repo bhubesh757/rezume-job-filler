@@ -10,9 +10,9 @@ import type { DeclarationKind, QuestionClass } from "../features/bot/contracts";
 
 export interface QuestionVerdict { qclass: QuestionClass; declaration?: DeclarationKind }
 
-const SECRET = /password|passwd|passcode|pass phrase|\botp\b|one.?time.?(code|password|passcode|pin|token)|verification.?(code|pin|token)|verify.?code|confirmation.?code|auth(entication|orization)?.?code|access.?code|security.?(code|pin|question|answer)|\b2fa\b|\bmfa\b|two.?(factor|step)|multi.?factor|\bpin\b(?!\s*-?code)|pin.?number|sms.?code|\btotp\b|\bssn\b|social.?security|national.?(id|identity|identification|insurance)|aadhaa?r|\bpan\b.?(card|number)|passport|government.?(issued.?)?id|driver'?s?.?licen[cs]e.?(number|no)|tax.?(id|identification|file.?number)|credit.?card|debit.?card|card.?(number|holder)|\bcvv\b|\bcvc\b|payment|bank.?(account|details|name)|account.?number|routing.?number|sort.?code|\biban\b|swift.?(code|bic)|captcha|recaptcha|hcaptcha|turnstile/i;
+const SECRET = /password|passwd|passcode|pass phrase|\botp\b|one.?time.?(code|password|passcode|pin|token)|verification.?(code|pin|token)|verify.?code|confirmation.?code|auth(entication|orization)?.?code|access.?code|security.?(code|pin|question|answer)|\b2fa\b|\bmfa\b|two.?(factor|step)|multi.?factor|\bpin\b(?!\s*-?code)|pin.?number|sms.?code|\btotp\b|\bssn\b|social.?security|national.?(id|identity|identification|insurance)|aadhaa?r|\bpan\b.?(card|number|no\b|num\b|#|details|id\b)|^\W*pan\W*$|permanent account number|\buan\b|universal account number|\b(pf|epf|provident fund)\b.?(account|number|no\b)|\besic\b|\bifsc\b|passport|government.?(issued.?)?id|driver'?s?.?licen[cs]e.?(number|no)|tax.?(id|identification|file.?number)|credit.?card|debit.?card|card.?(number|holder)|\bcvv\b|\bcvc\b|payment|bank.?(account|details|name)|account.?number|routing.?number|sort.?code|\biban\b|swift.?(code|bic)|captcha|recaptcha|hcaptcha|turnstile/i;
 
-const SENSITIVE = /work.?(permit|authori[sz]ation|eligibility)|authori[sz]ed to work|legally (authori[sz]ed|eligible|entitled|permitted)|eligib(le|ility) to (work|be employed)|right to work|permission to work|\bvisa\b|sponsor(ship)?|immigration|citizenship|citizen of|nationality|criminal|convict|felony|misdemeanou?r|pending charges|background.?(check|screen)|drug (test|screen)|salary.?history|(current|present|previous|past|last|prior).?(base.?)?(salary|compensation|ctc|pay|wage)|last drawn|date.?of.?birth|birth.?date|\bdob\b|\bage\b|how old|over (the age of )?18|at least 18|18 years|under 18|marital|security clearance|clearance level|non.?compete|non.?solicit|restrictive covenant|have you (ever )?been (terminated|dismissed|fired|discharged)|relatives? (who )?(are )?(employed|working)|related to (any|an) (current )?employee/i;
+const SENSITIVE = /work.?(permit|authori[sz]ation|eligibility)|authori[sz]ed to work|legally (authori[sz]ed|eligible|entitled|permitted)|eligib(le|ility) to (work|be employed)|right to work|permission to work|\bvisa\b|sponsor(ship)?|immigration|citizenship|citizen of|nationality|criminal|convict|felony|misdemeanou?r|pending charges|background.?(check|screen)|drug (test|screen)|salary.?history|(current|present|previous|past|last|prior).?((base|annual|fixed|gross|total|monthly|yearly)\s+)?(salary|compensation|ctc|pay|wage|package)|\bcctc\b|last drawn|date.?of.?birth|birth.?date|\bdob\b|\bage\b|how old|over (the age of )?18|at least 18|18 years|under 18|marital|security clearance|clearance level|non.?compete|non.?solicit|restrictive covenant|have you (ever )?been (terminated|dismissed|fired|discharged)|relatives? (who )?(are )?(employed|working)|related to (any|an) (current )?employee/i;
 
 const EEO = /\brace\b|racial|ethnic|hispanic|latin[oax]|gender|\bsex\b|pronoun|sexual.?orientation|transgender|\blgbt|disabilit|veteran|military.?(status|service|spouse)|armed forces|religio|demographic|self.?identif|voluntary (self|disclosure|information)|equal (employment )?opportunit|\beeo(c)?\b|\bcaste\b|first.?generation/i;
 
@@ -40,11 +40,16 @@ function declarationKind(text: string): DeclarationKind {
  * ("text", "textarea", "select", "radio", "checkbox", "combobox", "date"…). `declaration` is set for checkboxes
  * (and yes/no statements) that are declarations or marketing opt-ins.
  */
+/** Pay questions other than an expected/desired figure ("CTC", "Total CTC", "Salary (current)", "Last drawn"): on
+ * Indian forms a bare "CTC" means current CTC. Never filled from profile, never learned. */
+const PAY_WORDS = /\b(ctc|salary|salaries|compensation|package|remuneration|emoluments)\b|\bcctc\b|last.?drawn/i;
+const EXPECTED_PAY = /expect|\bectc\b|desired|expectation|target|asking|preferred|anticipated|range for (this|the) (role|position)/i;
+const currentPay = (t: string): boolean => PAY_WORDS.test(t) && !EXPECTED_PAY.test(t);
 export function classifyQuestion(text: string, kind = "text"): QuestionVerdict {
   const t = squash(text);
   if (!t) return { qclass: "normal" };
   if (SECRET.test(t)) return { qclass: "secret" };
-  if (SENSITIVE.test(t)) return { qclass: "sensitive" };
+  if (SENSITIVE.test(t) || currentPay(t)) return { qclass: "sensitive" };
   const box = kind === "checkbox";
   if (box && MARKETING.test(t)) return { qclass: "marketing", declaration: "marketing" };
   if (DECLARATION.test(t)) {

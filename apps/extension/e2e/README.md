@@ -101,6 +101,14 @@ Messages an older engine does not answer (`RJF_ATTACH_RESUME`) time out after 8 
 | 47-apply-form-open-refused | Form already open with a submit button labelled "Apply": refused (`alreadyOpen`), nothing pressed |
 | 48-apply-one-click-refused | Only 1-Click / Apply with Indeed / Quick Apply: refused, nothing pressed |
 | 49-apply-ambiguous-refused | Two Apply links to different pages: refused, no navigation |
+| 50-badge-kinds | v0.12 badges: every `FieldMark` kind, sources, v0.11 payloads, unknown ids/kinds/sources dropped, one overlay element per badge, site DOM unchanged |
+| 51-jump-chip | `RJF_JUMP_CHIP` / `_CLEAR`: "↓ label · N left", click scrolls + focuses, outline and "Please check" tag in the overlay, radio groups, unknown field refused, page reading ignores the chip |
+| 52-chip-reduced-motion | run with `prefers-reduced-motion: reduce`: no animation, instant jump and focus |
+| 53-keyword-highlights | `RJF_HIGHLIGHT_KEYWORDS` / `RJF_CLEAR_KEYWORDS`: CSS Custom Highlight ranges over the job description only (C++, Node.js, CI/CD, Java vs JavaScript, multi-word, hidden/inputs/scripts skipped), exact counts, no DOM change, no-op without the API |
+| 54-fill-progress | `RJF_FILL_PROGRESS` events: filling → filled / ai / check / required, source and question, never the value |
+| 55-user-values | `RJF_USER_VALUES`: the user's own typed/chosen answers only; password, demographics, DOB, salary history and consent never reported; baseline kept across a rescan |
+
+v0.12 adds `"steps"`: a list run after the fill (before `checks`): `{"send": {message}, "as": "name"}` (any string `"@<selector>"` in the message becomes that field's scanned id; `"@@missing"` stays unknown), `{"user": {"<sel>": "value"}}`, `{"click": "<sel>"}`, `{"wait": ms}`, `{"eval": "<JS>", "as": "name"}`. Results are on `window.__rjfSteps`, `window.__rjfId(sel)` gives a field's id, and messages the engine broadcasts (`RJF_FILL_PROGRESS`) are on `window.__rjfSent` (see `shim.ts`). Fixtures whose name contains `reduced-motion` run with `prefers-reduced-motion: reduce`.
 
 New `rjf-expected` keys: `"continue": {"expect":"clicked","label":"Next"} | {"expect":"refused"}` and `"userEdits": {"<selector>": "<new value>"}` (see `src/features/autofill/contracts.ts`). v0.9.1 adds `"openApply": {"expect":"clicked","label":"Apply now"} | {"expect":"refused","alreadyOpen"?:true}`: the harness sends `RJF_OPEN_APPLICATION` and checks exactly that one control was clicked in-page (`navigating:false`), or nothing was.
 
@@ -224,3 +232,14 @@ Files:
 | `confirmation.html` | "Application received" with no submit in this run | stop `confirmation` |
 
 ATS markers the fixtures expose (for `MomentResult.ats`): Workday `data-automation-id` attributes (`adventureButton`, `applyFlowDialog`, `pageFooterNextButton`, `progressBar`…); Greenhouse an iframe `#grnhse_iframe` and `#application-form.application--form` with `#main_fields`/`#custom_fields`/`#eeoc_fields`; Lever `.postings-btn`, `.application-form`, `.application-question`; Ashby `_systemfield_*` names and `.ashby-application-form-*` classes; iCIMS `#icims_content_iframe` and `iCIMS_*` classes. All generic fixtures expect `ats: "generic"`.
+
+## Real-form snapshots (v0.12)
+
+`fixtures/real-*.html` are copies of live application forms, captured **read-only** on 2026-11-26 (nothing was typed or submitted on the live sites). Scripts, styles and tracking attributes are stripped; long legal text is truncated. Because the sites' JavaScript is gone, react-select and Ashby menus have no options: those controls must report an honest failure, never a false fill. The raw captures live in `real-snapshots/`, including a Naukri job page (`naukri-tvs-software-engineer.html`) used by the portal-capture unit tests.
+
+| File | Source | What it guards |
+|---|---|---|
+| real-01-greenhouse-anthropic | Greenhouse (Anthropic) | names/email/phone/links filled; sponsorship, arbitration, AI-policy, EEO untouched |
+| real-02-lever-spotify | Lever (Spotify) | full name, location, company, links; pronouns, prior-employment card, demographic surveys, marketing consent untouched |
+| real-03-ashby-openai | Ashby (OpenAI) | legal name/email/phone; Yes-No work-auth/sponsorship widgets, arbitration + certification checkboxes, veteran radios untouched; "Pick date…" start field not filled with free text |
+| real-04-workday-nvidia-chooser | Workday (NVIDIA) | apply chooser: only "Apply Manually" may be opened |

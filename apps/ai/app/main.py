@@ -4,6 +4,7 @@
   POST /classify  {fields:[{id, question, kind, options?}]} -> {provider, mappings:[{id, key, confidence, reason?}]}
   POST /draft     {question, facts, jobDescription?, maxLength?} -> {provider, answer, usedFactIds, warnings}
   POST /tailor    TailoringRequest -> TailoringResponse
+  POST /skills    {text, title?} -> {skills:[{name, required, aliases?}], source: "llm"|"local", cachedAt}
   GET  /check     one tiny synthetic provider call (no user data) -> {provider, model, ok, latencyMs, message}
 
 Every route except /health needs the shared secret in `x-ai-service-token` (constant-time compare) when
@@ -16,6 +17,7 @@ import hmac
 import os
 import sys
 import time
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -24,10 +26,11 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from agent.answer_graph import answer_question, build_answer_graph
 from agent.llm import ProviderError, create_llm, model_name, provider_name, provider_ready
+from agent.skills import extract_skills, extract_with_llm
 from agent.tailor_graph import build_tailor_graph, tailor
 from ml.model import MODEL_PATH, QuestionModel, get_model
 
-from .schemas import MAX_CLASSIFY_FIELDS, ClassifyRequest, DraftRequest, TailoringRequest
+from .schemas import MAX_CLASSIFY_FIELDS, MAX_SKILLS_TEXT, ClassifyRequest, DraftRequest, SkillsRequest, TailoringRequest
 
 TOKEN_HEADER = "x-ai-service-token"
 BODY_LIMIT = 750_000
@@ -45,6 +48,7 @@ INVALID = {
     "/classify": f"Send up to {MAX_CLASSIFY_FIELDS} fields with question text only.",
     "/draft": "Send one question (up to 300 characters) and up to 30 short profile facts.",
     "/tailor": "Check that the profile and job description match the documented request format.",
+    "/skills": f"Send the job text (20 to {MAX_SKILLS_TEXT} characters) and an optional title.",
 }
 
 
@@ -64,10 +68,11 @@ def error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": code, "message": message}, status_code=status)
 
 
-def create_app(model: QuestionModel | None = None, answer_graph=None, tailor_graph=None) -> FastAPI:
+def create_app(model: QuestionModel | None = None, answer_graph=None, tailor_graph=None, skills_llm_factory=None) -> FastAPI:
     check_startup()
     app = FastAPI(title="Rezume AI service", docs_url=None, redoc_url=None, openapi_url=None)
     state = {"model": model, "answer_graph": answer_graph, "tailor_graph": tailor_graph}
+    llm_for_skills = skills_llm_factory or create_llm
 
     def get_question_model() -> QuestionModel:
         if state["model"] is None:
@@ -175,6 +180,17 @@ def create_app(model: QuestionModel | None = None, answer_graph=None, tailor_gra
         )
         return {"provider": result.get("provider") or provider_name(), "answer": result.get("answer", ""),
                 "usedFactIds": result.get("used_fact_ids", []), "warnings": result.get("warnings", [])}
+
+    @app.post("/skills")
+    def skills_route(body: SkillsRequest):
+        cached_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        # mock: deterministic local extraction, no LLM. Otherwise the LLM's list is validated against the text.
+        if provider_name() == "mock" and skills_llm_factory is None:
+            return {"skills": extract_skills(body.text, body.title), "source": "local", "cachedAt": cached_at}
+        skills = extract_with_llm(body.text, body.title, llm_for_skills())
+        if skills is None:
+            raise ProviderError("The AI provider returned an invalid response shape.")
+        return {"skills": skills, "source": "llm", "cachedAt": cached_at}
 
     @app.post("/tailor")
     def tailor_route(body: TailoringRequest):

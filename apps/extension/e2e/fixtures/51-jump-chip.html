@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Tidewater Analytics (review chip)</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:520px}input{width:100%;padding:.5rem;box-sizing:border-box;margin-bottom:.8rem}.gap{height:1600px;border-left:3px dotted #ccc;margin:1rem 0}</style></head>
+<body><h2>Data Platform Engineer</h2><form id="f">
+<label for="fn">First name</label><input id="fn" autocomplete="given-name">
+<div class="gap"></div>
+<label for="notice">What is your notice period? *</label><input id="notice" required>
+<fieldset id="shift"><legend>Preferred shift</legend>
+<label><input type="radio" name="shift" id="shift-day" value="day"> Day</label>
+<label><input type="radio" name="shift" id="shift-night" value="night"> Night</label></fieldset>
+<p><button type="submit">Submit application</button></p></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#fn":"firstName","#notice":"answer:notice_period","#shift-day":"skip","#shift-night":"skip"},
+"steps":[
+ {"eval":"(window.scrollTo(0,0), true)"},
+ {"wait":150},
+ {"send":{"type":"RJF_JUMP_CHIP","fieldId":"@#notice","label":"What is your notice period? *","remaining":3},"as":"chip"},
+ {"eval":"document.querySelector('[data-rjf-chip] button').textContent","as":"text1"},
+ {"eval":"document.getElementById('notice').style.outlineStyle","as":"outline1"},
+ {"eval":"document.querySelector('[data-rjf-chip] [data-rjf-check-tag]').textContent","as":"tag"},
+ {"eval":"document.querySelector('[data-rjf-chip]').parentElement === document.documentElement && !document.getElementById('f').querySelector('[data-rjf-chip], [data-rjf-check-tag]')","as":"inOverlay"},
+ {"eval":"document.querySelector('[data-rjf-chip] button').getAttribute('aria-label')","as":"aria"},
+ {"send":{"type":"RJF_PAGE_MOMENT"},"as":"moment"},
+ {"send":{"type":"RJF_CHECK_SUBMISSION"}},
+ {"click":"[data-rjf-chip] button"},
+ {"wait":1000},
+ {"eval":"document.activeElement && document.activeElement.id","as":"focused"},
+ {"eval":"(function(){var r=document.getElementById('notice').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;})()","as":"inView"},
+ {"eval":"document.querySelector('[data-rjf-chip] button').textContent","as":"text2"},
+ {"eval":"(function(){var t=document.querySelector('[data-rjf-check-tag]').getBoundingClientRect();var f=document.getElementById('notice').getBoundingClientRect();return t.width>0&&Math.abs(t.right-f.right)<4&&Math.abs(t.top-(f.top-11))<4;})()","as":"tagPlaced"},
+ {"send":{"type":"RJF_CHECK_SUBMISSION"},"as":"afterClick"},
+ {"send":{"type":"RJF_JUMP_CHIP","fieldId":"@#shift-day","label":"Preferred shift","remaining":1},"as":"chip2"},
+ {"eval":"document.getElementById('notice').style.outline","as":"noticeOutlineAfterMove"},
+ {"eval":"document.getElementById('shift').style.outlineStyle","as":"shiftOutline"},
+ {"eval":"document.querySelectorAll('[data-rjf-chip]').length","as":"layers"},
+ {"eval":"document.querySelector('[data-rjf-chip] button').textContent","as":"text3"},
+ {"click":"[data-rjf-chip] button"},
+ {"wait":1000},
+ {"eval":"document.activeElement && document.activeElement.id","as":"focused2"},
+ {"send":{"type":"RJF_JUMP_CHIP","fieldId":"@@missing","label":"Gone","remaining":2},"as":"missing"},
+ {"eval":"document.querySelectorAll('[data-rjf-chip]').length","as":"layersAfterMissing"},
+ {"eval":"document.getElementById('shift').style.outline","as":"shiftOutlineAfterMissing"},
+ {"send":{"type":"RJF_JUMP_CHIP","fieldId":"@#notice","label":"Notice","remaining":0},"as":"chip3"},
+ {"eval":"document.querySelector('[data-rjf-chip] button').textContent","as":"text4"},
+ {"send":{"type":"RJF_JUMP_CHIP_CLEAR"},"as":"cleared"},
+ {"eval":"document.querySelectorAll('[data-rjf-chip]').length === 0 && document.getElementById('notice').style.outline === ''","as":"gone"}
+],
+"checks":{
+"chip shown":"__rjfSteps.chip.ok === true",
+"chip reads ↓ label · N left (field below the fold, star trimmed)":"__rjfSteps.text1 === '↓ What is your notice period? · 3 left'",
+"field gets an outline":"__rjfSteps.outline1 === 'dashed'",
+"field gets a 'Please check' tag":"__rjfSteps.tag === '? Please check'",
+"chip and tag live in our overlay, not the form":"__rjfSteps.inOverlay === true",
+"chip has an accessible name":"/notice period/.test(__rjfSteps.aria) && /3 left/.test(__rjfSteps.aria)",
+"page reading ignores the chip button":"__rjfSteps.moment.moment.counts.buttons === 1",
+"click focuses the field":"__rjfSteps.focused === 'notice'",
+"click scrolls the field into view":"__rjfSteps.inView === true",
+"arrow follows the field (now in view)":"__rjfSteps.text2 === '→ What is your notice period? · 3 left'",
+"tag sits above the field's right edge":"__rjfSteps.tagPlaced === true",
+"clicking the chip is not a submission":"__rjfSteps.afterClick.submitSeen === false",
+"moving the chip restores the old outline":"__rjfSteps.chip2.ok === true && __rjfSteps.noticeOutlineAfterMove === ''",
+"radio question: its group is outlined":"__rjfSteps.shiftOutline === 'dashed'",
+"only one chip at a time":"__rjfSteps.layers === 1",
+"radio chip focuses the first choice":"__rjfSteps.focused2 === 'shift-day'",
+"unknown field: refused with a reason":"__rjfSteps.missing.ok === false && typeof __rjfSteps.missing.reason === 'string' && __rjfSteps.missing.reason.length > 0",
+"unknown field: chip and outline removed":"__rjfSteps.layersAfterMissing === 0 && __rjfSteps.shiftOutlineAfterMissing === ''",
+"zero left leaves the count out":"__rjfSteps.chip3.ok === true && /^. Notice$/.test(__rjfSteps.text4)",
+"clear removes chip and outline":"__rjfSteps.cleared.ok === true && __rjfSteps.gone === true",
+"never submitted":"window.__submitted !== true"
+},"notes":"v0.12 jump chip (#8): pinned chip, arrow by position, click scrolls and focuses, outline + 'Please check' tag in the overlay, one chip at a time, clear restores the page."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

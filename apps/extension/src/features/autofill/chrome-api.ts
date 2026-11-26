@@ -2,6 +2,7 @@
 import type { FieldCandidate, FieldDescriptor, FieldMappingResponse, ResumeProfile } from "@rezume/contracts";
 import type { FileFieldDescriptor } from "../library/types";
 import { findSavedAnswer as findByMeaning } from "./corrections";
+import { findAnswerWithCountry, type CountryContext } from "./countrySets";
 
 export type FieldKind = "text" | "textarea" | "select" | "radio" | "checkbox" | "combobox";
 
@@ -22,7 +23,12 @@ export interface ScannedField extends FieldDescriptor {
   dateFormat?: string;
   /** Multi-select prompt: fill with "A; B" (or a category path "Job Board > LinkedIn"). */
   multi?: boolean;
+  /** v0.12: meaning from the rules' question synonyms (e.g. "notice_period", "expected_ctc"), set by the page engine. */
+  intent?: string;
 }
+
+/** Rules intents that map to a saved-answer meaning: the canonical question used to look the answer up. */
+const INTENT_QUESTION: Record<string, string> = { notice_period: "What is your notice period?", expected_ctc: "Expected salary" };
 
 /** FillItem `eeoDecline: true` (alias `decline: true`) picks the question's "prefer not to answer" option (voluntary EEO only). */
 export interface DeclineFillItem { fieldId: string; value: string; eeoDecline: true }
@@ -150,9 +156,13 @@ export const MISSING_PREFIX = "Missing from your profile: ";
 
 // ---------- sensitivity ----------
 
-const SENSITIVE = /password|passwd|passcode|\botp\b|one.?time.?(code|password|passcode|pin|token)|verification.?(code|pin|token)|verify.?code|confirmation.?code|auth(entication|orization)?.?code|access.?code|security.?(code|pin)|\b2fa\b|\bmfa\b|two.?(factor|step)|multi.?factor|\bpin\b(?!\s*-?code)|pin.?number|sms.?code|\btotp\b|\bssn\b|social.?security|national.?id|national.?insurance|aadhaa?r|passport|government.?id|tax.?id|credit.?card|card.?number|cvv|payment|bank.?account|routing.?number|iban|\brace\b|ethnic|gender|pronoun|sexual.?orientation|disabilit|veteran|military.?status|religio|date.?of.?birth|birth.?date|\bdob\b|\bage\b|marital|citizenship|visa|work.?(permit|authori[sz]ation)|authori[sz]ed to work|legally (authori[sz]ed|eligible)|sponsor(ship)?|criminal|convict|felony|background.?check|demographic|self.?identif|consent|captcha|recaptcha|hcaptcha|i (agree|accept|acknowledge|certify|confirm)|agree to|terms.?(and|&).?conditions|privacy.?policy|salary.?history|current.?(salary|compensation)|previous.?(salary|compensation)/i;
+const SENSITIVE = /password|passwd|passcode|\botp\b|one.?time.?(code|password|passcode|pin|token)|verification.?(code|pin|token)|verify.?code|confirmation.?code|auth(entication|orization)?.?code|access.?code|security.?(code|pin)|\b2fa\b|\bmfa\b|two.?(factor|step)|multi.?factor|\bpin\b(?!\s*-?code)|pin.?number|sms.?code|\btotp\b|\bssn\b|social.?security|national.?id|national.?insurance|aadhaa?r|\bpan\b.?(card|number|no\b|num\b|#|details|id\b)|^\W*pan\W*$|permanent account number|\buan\b|universal account number|\bifsc\b|passport|government.?id|tax.?id|credit.?card|card.?number|cvv|payment|bank.?account|routing.?number|iban|\brace\b|ethnic|gender|pronoun|sexual.?orientation|disabilit|veteran|military.?status|religio|date.?of.?birth|birth.?date|\bdob\b|\bage\b|marital|citizenship|visa|work.?(permit|authori[sz]ation)|authori[sz]ed to work|legally (authori[sz]ed|eligible)|sponsor(ship)?|criminal|convict|felony|background.?check|demographic|self.?identif|consent|captcha|recaptcha|hcaptcha|i (agree|accept|acknowledge|certify|confirm)|agree to|terms.?(and|&).?conditions|privacy.?policy|salary.?history|(current|previous|present|last).?((annual|fixed|gross|total|monthly)\s+)?(salary|compensation|ctc|package)|\bcctc\b/i;
+
+/** A question that is only "PAN" (India's tax id), however the field is named. */
+const BARE_PAN = /^\W*pan\W*$/i;
 
 export function isSensitiveField(field: FieldDescriptor & { question?: string }): boolean {
+  if (BARE_PAN.test(field.question || field.label || "")) return true;
   return SENSITIVE.test([field.label, field.question, field.name, field.id, field.placeholder, field.autocomplete, field.inputType].filter(Boolean).join(" "));
 }
 
@@ -178,7 +188,8 @@ const RULES: Rule[] = [
   { key: "streetAddress", text: /street|address line|^address\b|mailing address|home address/i, attr: /street|address.?line|addr1/i, autocomplete: ["street-address", "address-line1"], not: /e-?mail|web|url|ip address/i },
   { key: "location", text: /\blocation\b|where are you (currently )?(located|based)|current (city|location)|based in|place of residence|city\s*(,|\/|&|and)\s*(state|province|country|region)/i, attr: /location/i, not: /preferred|desired|willing|relocat|job location|office/i },
   { key: "headline", text: /headline|professional title|tagline/i, attr: /headline/i },
-  { key: "yearsExperience", text: /years? of (professional |relevant |total |work |industry )?experience|total experience|experience level|level of experience|experience \(?in years\)?|\byoe\b|how many years/i, attr: /years?.?(of.?)?exp|\byoe\b|total.?exp/i },
+  // "Total experience (months)" (Keka / Darwinbox split years + months) is not a years field.
+  { key: "yearsExperience", text: /years? of (professional |relevant |total |work |industry )?experience|total experience|experience level|level of experience|experience \(?in years\)?|\byoe\b|how many years/i, attr: /years?.?(of.?)?exp|\byoe\b|total.?exp/i, not: /\bmonths?\b/i },
   { key: "currentTitle", text: /(current|present|most recent|latest)\s*(job\s*)?(title|position|role|designation)|^\s*job title|^\s*title\s*\*?$|^\s*position\s*\*?$|designation/i, attr: /current.?title|job.?title|designation/i, autocomplete: ["organization-title"], not: /company|employer|desired|applying|looking for/i },
   { key: "currentEmployer", text: /(current|present|most recent|latest)\s*(company|employer|organi[sz]ation)|(which|what) (company|organi[sz]ation|employer) (do|are) you (currently )?(work|working)|where do you (currently )?work|currently work(ing)? (for|at)|^\s*(company|employer)( name)?\s*\*?$|organi[sz]ation name/i, attr: /current.?(company|employer)|company.?name|employer/i, autocomplete: ["organization"], kinds: ["text", "combobox", "select"], not: /why|website|address|size|industry/i },
   { key: "school", text: /\bschool\b|universit|college|institution|alma mater/i, attr: /school|university|college|institution/i, not: /high school (diploma|graduate)|graduat(ed|ion)? (from )?high|degree|major|field|gpa|year/i },
@@ -353,14 +364,17 @@ export function questionSimilarity(a: string, b: string): number {
   return shared / Math.min(A.size, B.size) * (shared / Math.max(A.size, B.size)) ** 0.25;
 }
 
-/** Best saved answer by meaning (see corrections.ts); 0.6 keeps lower-scored matches as unticked suggestions. */
-export function findSavedAnswer(question: string, answers: SavedAnswer[]): { answer: SavedAnswer; score: number } | undefined {
-  return findByMeaning(answers, question, 0.6);
+/**
+ * Best saved answer by meaning (see corrections.ts); 0.6 keeps lower-scored matches as unticked suggestions.
+ * With a country context (countrySets.ts), the user's answer for the job's country wins over a generic one.
+ */
+export function findSavedAnswer(question: string, answers: SavedAnswer[], country?: CountryContext): { answer: SavedAnswer; score: number } | undefined {
+  return country ? findAnswerWithCountry(answers, question, country, 0.6) : findByMeaning(answers, question, 0.6);
 }
 
 // ---------- mapping ----------
 
-export function mapFields(fields: ScannedField[], profile: ResumeProfile, answers: SavedAnswer[] = []): FieldMappingResponse & { candidates: AutofillCandidate[] } {
+export function mapFields(fields: ScannedField[], profile: ResumeProfile, answers: SavedAnswer[] = [], country?: CountryContext): FieldMappingResponse & { candidates: AutofillCandidate[] } {
   const values = flattenProfile(profile);
   const missing = new Map<string, string>();
   const noOption = new Map<string, string>();
@@ -395,9 +409,12 @@ export function mapFields(fields: ScannedField[], profile: ResumeProfile, answer
     }
 
     // Not a profile fact: try the user's saved answers.
-    const saved = question ? findSavedAnswer(question, answers) : undefined;
+    const viaIntent = field.intent && INTENT_QUESTION[field.intent] ? INTENT_QUESTION[field.intent] : undefined;
+    const saved = (question ? findSavedAnswer(question, answers, country) : undefined) ?? (viaIntent ? findSavedAnswer(viaIntent, answers, country) : undefined);
     if (saved) {
       let value = saved.answer.answer;
+      // A date picker ("Pick date…", dd/mm/yyyy) takes a date, not free text such as a notice period ("30 days").
+      if (expectsDate(field) && !looksLikeDate(value)) { noOption.set(field.id, `saved answer “${value.slice(0, 40)}” (this field wants a date)`); continue; }
       if (CHOICE_KINDS.includes(kind) && field.options?.length) {
         const option = matchOption(field.options, value);
         if (!option) { noOption.set(field.id, `saved answer “${value.slice(0, 40)}”`); continue; }
@@ -425,6 +442,18 @@ export function mapFields(fields: ScannedField[], profile: ResumeProfile, answer
         : "No confident match to a profile fact",
     })),
   };
+}
+
+const DATE_HINT = /\b(pick|select|choose|enter) (a )?date\b|\b(dd|mm)\s*[/.-]\s*(mm|dd)\b|\byyyy\b|\bmm\s*\/\s*yy/i;
+/** The field asks for a calendar date (native date input, segmented date, or a date-picker placeholder). */
+export function expectsDate(field: Pick<ScannedField, "inputType" | "dateFormat" | "placeholder">): boolean {
+  return field.inputType === "date" || field.inputType === "datetime-local" || field.inputType === "month" || Boolean(field.dateFormat) || DATE_HINT.test(field.placeholder ?? "");
+}
+const MONTHS = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(st|nd|rd|th)?,?\s+\d{4}\b|\b\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?,?\s+\d{4}\b/i;
+/** A value that is itself a date ("2027-01-15", "15/01/2027", "Jan 15, 2027"); "30 days" or "Immediately" is not. */
+export function looksLikeDate(value: string): boolean {
+  const v = value.trim();
+  return /^\d{4}-\d{2}(-\d{2})?$/.test(v) || /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(v) || /^\d{1,2}[/.-]\d{4}$/.test(v) || MONTHS.test(v);
 }
 
 export function fieldLabel(field: ScannedField): string {

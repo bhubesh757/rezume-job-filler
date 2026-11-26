@@ -5,10 +5,15 @@ import type { AnswerSource } from "./contracts";
 import type { SavedAnswer } from "./chrome-api";
 
 /** Government IDs, passports, payment/bank, one-time codes, passwords, demographics, legal and consent questions. */
-const SENSITIVE = /password|passwd|passcode|\botp\b|one.?time.?(code|password|passcode|pin|token)|verification.?(code|pin|token)|verify.?code|confirmation.?code|auth(entication|orization)?.?code|access.?code|security.?(code|pin|question)|\b2fa\b|\bmfa\b|two.?(factor|step)|multi.?factor|\bpin\b(?!\s*-?code)|pin.?number|sms.?code|\btotp\b|\bssn\b|social.?security|national.?id|national.?insurance|aadhaa?r|\bpan\b.?(card|number)|passport|government.?id|tax.?id|driv(er|ing).?licen[cs]e|credit.?card|debit.?card|card.?number|\bcvv\b|\bcvc\b|expiry|payment|bank.?(account|details|name)|account.?number|routing.?number|sort.?code|\biban\b|swift|\brace\b|ethnic|gender|pronoun|sexual.?orientation|disabilit|veteran|military.?status|religio|date.?of.?birth|birth.?date|\bdob\b|\bage\b|marital|citizenship|visa|work.?(permit|authori[sz]ation)|authori[sz]ed to work|legally (authori[sz]ed|eligible)|sponsor(ship)?|criminal|convict|felony|background.?check|demographic|self.?identif|consent|captcha|i (agree|accept|acknowledge|certify|confirm)|agree to|terms.?(and|&).?conditions|privacy.?policy|salary.?history|current.?(salary|compensation)|previous.?(salary|compensation)/i;
+const SENSITIVE = /password|passwd|passcode|\botp\b|one.?time.?(code|password|passcode|pin|token)|verification.?(code|pin|token)|verify.?code|confirmation.?code|auth(entication|orization)?.?code|access.?code|security.?(code|pin|question)|\b2fa\b|\bmfa\b|two.?(factor|step)|multi.?factor|\bpin\b(?!\s*-?code)|pin.?number|sms.?code|\btotp\b|\bssn\b|social.?security|national.?id|national.?insurance|aadhaa?r|\bpan\b.?(card|number|no\b|num\b|#|details|id\b)|^\W*pan\W*$|permanent account number|\buan\b|\bepf\b|\besic\b|\bifsc\b|passport|government.?id|tax.?id|driv(er|ing).?licen[cs]e|credit.?card|debit.?card|card.?number|\bcvv\b|\bcvc\b|expiry|payment|bank.?(account|details|name)|account.?number|routing.?number|sort.?code|\biban\b|swift|\brace\b|ethnic|gender|pronoun|sexual.?orientation|disabilit|veteran|military.?status|religio|date.?of.?birth|birth.?date|\bdob\b|\bage\b|marital|citizenship|visa|work.?(permit|authori[sz]ation)|authori[sz]ed to work|legally (authori[sz]ed|eligible)|sponsor(ship)?|criminal|convict|felony|background.?check|demographic|self.?identif|consent|captcha|i (agree|accept|acknowledge|certify|confirm)|agree to|terms.?(and|&).?conditions|privacy.?policy|salary.?history|current.?(annual.?|fixed.?|yearly.?)?(salary|compensation|ctc|package)|\bcctc\b|previous.?(salary|compensation)/i;
 
+/** Pay questions other than an expected/desired figure ("CTC", "Total CTC", "Salary (current)", "Last drawn"): on
+ * Indian forms a bare "CTC" means current CTC. Never filled from profile, never learned. */
+const PAY_WORDS = /\b(ctc|salary|salaries|compensation|package|remuneration|emoluments)\b|\bcctc\b|last.?drawn/i;
+const EXPECTED_PAY = /expect|\bectc\b|desired|expectation|target|asking|preferred|anticipated|range for (this|the) (role|position)/i;
+const currentPay = (t: string): boolean => PAY_WORDS.test(t) && !EXPECTED_PAY.test(t);
 export function isSensitiveQuestion(question: string): boolean {
-  return SENSITIVE.test(question ?? "");
+  return SENSITIVE.test(question ?? "") || currentPay(question ?? "");
 }
 
 const STOP = new Set(["the", "a", "an", "and", "or", "of", "to", "for", "in", "on", "at", "is", "are", "be", "you", "your", "we", "our", "us", "do", "does", "did", "what", "which", "how", "please", "this", "that", "with", "have", "has", "will", "would", "can", "could", "if", "any", "about", "from", "as", "by", "it", "its", "here", "there", "many", "much", "my", "me", "i", "enter", "provide", "tell", "give", "kindly", "role", "position", "job", "company"]);
@@ -23,7 +28,7 @@ const PHRASES: Array<[RegExp, string]> = [
   [/\bpost(al)?\s*code\b|\bzip(\s*code)?\b/g, "postcode"],
   [/\blinked\s*-?\s*in(\s+(profile|url))?\b/g, "linkedin"],
   [/\bgit\s*hub(\s+(profile|url))?\b/g, "github"],
-  [/\b(salary|compensation|pay|ctc)\s+expectations?\b|\bexpected\s+(salary|compensation|pay|ctc)\b|\bdesired\s+(salary|pay|compensation)\b/g, "salary expected"],
+  [/\b(salary|compensation|pay|ctc)\s+expectations?\b|\bexpected\s+(annual\s+|yearly\s+)?(salary|compensation|pay|ctc)\b|\bectc\b|\bdesired\s+(salary|pay|compensation)\b/g, "salary expected"],
   [/\bwilling\s+to\s+relocate\b|\brelocation\b|\brelocate\b/g, "relocate"],
   [/\bhear(d)?\s+about\b/g, "heard"],
 ];
@@ -42,7 +47,7 @@ export function meaningKey(question: string): string {
 const INTENTS: Array<[string, RegExp]> = [
   ["heard_about", /hear about|heard about|find (this|the|our) (job|role|position|posting|opening|opportunity)|learn(ed)? about (this|the|us)|how did you (find|discover|come across)|\b(referral|application|applicant|candidate|recruitment|hiring|job|lead)\s+source\b|\bsource of (your )?(application|referral|hire|candidate|lead)\b|^\W*source\W*$|where did you (see|find)/i],
   ["notice_period", /notice period|when can you (start|join)|earliest (start|joining)|available to (start|join)|joining (date|time)|availability to start|how soon can you/i],
-  ["expected_salary", /expected (salary|compensation|pay|ctc)|salary expectation|desired (salary|pay|compensation)|compensation expectation|expected ctc/i],
+  ["expected_salary", /expected (annual |yearly )?(salary|compensation|pay|ctc)|\bectc\b|salary expectation|desired (salary|pay|compensation)|compensation expectation|expected ctc/i],
   ["relocate", /relocat/i],
   ["why_company", /why (do you want|are you interested|would you like|this (company|role)|us\b|join)|what (excites|interests|attracts|draws) you|motivat(es|ion) .*(apply|join|role)/i],
   ["cover_letter", /cover letter|letter of motivation|motivation letter/i],
@@ -52,7 +57,7 @@ const INTENTS: Array<[string, RegExp]> = [
 const intentOf = (q: string) => INTENTS.find(([, re]) => re.test(q))?.[0];
 
 /** Similarity of two questions by meaning, 0..1. */
-function meaningScore(a: string, b: string): number {
+export function meaningScore(a: string, b: string): number {
   const ka = meaningKey(a);
   const kb = meaningKey(b);
   if (ka && ka === kb) return 1;

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Larchmont Health (reduced motion)</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:520px}input{width:100%;padding:.5rem;box-sizing:border-box;margin-bottom:.8rem}.gap{height:1800px}</style></head>
+<body><h2>Clinical Systems Engineer</h2><form id="f">
+<label for="em">Email</label><input id="em" type="email">
+<div class="gap"></div>
+<label for="hours">Hours you can work per week</label><input id="hours">
+<p><button type="submit">Submit application</button></p></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#em":"email","#hours":"skip"},
+"steps":[
+ {"wait":60},
+ {"eval":"document.querySelector('[data-rjf-guide]') === null","as":"guideGone"},
+ {"eval":"(window.scrollTo(0,0), true)"},
+ {"wait":100},
+ {"send":{"type":"RJF_JUMP_CHIP","fieldId":"@#hours","label":"Hours you can work per week","remaining":1},"as":"chip"},
+ {"eval":"document.querySelector('[data-rjf-chip] button').style.transition","as":"transition"},
+ {"click":"[data-rjf-chip] button"},
+ {"wait":40},
+ {"eval":"document.activeElement && document.activeElement.id","as":"focused"},
+ {"eval":"(function(){var r=document.getElementById('hours').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;})()","as":"inView"},
+ {"send":{"type":"RJF_JUMP_CHIP_CLEAR"}}
+],
+"checks":{
+"page asks for reduced motion":"matchMedia('(prefers-reduced-motion: reduce)').matches === true",
+"guide leaves at once after the fill":"__rjfSteps.guideGone === true",
+"chip shown":"__rjfSteps.chip.ok === true",
+"chip does not animate":"__rjfSteps.transition === 'none' || __rjfSteps.transition === 'none 0s ease 0s'",
+"jump is instant: focused within 40 ms":"__rjfSteps.focused === 'hours'",
+"jump is instant: already in view":"__rjfSteps.inView === true",
+"never submitted":"window.__submitted !== true"
+},"notes":"prefers-reduced-motion (run.mjs emulates it for *reduced-motion* fixtures): no smooth scroll, no animation, focus without delay."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

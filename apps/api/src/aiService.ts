@@ -8,9 +8,10 @@ import type { TailoringRequest, TailoringResponse, TailoringSuggestion } from "@
 import { sanitizeMappings, type ClassifyRequest } from "./autofill/classify.js";
 import { scrubContact, type DraftRequest } from "./autofill/draft.js";
 import { revalidateSuggestions } from "./tailoring/service.js";
+import { validateSkills } from "@rezume/analysis/skills";
 
 export const AI_SERVICE_HEADER = "x-ai-service-token";
-export const AI_SERVICE_TIMEOUTS = { classify: 15_000, draft: 30_000, tailor: 50_000, health: 3_000, check: 20_000 } as const;
+export const AI_SERVICE_TIMEOUTS = { classify: 15_000, draft: 30_000, tailor: 50_000, health: 3_000, check: 20_000, skills: 25_000 } as const;
 
 export interface AiServiceConfig { url: string; token: string }
 export interface Forwarded { status: number; body: Record<string, unknown> }
@@ -102,6 +103,23 @@ export async function forwardTailor(config: AiServiceConfig, request: TailoringR
     limitations.push("One or more suggestions failed provenance checks and must not be accepted as-is.");
   }
   return { status: 200, body: { requestId: typeof data.requestId === "string" ? data.requestId : crypto.randomUUID(), suggestions, limitations } };
+}
+
+/** /api/jobs/skills → POST /skills. The answer is validated again here: only skills written in the job text survive. */
+export async function forwardJobSkills(config: AiServiceConfig, request: { text: string; title?: string }): Promise<Forwarded> {
+  const unavailable = "Skill extraction by AI is unavailable right now. The extension falls back to its local list.";
+  const result = await call(config, "POST", "/skills", request, AI_SERVICE_TIMEOUTS.skills);
+  if (!result || result.status !== 200 || !isRecord(result.json)) return mapError(result, unavailable);
+  const data = result.json;
+  if (!Array.isArray(data.skills)) return mapError(undefined, unavailable);
+  return {
+    status: 200,
+    body: {
+      skills: validateSkills(`${request.title ?? ""}\n${request.text}`, data.skills),
+      source: data.source === "llm" ? "llm" : "local",
+      cachedAt: new Date().toISOString(),
+    },
+  };
 }
 
 /** Provider fields for /api/health, read from the AI service's /health (no auth needed there). */

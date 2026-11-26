@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Apply - Quillon Maps (badges)</title>
+<style>body{font:15px sans-serif;margin:2rem auto;max-width:520px}input,textarea{width:100%;padding:.5rem;box-sizing:border-box;margin-bottom:.8rem}</style></head>
+<body><h2>Mapping Platform Engineer</h2><form id="f">
+<label for="fn">First name</label><input id="fn" autocomplete="given-name">
+<label for="ln">Last name</label><input id="ln" autocomplete="family-name">
+<label for="em">Email</label><input id="em" type="email">
+<label for="ph">Phone</label><input id="ph" type="tel">
+<label for="city">City</label><input id="city">
+<label for="tool">Favourite map projection</label><input id="tool">
+<label for="why">Why do you want to work here?</label><textarea id="why" rows="3"></textarea>
+<label for="extra">Anything else we should know</label><input id="extra">
+<p><button type="submit">Submit application</button></p></form>
+<script type="application/json" id="rjf-expected">{"fields":{"#fn":"firstName","#ln":"lastName","#em":"email","#ph":"phone","#city":"city","#tool":"skip","#why":"answer:why_company","#extra":"skip"},
+"steps":[
+ {"eval":"document.getElementById('f').innerHTML","as":"formBefore"},
+ {"send":{"type":"RJF_MARK_FIELDS","fields":[
+   {"fieldId":"@#fn","kind":"filled","source":"profile","confidence":0.97},
+   {"fieldId":"@#ln","kind":"filled","source":"answer"},
+   {"fieldId":"@#em","kind":"filled","source":"ai","confidence":0.7},
+   {"fieldId":"@#ph","kind":"filled","source":"wizard"},
+   {"fieldId":"@#city","kind":"needs"},
+   {"fieldId":"@#tool","kind":"check"},
+   {"fieldId":"@#why","kind":"required"},
+   {"fieldId":"@#extra","kind":"done","source":"user"},
+   {"fieldId":"@@missing","kind":"filled"},
+   {"fieldId":"@#ph","kind":"bogus"}]},"as":"mark"},
+ {"wait":120},
+ {"eval":"document.getElementById('f').innerHTML","as":"formAfter"},
+ {"eval":"Array.from(document.querySelectorAll('[data-rjf-badges] span')).map(function(s){return s.dataset.kind+'|'+(s.dataset.source||'')+'|'+s.textContent})","as":"texts"},
+ {"eval":"(function(){var b={};document.querySelectorAll('[data-rjf-badges] span').forEach(function(s){if(!s.dataset.source||s.dataset.kind!=='filled')b[s.dataset.kind]=s.style.background;});return b;})()","as":"bg"},
+ {"eval":"(function(){var t=document.querySelector('[data-rjf-badges] span[data-field=\"'+__rjfId('#city')+'\"]').getBoundingClientRect();var f=document.getElementById('city').getBoundingClientRect();return Math.abs(t.right-f.right)<4&&Math.abs(t.top-(f.top-11))<4;})()","as":"placed"},
+ {"eval":"document.querySelector('[data-rjf-badges] span[data-field=\"'+__rjfId('#em')+'\"]').style.borderStyle","as":"aiBorder"},
+ {"eval":"(function(){var t=document.querySelector('[data-rjf-badges] span[data-field=\"'+__rjfId('#ph')+'\"]');return t?t.dataset.kind+'|'+(t.dataset.source||''):'none';})()","as":"ph"},
+ {"send":{"type":"RJF_MARK_FIELDS","fields":[]},"as":"empty"},
+ {"eval":"!!document.querySelector('[data-rjf-badges]')","as":"layerAfterEmpty"},
+ {"send":{"type":"RJF_MARK_FIELDS","fields":[{"fieldId":"@#fn","kind":"filled"}]},"as":"v011"},
+ {"eval":"document.querySelector('[data-rjf-badges]').textContent","as":"v011Text"},
+ {"send":{"type":"RJF_CLEAR_HIGHLIGHTS"}},
+ {"eval":"!!document.querySelector('[data-rjf-badges]')","as":"layerAfterClear"}
+],
+"checks":{
+"mark responds with the number of badges shown":"__rjfSteps.mark.ok === true && __rjfSteps.mark.shown === 8",
+"one element per valid badge (unknown id, bad kind dropped)":"__rjfSteps.texts.length === 8",
+"filled · profile reads 'From your profile'":"__rjfSteps.texts.indexOf('filled|profile|✓ From your profile') >= 0",
+"filled · answer reads 'Your saved answer'":"__rjfSteps.texts.indexOf('filled|answer|✓ Your saved answer') >= 0",
+"filled · ai reads 'Suggested · check'":"__rjfSteps.texts.indexOf('filled|ai|✦ Suggested · check') >= 0",
+"filled without a (known) source reads 'Filled for you'":"__rjfSteps.texts.indexOf('filled||✓ Filled for you') >= 0",
+"v0.11 needs reads 'Needs you'":"__rjfSteps.texts.indexOf('needs||● Needs you') >= 0",
+"check reads 'Please check'":"__rjfSteps.texts.indexOf('check||? Please check') >= 0",
+"required reads 'Required · needs you'":"__rjfSteps.texts.indexOf('required||! Required · needs you') >= 0",
+"done · user reads 'Confirmed'":"__rjfSteps.texts.indexOf('done|user|✔ Confirmed') >= 0",
+"a later mark with an unknown kind does not drop the valid one":"__rjfSteps.ph.indexOf('filled|') === 0",
+"an unknown source is ignored":"__rjfSteps.ph === 'filled|'",
+"each kind has its own colours":"new Set([__rjfSteps.bg.filled,__rjfSteps.bg.needs,__rjfSteps.bg.check,__rjfSteps.bg.required,__rjfSteps.bg.done]).size === 5 && !!__rjfSteps.bg.needs",
+"unsure AI fill has a dashed edge":"__rjfSteps.aiBorder === 'dashed'",
+"badge sits just above its field's right edge":"__rjfSteps.placed === true",
+"badges never touch the site's form DOM":"__rjfSteps.formBefore === __rjfSteps.formAfter",
+"empty payload removes the badge layer":"__rjfSteps.empty.ok === true && __rjfSteps.empty.shown === 0 && __rjfSteps.layerAfterEmpty === false",
+"v0.11 payload still works":"__rjfSteps.v011.shown === 1 && __rjfSteps.v011Text === '✓ Filled for you'",
+"clear highlights also clears badges":"__rjfSteps.layerAfterClear === false",
+"never submitted":"window.__submitted !== true"
+},"notes":"v0.12 badges (#7): FieldMark kinds × sources, v0.11 payloads, unknown ids / kinds / sources dropped, one overlay element per badge, no change to the site's DOM."}</script>
+<script>document.querySelector("form").addEventListener("submit",function(e){e.preventDefault();window.__submitted=true;});</script></body></html>

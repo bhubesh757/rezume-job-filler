@@ -139,7 +139,7 @@ function describe(r: any): string {
   const fills: string[] = [];
   const fillResults = new Map<string, any>();
   for (const c of mapping.candidates.filter((c) => !prefilled.has(c.fieldId))) {
-    const r = await call({ type: "RJF_FILL_FIELDS", fields: [{ fieldId: c.fieldId, value: c.value }], final: false });
+    const r = await call({ type: "RJF_FILL_FIELDS", fields: [{ fieldId: c.fieldId, value: c.value, source: c.source }], final: false });
     fillResults.set(c.fieldId, r.results?.[0]);
     fills.push(`${c.label.slice(0, 40)} <- ${JSON.stringify(c.value.slice(0, 40))} [${c.source}] ${r.results?.[0]?.ok ? "ok" : "FAILED: " + r.results?.[0]?.reason}`);
   }
@@ -272,6 +272,30 @@ function describe(r: any): string {
     } else {
       rows.push({ sel: "openApply", expect: "refused", want: `ok:false with a reason${spec.alreadyOpen ? " (alreadyOpen)" : ""}, nothing clicked`, got: res ? `ok:${res.ok}${res.alreadyOpen ? " alreadyOpen" : ""}${res.reason ? ` reason=${JSON.stringify(res.reason)}` : ""} clicks=${JSON.stringify(clicks)}` : "no response",
         pass: res?.ok === false && typeof res.reason === "string" && res.reason.trim().length > 0 && clicks.length === 0 && (!spec.alreadyOpen || res.alreadyOpen === true) });
+    }
+  }
+
+  // ---------- v0.12 overlay steps (contracts.ts in features/journey): send messages, act as the user, wait ----------
+  // Each step: {"send": {...message}, "as": "name"} | {"user": {"<sel>": "value"}} | {"click": "<sel>"} | {"wait": ms}
+  //            | {"eval": "<JS expression>", "as": "name"}. In a sent message, any string "@<selector>" becomes that
+  //            field's scanned id ("@@missing" stays an unknown id). Results land on window.__rjfSteps[name].
+  (window as any).__rjfId = (sel: string) => fieldIdFor(sel, scan.fields) ?? fileFieldIdFor(sel, scan.fileFields);
+  const steps = (window as any).__rjfSteps = {} as Record<string, unknown>;
+  const withIds = (v: unknown): unknown => typeof v === "string" && v.startsWith("@") && !v.startsWith("@@") ? ((window as any).__rjfId(v.slice(1)) ?? `unscanned:${v}`)
+    : Array.isArray(v) ? v.map(withIds) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withIds(x)])) : v;
+  for (const step of (expected.steps ?? []) as Array<Record<string, any>>) {
+    if (step.send) {
+      const res = await callOrTimeout(withIds(step.send) as Record<string, unknown>, 8000);
+      fills.push(`step ${step.send.type}: ${res === undefined ? "no response" : JSON.stringify(res).slice(0, 200)}`);
+      if (step.as) steps[step.as] = res ?? "no response";
+    } else if (step.user) {
+      for (const [sel, value] of Object.entries(step.user as Record<string, string>)) setAsUser(resolve(sel), value);
+    } else if (step.click) {
+      (resolve(step.click) as HTMLElement | null)?.click();
+    } else if (typeof step.wait === "number") {
+      await sleep(step.wait);
+    } else if (step.eval) {
+      try { steps[step.as ?? step.eval] = new Function(`return (${step.eval});`)(); } catch (error) { steps[step.as ?? step.eval] = `threw: ${error instanceof Error ? error.message : error}`; }
     }
   }
 

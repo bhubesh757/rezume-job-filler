@@ -13,7 +13,7 @@ body{min-width:0}
   .app-layout{display:flex;flex-direction:column;min-height:0}
   .sidebar{display:contents}
   .side-label{display:none}
-  .main-nav{order:0;position:sticky;top:64px;z-index:4;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px 8px;background:#fff;border-bottom:1px solid var(--line)}
+  .main-nav{order:0;position:sticky;top:64px;z-index:4;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px 8px;background:#fff;border-bottom:1px solid var(--line)}
   .nav-item,.nav-item:not(.active){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:48px;padding:0 2px;font-size:11px;line-height:1.2;text-align:center}
   .nav-item.active{font-size:11px}
   .nav-index{font-size:9px}
@@ -27,3 +27,10 @@ body{min-width:0}
   .main-nav{top:56px}
   .page-head h1{font-size:21px}
 }
+
+/* v0.12 journey-first panel: the application journey is its own view; Home holds the tools. */
+.view-toggle{border:1px solid #d6e4dc;background:#fff;color:#245f4d;border-radius:16px;height:30px;padding:0 12px;font-size:12px;font-weight:700;white-space:nowrap}
+.view-toggle:hover{background:#f1f8f4}.view-toggle.is-apply{background:var(--green);border-color:var(--green);color:#fff}
+.workspace.is-journey .app-layout{grid-template-columns:minmax(0,1fr)}
+.workspace.is-journey .content-area{padding-top:18px}
+[hidden]{display:none!important}

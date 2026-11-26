@@ -3,7 +3,7 @@ import { useState } from "react";
 import { FIT_LABEL, type JobFit } from "./jobFit";
 import { applicationStats, applicationsToCsv, NOTES_MAX, OUTCOME_LABEL, type ApplicationOutcome, type ApplicationRecord } from "./tracker";
 
-export interface PageJob { title: string; company: string; url: string; description: string }
+export interface PageJob { title: string; company: string; url: string; description: string; /** From portal captures (JobCapture) when the page gives one. */ location?: string }
 
 export function JobCard({ job, fit, busy, onRead, onUseForTailoring }: {
   job?: PageJob; fit?: JobFit; busy: boolean; onRead(): void; onUseForTailoring?(): void;
@@ -127,7 +127,7 @@ export function ApplicationsSummary({ list, onRemove, onOutcome, onNotes }: {
     : filter === "awaiting" ? a.status === "submitted" && !a.outcome
     : a.status === "submitted" && a.outcome && a.outcome !== "no_response");
   return (
-    <details className="journey-apps">
+    <details className="journey-apps" id="rjf-applications">
       <summary><strong>{stats.inProgress} in progress</strong> · {stats.sent} sent{stats.heardBack ? ` · ${stats.heardBack} heard back` : ""}{stats.interviewing ? ` · ${stats.interviewing} interviewing` : ""}</summary>
       <div className="journey-apps__bar">
         <label>Show <select value={filter} onChange={(e) => setFilter(e.currentTarget.value as typeof filter)}>

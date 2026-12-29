@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fabrikam Labs - Platform Engineer</title>
+<meta property="og:title" content="Fabrikam Labs - Platform Engineer">
+<link rel="stylesheet" href="../_shared/base.css">
+<style>
+  .application-question { list-style: none; margin: 12px 0; }
+  .application-label { font-weight: 600; } .required { color: #b91c1c; margin-left: 2px; }
+  .application-form ul { padding: 0; }
+  .error-message { display: block; }
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"JobPosting","title":"Platform Engineer",
+ "hiringOrganization":{"@type":"Organization","name":"Fabrikam Labs"},
+ "jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Pune","addressCountry":"IN"}},
+ "description":"Run our internal developer platform on Kubernetes. Go, Python, Terraform."}
+</script>
+<script src="../_shared/mock-ats.js"></script>
+</head>
+<body>
+<div class="synthetic-banner" role="note">Synthetic test form - not a real company</div>
+<div class="content-wrapper application-page wrap">
+  <div class="posting-headline">
+    <h2>Platform Engineer</h2>
+    <div class="posting-categories">
+      <div class="sort-by-time posting-category location">Pune, India</div>
+      <div class="sort-by-team posting-category department">Engineering - Infrastructure</div>
+    </div>
+  </div>
+  <div class="section-wrapper page-full-width" id="application-section">
+   <form id="application-form" class="application-form" action="" method="POST" enctype="multipart/form-data" novalidate>
+    <input type="hidden" name="accountId" value="synthetic-account">
+    <div class="section application-form page-centered">
+      <h4>Submit your application</h4>
+      <ul>
+        <li class="application-question resume">
+          <label>
+            <div class="application-label">Resume/CV<span class="required">&#10033;</span></div>
+            <div class="application-field file-input">
+              <input type="file" id="resume-upload-input" name="resume" data-qa="input-resume" required>
+              <span class="filename" id="resume-upload-filename"></span>
+            </div>
+          </label>
+        </li>
+        <li class="application-question">
+          <label>
+            <div class="application-label">Full name<span class="required">&#10033;</span></div>
+            <div class="application-field"><input type="text" name="name" data-qa="name-input" required></div>
+          </label>
+        </li>
+        <li class="application-question">
+          <label>
+            <div class="application-label">Email<span class="required">&#10033;</span></div>
+            <div class="application-field"><input type="email" name="email" data-qa="email-input" required>
+              <span class="error-message" id="email-error"></span></div>
+          </label>
+        </li>
+        <li class="application-question">
+          <label>
+            <div class="application-label">Phone</div>
+            <div class="application-field"><input type="text" name="phone" data-qa="phone-input"></div>
+          </label>
+        </li>
+        <li class="application-question">
+          <label>
+            <div class="application-label">Current location</div>
+            <div class="application-field"><input type="text" name="location" id="location-input" data-qa="location-input"></div>
+          </label>
+        </li>
+        <li class="application-question">
+          <label>
+            <div class="application-label">Current company</div>
+            <div class="application-field"><input type="text" name="org" data-qa="org-input"></div>
+          </label>
+        </li>
+      </ul>
+    </div>
+    <div class="section application-form page-centered">
+      <h4>Links</h4>
+      <ul>
+        <li class="application-question"><label><div class="application-label">LinkedIn URL</div>
+          <div class="application-field"><input type="text" name="urls[LinkedIn]"></div></label></li>
+        <li class="application-question"><label><div class="application-label">GitHub URL</div>
+          <div class="application-field"><input type="text" name="urls[GitHub]"></div></label></li>
+        <li class="application-question"><label><div class="application-label">Portfolio URL</div>
+          <div class="application-field"><input type="text" name="urls[Portfolio]"></div></label></li>
+        <li class="application-question"><label><div class="application-label">Other website</div>
+          <div class="application-field"><input type="text" name="urls[Other]"></div></label></li>
+      </ul>
+    </div>
+    <div class="section application-form page-centered">
+      <h4>Additional information</h4>
+      <div class="application-additional">
+        <textarea name="comments" id="additional-information" rows="6"
+          placeholder="Add a cover letter or anything else you want to share."></textarea>
+      </div>
+    </div>
+    <div class="section page-centered" id="captcha_slot"></div>
+    <div class="section page-centered">
+      <div class="af-submit-error err" role="alert"></div>
+      <button type="submit" class="postings-btn template-btn-submit" id="btn-submit" data-qa="btn-submit">Submit application</button>
+    </div>
+   </form>
+  </div>
+</div>
+<script>
+(function () {
+  var form = document.getElementById('application-form');
+  MockATS.track(document);
+  MockATS.renderCaptcha(document.getElementById('captcha_slot'));
+  form.querySelector('input[name=resume]').addEventListener('change', function (e) {
+    var f = e.target.files[0];
+    document.getElementById('resume-upload-filename').textContent = f ? f.name : '';
+  });
+  var email = form.querySelector('input[name=email]');
+  function checkEmail() {
+    var ok = !email.value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value);
+    document.getElementById('email-error').textContent = ok ? '' : 'Please enter a valid email address';
+    email.setAttribute('aria-invalid', ok ? 'false' : 'true');
+    return ok;
+  }
+  email.addEventListener('input', checkEmail);
+  MockATS.wireSubmit(form, {
+    company: 'Fabrikam Labs',
+    container: document.getElementById('application-section'),
+    validate: function () {
+      var miss = MockATS.missingRequired(form);
+      var out = miss.length ? ['Required: ' + miss.join(', ')] : [];
+      if (!checkEmail()) out.push('Invalid email.');
+      return out;
+    }
+  });
+})();
+</script>
+</body>
+</html>

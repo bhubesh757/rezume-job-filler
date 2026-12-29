@@ -1,0 +1,117 @@
+[
+  {
+    "file": "frames/01-gh-start.png",
+    "flow": "Greenhouse (single page)",
+    "caption": "A synthetic Greenhouse-style posting is open; the side panel is signed in to the backend"
+  },
+  {
+    "file": "frames/02-gh-job.png",
+    "flow": "Greenhouse (single page)",
+    "caption": "Job screen: platform, job and company detected on the page, match score from the backend"
+  },
+  {
+    "file": "frames/03-gh-fill-top.png",
+    "flow": "Greenhouse (single page)",
+    "caption": "Fill screen: each value shows its source badge (Profile / Rule / AI) and a confidence"
+  },
+  {
+    "file": "frames/04-gh-fill-ai.png",
+    "flow": "Greenhouse (single page)",
+    "caption": "The free-text answer is an AI draft from the profile: yellow, it must be read before approval"
+  },
+  {
+    "file": "frames/05-gh-fill-eeo.png",
+    "flow": "Greenhouse (single page)",
+    "caption": "EEO questions stay empty and yellow: ApplyForge never guesses gender, race or veteran status"
+  },
+  {
+    "file": "frames/06-gh-fill-missing.png",
+    "flow": "Greenhouse (single page)",
+    "caption": "Red row: a required choice the profile cannot answer; the person must pick it"
+  },
+  {
+    "file": "frames/07-gh-fill-answered.png",
+    "flow": "Greenhouse (single page)",
+    "caption": "The person answers it in the panel: the row turns green with source 'You'"
+  },
+  {
+    "file": "frames/08-gh-filled.png",
+    "flow": "Greenhouse (single page)",
+    "caption": "Fill the page: the content script wrote the approved values into the form"
+  },
+  {
+    "file": "frames/09-gh-filled-eeo.png",
+    "flow": "Greenhouse (single page)",
+    "caption": "Further down: free text filled, sponsorship answered from the profile, EEO left for the person"
+  },
+  {
+    "file": "frames/10-gh-review.png",
+    "flow": "Greenhouse (single page)",
+    "caption": "Review & approve: every value listed; nothing is submitted until the person clicks Approve"
+  },
+  {
+    "file": "frames/11-gh-approve.png",
+    "flow": "Greenhouse (single page)",
+    "caption": "No blockers (no CAPTCHA, no validation errors, no duplicate): Approve is enabled"
+  },
+  {
+    "file": "frames/12-gh-confirmed.png",
+    "flow": "Greenhouse (single page)",
+    "caption": "After the person's approval: one click with a one-time token, confirmation page verified"
+  },
+  {
+    "file": "frames/13-gh-tracker.png",
+    "flow": "Tracker",
+    "caption": "Tracker: the application is recorded as submitted, with the approval date"
+  },
+  {
+    "file": "frames/14-wd-job.png",
+    "flow": "Workday (multi-step)",
+    "caption": "Workday-style wizard (5 steps): job detected, match score from the backend"
+  },
+  {
+    "file": "frames/15-wd-s1-map.png",
+    "flow": "Workday (multi-step)",
+    "caption": "Step 1 My Information: mapped from the profile; Phone Device Type is not in the profile"
+  },
+  {
+    "file": "frames/16-wd-s1-filled.png",
+    "flow": "Workday (multi-step)",
+    "caption": "Step 1 filled; the two red rows (device type, previous worker) are picked on the page by the person"
+  },
+  {
+    "file": "frames/17-wd-s2-filled.png",
+    "flow": "Workday (multi-step)",
+    "caption": "Next -> Step 2 My Experience: company, title, school and the saved resume attached"
+  },
+  {
+    "file": "frames/18-wd-s3-filled.png",
+    "flow": "Workday (multi-step)",
+    "caption": "Step 3 Questions: work authorization and sponsorship come only from the profile's explicit answers"
+  },
+  {
+    "file": "frames/19-wd-s4-eeo.png",
+    "flow": "Workday (multi-step)",
+    "caption": "Step 4 Voluntary Disclosures: EEO left blank and the consent box left unticked for the person"
+  },
+  {
+    "file": "frames/20-wd-review.png",
+    "flow": "Workday (multi-step)",
+    "caption": "Step 5 Review: Next never submits; the person reviews and the Approve button is enabled"
+  },
+  {
+    "file": "frames/21-wd-confirmed.png",
+    "flow": "Workday (multi-step)",
+    "caption": "Approved by the person: submitted once and the confirmation was verified"
+  },
+  {
+    "file": "frames/22-wd-tracker.png",
+    "flow": "Tracker",
+    "caption": "Tracker: both applications (Greenhouse and Workday) listed as submitted"
+  },
+  {
+    "file": "frames/23-captcha-refused.png",
+    "flow": "CAPTCHA variant",
+    "caption": "CAPTCHA on the page: Approve stays disabled, a direct request is refused too; 0 submissions"
+  }
+]

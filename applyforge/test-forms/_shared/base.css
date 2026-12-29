@@ -1,0 +1,14 @@
+/* Neutral styling shared by every synthetic form. No platform branding is copied. */
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, "DejaVu Sans", sans-serif; color: #1f2937; background: #fafafa; line-height: 1.45; }
+.synthetic-banner { position: sticky; top: 0; z-index: 9999; background: #b91c1c; color: #fff; font-weight: 700;
+  text-align: center; padding: 8px 12px; letter-spacing: .02em; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 24px; background: #fff; }
+label { font-weight: 600; }
+input[type=text], input[type=email], input[type=tel], input[type=url], input[type=number], input[type=date], select, textarea {
+  font: inherit; padding: 6px 8px; border: 1px solid #9ca3af; border-radius: 4px; width: 100%; max-width: 480px; }
+.err, .error-message { color: #b91c1c; font-size: .9em; }
+.g-recaptcha { display: inline-block; width: 304px; height: 78px; border: 2px dashed #6b7280; background: #f3f4f6;
+  padding: 10px; margin: 12px 0; font-size: .85em; }
+#af-confirmation { border: 2px solid #15803d; background: #f0fdf4; padding: 16px; border-radius: 6px; }
+button, input[type=submit] { font: inherit; padding: 8px 16px; cursor: pointer; }

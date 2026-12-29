@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apply - Frontend Engineer - Adventure Works Studio</title>
+<meta property="og:title" content="Frontend Engineer">
+<meta property="og:site_name" content="Adventure Works Studio Careers">
+<link rel="stylesheet" href="../_shared/base.css">
+<style>
+  .af-field { margin: 14px 0; border: 0; padding: 0; } .req { color: #b91c1c; }
+  label.inline { font-weight: 400; margin-right: 14px; }
+  .combo { position: relative; max-width: 480px; }
+  .combo-list { position: absolute; left: 0; right: 0; top: 100%; background: #fff; border: 1px solid #9ca3af; list-style: none; margin: 0; padding: 0; z-index: 10; }
+  .combo-list li { padding: 6px 8px; cursor: pointer; } .combo-list li[aria-selected=true], .combo-list li:hover { background: #e0f2fe; }
+  .counter { font-size: .85em; color: #4b5563; } .state pre { white-space: pre-wrap; font-size: .8em; background: #f3f4f6; padding: 8px; }
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"JobPosting","title":"Frontend Engineer",
+ "hiringOrganization":{"@type":"Organization","name":"Adventure Works Studio"},
+ "jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Chennai","addressCountry":"IN"}},
+ "description":"Build our game-studio tools in React and TypeScript."}
+</script>
+<script src="../_shared/mock-ats.js"></script>
+</head>
+<body>
+<div class="synthetic-banner" role="note">Synthetic test form - not a real company</div>
+<main class="wrap">
+  <h1 class="job-title">Frontend Engineer</h1>
+  <p class="job-meta"><span class="job-company">Adventure Works Studio</span> &middot; <span class="job-location">Chennai, India</span></p>
+  <div id="root"></div>
+</main>
+<script>MockATS.track(document);</script>
+<script src="app.js"></script>
+</body>
+</html>

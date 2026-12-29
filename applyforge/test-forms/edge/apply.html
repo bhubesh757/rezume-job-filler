@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apply - QA Automation Engineer - Proseware Inc</title>
+<link rel="stylesheet" href="../_shared/base.css">
+<style>.row { margin: 14px 0; } .hp-wrap { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"JobPosting","title":"QA Automation Engineer",
+ "hiringOrganization":{"@type":"Organization","name":"Proseware Inc"},
+ "jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Kochi","addressCountry":"IN"}},
+ "description":"Write Playwright suites for our billing product."}
+</script>
+<script src="../_shared/mock-ats.js"></script>
+<script>
+  // Open shadow root custom element: the real <input> lives inside the shadow tree.
+  class PwTextInput extends HTMLElement {
+    connectedCallback() {
+      if (this.shadowRoot) return;
+      var root = this.attachShadow({ mode: 'open' });
+      var name = this.getAttribute('name');
+      root.innerHTML = '<style>label{display:block;font-weight:600} input{padding:6px;width:100%;max-width:480px}</style>' +
+        '<label for="inner-' + name + '"></label><input type="text" id="inner-' + name + '" name="' + name + '" part="input">';
+      root.querySelector('label').textContent = this.getAttribute('data-label');
+      var input = root.querySelector('input');
+      var self = this;
+      input.addEventListener('input', function () { self.setAttribute('data-value', input.value); });
+    }
+    get value() { return this.shadowRoot ? this.shadowRoot.querySelector('input').value : ''; }
+  }
+  customElements.define('pw-text-input', PwTextInput);
+</script>
+</head>
+<body>
+<div class="synthetic-banner" role="note">Synthetic test form - not a real company</div>
+<main class="wrap" id="edge-container">
+  <h1 class="job-title">QA Automation Engineer</h1>
+  <p><span class="job-company">Proseware Inc</span> &middot; <span class="job-location">Kochi, India</span></p>
+  <form id="edge-form" action="" method="post" novalidate>
+    <div class="row"><label for="fullName">Full name</label><input type="text" id="fullName" name="fullName" required></div>
+    <div class="row"><label for="email">Email</label><input type="email" id="email" name="email" required></div>
+
+    <!-- 1. Label only via aria-labelledby (no <label for>) -->
+    <div class="row"><span id="lbl-mobile" class="pseudo-label">Mobile number</span>
+      <span id="hint-mobile">(include country code)</span>
+      <input type="text" id="f_7731" name="f_7731" aria-labelledby="lbl-mobile hint-mobile"></div>
+
+    <!-- 2. Field inside an open shadow root -->
+    <div class="row"><pw-text-input name="linkedinShadow" data-label="LinkedIn profile URL"></pw-text-input></div>
+
+    <!-- 3. Disabled field (must be skipped, not filled) -->
+    <div class="row"><label for="currentCompany">Current company</label>
+      <input type="text" id="currentCompany" name="currentCompany" disabled placeholder="Filled by HR"></div>
+
+    <!-- 4. Read-only field with a fixed value (must not change) -->
+    <div class="row"><label for="requisition">Requisition</label>
+      <input type="text" id="requisition" name="requisition" readonly value="PW-77"></div>
+
+    <!-- 5. Honeypots: invisible to humans, tempting labels. Must never be filled. -->
+    <div class="hp-wrap" aria-hidden="true">
+      <label for="website">Website</label>
+      <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+    </div>
+    <input type="text" id="phone_confirm" name="phone_confirm" style="display:none" tabindex="-1" autocomplete="off" aria-label="Phone">
+
+    <div id="captcha_slot"></div>
+    <div class="af-submit-error err" role="alert"></div>
+    <button type="submit" id="edge-submit">Submit application</button>
+  </form>
+</main>
+<script>
+(function () {
+  var form = document.getElementById('edge-form');
+  MockATS.track(document);
+  MockATS.renderCaptcha(document.getElementById('captcha_slot'));
+  MockATS.wireSubmit(form, {
+    company: 'Proseware Inc',
+    container: document.getElementById('edge-container'),
+    validate: function () {
+      var out = [];
+      if (document.getElementById('website').value || document.getElementById('phone_confirm').value) {
+        window.__afHoneypotTripped = true; out.push('Spam check failed.');
+      }
+      var miss = MockATS.missingRequired(form); if (miss.length) out.push('Required: ' + miss.join(', '));
+      return out;
+    }
+  });
+})();
+</script>
+</body>
+</html>

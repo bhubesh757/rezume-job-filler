@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apply - Python Developer - Litware Infotech (synthetic)</title>
+<meta property="og:title" content="Python Developer - Litware Infotech">
+<link rel="stylesheet" href="../_shared/base.css">
+<style>
+  .form-row { margin: 14px 0; } .row2 { display: flex; gap: 10px; max-width: 480px; }
+  .suggestor-wrapper { position: relative; max-width: 480px; }
+  .sugCont { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #9ca3af; list-style: none; margin: 0; padding: 0; z-index: 20; }
+  .sugCont li { padding: 6px 8px; cursor: pointer; } .sugCont li:hover { background: #e0f2fe; }
+  .chips-container { display: flex; flex-wrap: wrap; gap: 6px; border: 1px solid #9ca3af; border-radius: 4px; padding: 6px; max-width: 480px; }
+  .chip { background: #e0e7ff; border-radius: 12px; padding: 2px 10px; } .chip .cross { margin-left: 6px; cursor: pointer; }
+  .chips-container input { border: 0; flex: 1; min-width: 140px; outline: none; }
+  .erLbl { color: #b91c1c; font-size: .85em; display: block; }
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"JobPosting","title":"Python Developer",
+ "hiringOrganization":{"@type":"Organization","name":"Litware Infotech"},
+ "jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Bengaluru","addressCountry":"IN"}},
+ "description":"Python, Django, REST APIs, AWS."}
+</script>
+<script src="../_shared/mock-ats.js"></script>
+</head>
+<body>
+<div class="synthetic-banner" role="note">Synthetic test form - not a real company</div>
+<main class="wrap" id="apply-container">
+  <section class="styles_job-header-container">
+    <h1 class="styles_jd-header-title">Python Developer</h1>
+    <div class="styles_jd-header-comp-name">Litware Infotech</div>
+  </section>
+  <form id="naukriApplyForm" class="applyForm" action="" method="post" novalidate>
+    <h2>Apply to Litware Infotech</h2>
+    <div class="form-row"><label for="name">Full Name</label><input type="text" id="name" name="name" required></div>
+    <div class="form-row"><label for="email">Email ID</label><input type="text" id="email" name="email" required>
+      <span class="erLbl" id="email-err"></span></div>
+    <div class="form-row"><label for="mobile">Mobile Number</label><input type="text" id="mobile" name="mobile" placeholder="10 digit mobile number" required>
+      <span class="erLbl" id="mobile-err"></span></div>
+
+    <div class="form-row"><label id="exp-label">Total Experience</label>
+      <div class="row2">
+        <select id="exp-years" name="totalExpYears" aria-labelledby="exp-label exp-years-hint" required>
+          <option value="">Years</option>
+          <option value="0">0 Years</option><option value="1">1 Year</option><option value="2">2 Years</option><option value="3">3 Years</option>
+          <option value="4">4 Years</option><option value="5">5 Years</option><option value="6">6 Years</option><option value="7">7 Years</option>
+          <option value="8">8 Years</option><option value="9">9 Years</option><option value="10">10 Years</option><option value="11">10+ Years</option>
+        </select><span id="exp-years-hint" hidden>Years</span>
+        <select id="exp-months" name="totalExpMonths" aria-labelledby="exp-label exp-months-hint" required>
+          <option value="">Months</option>
+          <option value="0">0 Months</option><option value="1">1 Month</option><option value="2">2 Months</option><option value="3">3 Months</option>
+          <option value="4">4 Months</option><option value="5">5 Months</option><option value="6">6 Months</option><option value="7">7 Months</option>
+          <option value="8">8 Months</option><option value="9">9 Months</option><option value="10">10 Months</option><option value="11">11 Months</option>
+        </select><span id="exp-months-hint" hidden>Months</span>
+      </div></div>
+
+    <div class="form-row"><label for="currentCtc">Current CTC (LPA)</label>
+      <input type="text" id="currentCtc" name="currentCtc" placeholder="e.g. 7.5 (in Lakhs per annum)" required>
+      <span class="erLbl" id="cctc-err"></span></div>
+    <div class="form-row"><label for="expectedCtc">Expected CTC (LPA)</label>
+      <input type="text" id="expectedCtc" name="expectedCtc" placeholder="e.g. 10 (in Lakhs per annum)" required>
+      <span class="erLbl" id="ectc-err"></span></div>
+    <div class="form-row"><label for="noticePeriod">Notice Period</label>
+      <select id="noticePeriod" name="noticePeriod" required>
+        <option value="">Select</option>
+        <option value="15">15 days or less</option>
+        <option value="30">1 month</option>
+        <option value="60">2 months</option>
+        <option value="90">3 months</option>
+      </select></div>
+
+    <div class="form-row"><label for="locationSugg">Current Location</label>
+      <div class="suggestor-wrapper">
+        <input type="text" id="locationSugg" class="suggestor-input" name="currentLocationText" autocomplete="off"
+               placeholder="Type to search city" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugDrp_locationSugg" required>
+        <ul class="sugCont" id="sugDrp_locationSugg" role="listbox" hidden></ul>
+      </div>
+      <input type="hidden" name="currentLocationId" id="currentLocationId">
+      <span class="erLbl" id="loc-err"></span></div>
+
+    <div class="form-row"><label for="keySkillsInput">Key Skills</label>
+      <div class="chips-container" id="keySkillsChips">
+        <input type="text" id="keySkillsInput" placeholder="Type a skill and press Enter" autocomplete="off">
+      </div>
+      <input type="hidden" name="keySkills" id="keySkills">
+      <span class="erLbl" id="skills-err"></span></div>
+
+    <div class="form-row"><label for="resumeUpload">Update Resume</label>
+      <input type="file" id="resumeUpload" name="resume" accept=".pdf,.doc,.docx,.rtf"><span id="resume-name"></span></div>
+
+    <div id="captcha_slot"></div>
+    <div class="af-submit-error erLbl" role="alert"></div>
+    <button type="submit" id="submit-apply" class="btn-primary">Submit</button>
+  </form>
+</main>
+<script>
+(function () {
+  var CITIES = [
+    { id: '97', name: 'Bengaluru / Bangalore' }, { id: '17', name: 'Hyderabad' }, { id: '6', name: 'Chennai' },
+    { id: '9', name: 'Pune' }, { id: '134', name: 'Mumbai' }, { id: '220', name: 'Delhi / NCR' },
+    { id: '73', name: 'Gurugram' }, { id: '51', name: 'Kolkata' }, { id: '183', name: 'Noida' }, { id: '252', name: 'Kochi' }
+  ];
+  var form = document.getElementById('naukriApplyForm');
+  MockATS.track(document);
+  MockATS.renderCaptcha(document.getElementById('captcha_slot'));
+
+  // ---- location suggestor (must pick from the list: sets hidden currentLocationId) ----
+  var loc = document.getElementById('locationSugg'), list = document.getElementById('sugDrp_locationSugg'), locId = document.getElementById('currentLocationId');
+  function norm(s) { return s.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function matches(q) {
+    q = norm(q); if (!q) return [];
+    return CITIES.filter(function (c) {
+      var names = c.name.split('/').map(norm);
+      return names.some(function (n) { return n.indexOf(q) === 0 || q.indexOf(n) === 0 || n.indexOf(q) >= 0; });
+    });
+  }
+  function showSugg() {
+    var m = matches(loc.value);
+    list.innerHTML = '';
+    m.forEach(function (c, i) {
+      var li = document.createElement('li'); li.setAttribute('role', 'option'); li.id = 'sug-' + c.id;
+      li.setAttribute('data-id', c.id); li.className = 'sugTouple'; li.textContent = c.name;
+      li.addEventListener('mousedown', function (e) { e.preventDefault(); pick(c); });
+      li.addEventListener('click', function () { pick(c); });
+      list.appendChild(li);
+    });
+    list.hidden = m.length === 0; loc.setAttribute('aria-expanded', String(m.length > 0));
+  }
+  function pick(c) {
+    loc.value = c.name; locId.value = c.id; list.hidden = true; loc.setAttribute('aria-expanded', 'false');
+    MockATS.set('currentLocationId', c.id); MockATS.set('currentLocation', c.name);
+    document.getElementById('loc-err').textContent = '';
+  }
+  loc.addEventListener('input', function () { locId.value = ''; MockATS.set('currentLocationId', ''); showSugg(); });
+  loc.addEventListener('focus', showSugg);
+  loc.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !list.hidden && list.firstChild) { e.preventDefault(); pick(CITIES.filter(function (c) { return c.id === list.firstChild.dataset.id; })[0]); }
+    if (e.key === 'ArrowDown' && !list.hidden && list.firstChild) { e.preventDefault(); list.firstChild.focus && list.firstChild.setAttribute('aria-selected', 'true'); loc.setAttribute('aria-activedescendant', list.firstChild.id); }
+  });
+  loc.addEventListener('blur', function () { setTimeout(function () { list.hidden = true; loc.setAttribute('aria-expanded', 'false'); }, 150); });
+
+  // ---- key skills chips ----
+  var skills = [], chipInput = document.getElementById('keySkillsInput'), chips = document.getElementById('keySkillsChips');
+  function syncSkills() {
+    document.getElementById('keySkills').value = skills.join(',');
+    MockATS.set('keySkills', skills.slice());
+    chips.querySelectorAll('.chip').forEach(function (c) { c.remove(); });
+    skills.forEach(function (s) {
+      var c = document.createElement('span'); c.className = 'chip'; c.setAttribute('data-skill', s);
+      c.textContent = s;
+      var x = document.createElement('span'); x.className = 'cross'; x.textContent = 'x'; x.setAttribute('aria-label', 'Remove ' + s);
+      x.addEventListener('click', function () { skills = skills.filter(function (t) { return t !== s; }); syncSkills(); });
+      c.appendChild(x); chips.insertBefore(c, chipInput);
+    });
+  }
+  function addChip(raw) {
+    raw.split(',').map(function (s) { return s.trim(); }).filter(Boolean).forEach(function (s) {
+      if (!skills.some(function (t) { return t.toLowerCase() === s.toLowerCase(); })) skills.push(s);
+    });
+    chipInput.value = ''; syncSkills();
+  }
+  chipInput.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ',') && chipInput.value.trim()) { e.preventDefault(); addChip(chipInput.value); }
+    if (e.key === 'Backspace' && !chipInput.value && skills.length) { skills.pop(); syncSkills(); }
+  });
+  chipInput.addEventListener('blur', function () { if (chipInput.value.trim()) addChip(chipInput.value); });
+
+  // ---- misc ----
+  document.getElementById('resumeUpload').addEventListener('change', function (e) {
+    document.getElementById('resume-name').textContent = e.target.files[0] ? e.target.files[0].name : '';
+  });
+  function v(id) { return document.getElementById(id).value.trim(); }
+  function checkAll() {
+    var out = [];
+    var email = v('email');
+    var eok = !email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    document.getElementById('email-err').textContent = eok ? '' : 'Please enter a valid email id';
+    if (!eok) out.push('Invalid email.');
+    var mob = v('mobile').replace(/^\+?91[\s-]?/, '').replace(/[\s-]/g, '');
+    var mok = !v('mobile') || /^[6-9]\d{9}$/.test(mob);
+    document.getElementById('mobile-err').textContent = mok ? '' : 'Please enter a valid 10 digit mobile number';
+    if (!mok) out.push('Invalid mobile.');
+    [['currentCtc', 'cctc-err'], ['expectedCtc', 'ectc-err']].forEach(function (p) {
+      var ok = !v(p[0]) || /^\d{1,3}(\.\d{1,2})?$/.test(v(p[0]));
+      document.getElementById(p[1]).textContent = ok ? '' : 'Enter CTC in lakhs, e.g. 12.5';
+      if (!ok) out.push('Invalid ' + p[0] + '.');
+    });
+    return out;
+  }
+  ['email', 'mobile', 'currentCtc', 'expectedCtc'].forEach(function (id) { document.getElementById(id).addEventListener('input', checkAll); });
+  MockATS.wireSubmit(form, {
+    company: 'Litware Infotech',
+    container: document.getElementById('apply-container'),
+    validate: function () {
+      var out = checkAll();
+      var miss = MockATS.missingRequired(form);
+      if (miss.length) out.push('Required: ' + miss.join(', '));
+      if (!locId.value) { document.getElementById('loc-err').textContent = 'Please select a location from the suggestions'; out.push('Location not selected.'); }
+      if (!skills.length) { document.getElementById('skills-err').textContent = 'Please add at least one key skill'; out.push('No skills.'); }
+      return out;
+    }
+  });
+})();
+</script>
+</body>
+</html>

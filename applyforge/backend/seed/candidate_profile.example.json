@@ -1,0 +1,33 @@
+{
+  "full_name": "Asha Verma",
+  "first_name": "Asha",
+  "last_name": "Verma",
+  "email": "asha.verma@example.com",
+  "phone": "+91 90000 12345",
+  "current_location": "Bengaluru, Karnataka",
+  "city": "Bengaluru",
+  "country": "India",
+  "preferred_locations": ["Bengaluru", "Hyderabad", "Remote"],
+  "linkedin_url": "https://www.linkedin.com/in/asha-verma-example",
+  "github_url": "https://github.com/asha-verma-example",
+  "portfolio_url": "https://asha-verma.example.com",
+  "current_company": "Northwind Labs",
+  "current_title": "Backend Engineer",
+  "total_experience_years": 4,
+  "skills": ["Python", "FastAPI", "PostgreSQL", "Redis", "Docker", "Kubernetes", "AWS", "REST APIs"],
+  "target_roles": ["Backend Engineer", "Platform Engineer"],
+  "education": [
+    {"degree": "MCA", "school": "Lakeside Institute of Technology", "graduation_year": 2021},
+    {"degree": "BCA", "school": "Riverbend College", "graduation_year": 2019}
+  ],
+  "current_ctc_lpa": 12,
+  "expected_ctc_lpa": "18",
+  "notice_period_days": 60,
+  "willing_to_relocate": true,
+  "summary": "Backend engineer building Python APIs and data services on PostgreSQL and Redis.",
+  "explicit_answers": {
+    "work_authorization": "Yes",
+    "requires_sponsorship": "No",
+    "age_over_18": "Yes"
+  }
+}

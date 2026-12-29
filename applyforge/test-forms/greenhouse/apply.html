@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Job Application for Senior Backend Engineer at Northwind Robotics</title>
+<meta property="og:title" content="Senior Backend Engineer">
+<meta property="og:site_name" content="Northwind Robotics">
+<link rel="stylesheet" href="../_shared/base.css">
+<style>
+  .field { margin: 14px 0; } .asterisk { color: #b91c1c; }
+  #eeoc_fields { border-top: 1px solid #d1d5db; margin-top: 24px; padding-top: 8px; }
+  .field-error { color: #b91c1c; font-size: .85em; display: block; }
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"JobPosting","title":"Senior Backend Engineer",
+ "hiringOrganization":{"@type":"Organization","name":"Northwind Robotics"},
+ "jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Bengaluru","addressCountry":"IN"}},
+ "description":"Build the APIs that coordinate our warehouse robot fleet. Python, PostgreSQL, Kubernetes."}
+</script>
+<script src="../_shared/mock-ats.js"></script>
+</head>
+<body>
+<div class="synthetic-banner" role="note">Synthetic test form - not a real company</div>
+<div id="wrapper" class="wrap">
+ <div id="app_body">
+  <div id="header">
+    <h1 class="app-title">Senior Backend Engineer</h1>
+    <span class="company-name">at Northwind Robotics</span>
+    <div class="location">Bengaluru, India</div>
+  </div>
+  <div id="application">
+   <h2 id="application_header">Apply for this Job</h2>
+   <p class="required-fields"><span class="asterisk">*</span> Required</p>
+   <form id="application_form" action="" method="post" enctype="multipart/form-data" novalidate>
+    <input type="hidden" name="job_application[job_id]" value="4011223">
+    <div id="main_fields">
+      <div class="field">
+        <label for="first_name">First Name <span class="asterisk">*</span></label>
+        <input type="text" id="first_name" name="job_application[first_name]" autocomplete="given-name" required aria-required="true">
+      </div>
+      <div class="field">
+        <label for="last_name">Last Name <span class="asterisk">*</span></label>
+        <input type="text" id="last_name" name="job_application[last_name]" autocomplete="family-name" required aria-required="true">
+      </div>
+      <div class="field">
+        <label for="email">Email <span class="asterisk">*</span></label>
+        <input type="text" id="email" name="job_application[email]" autocomplete="email" required aria-required="true">
+        <span class="field-error" id="email_error" aria-live="polite"></span>
+      </div>
+      <div class="field">
+        <label for="phone">Phone</label>
+        <input type="text" id="phone" name="job_application[phone]" autocomplete="tel">
+      </div>
+      <div class="field">
+        <label for="job_application_location">Location (City)</label>
+        <input type="text" id="job_application_location" name="job_application[location]" placeholder="Start typing...">
+      </div>
+      <div class="field" id="resume_fieldset">
+        <label for="resume">Resume/CV <span class="asterisk">*</span></label>
+        <input type="file" id="resume" name="job_application[resume]" accept=".pdf,.doc,.docx,.txt,.rtf" required aria-required="true">
+        <span id="resume_filename" class="filename"></span>
+        <div class="help-text">(File types: pdf, doc, docx, txt, rtf)</div>
+      </div>
+      <div class="field" id="cover_letter_fieldset">
+        <label for="cover_letter">Cover Letter</label>
+        <input type="file" id="cover_letter" name="job_application[cover_letter]" accept=".pdf,.doc,.docx,.txt,.rtf">
+      </div>
+    </div>
+
+    <div id="custom_fields">
+      <div class="field">
+        <label for="job_application_answers_attributes_0_text_value">LinkedIn Profile</label>
+        <input type="hidden" name="job_application[answers_attributes][0][question_id]" value="9001">
+        <input type="text" id="job_application_answers_attributes_0_text_value" name="job_application[answers_attributes][0][text_value]">
+      </div>
+      <div class="field">
+        <label for="job_application_answers_attributes_1_text_value">Website</label>
+        <input type="hidden" name="job_application[answers_attributes][1][question_id]" value="9002">
+        <input type="text" id="job_application_answers_attributes_1_text_value" name="job_application[answers_attributes][1][text_value]">
+      </div>
+      <div class="field">
+        <label for="job_application_answers_attributes_2_answer_selected_options_attributes_0_question_option_id">How did you hear about this job? <span class="asterisk">*</span></label>
+        <select id="job_application_answers_attributes_2_answer_selected_options_attributes_0_question_option_id"
+                name="job_application[answers_attributes][2][answer_selected_options_attributes][0][question_option_id]" required aria-required="true">
+          <option value="">Please select</option>
+          <option value="501">LinkedIn</option>
+          <option value="502">Company website</option>
+          <option value="503">Employee referral</option>
+          <option value="504">Job board</option>
+          <option value="505">Other</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="job_application_answers_attributes_3_boolean_value">Are you willing to relocate to Bengaluru? <span class="asterisk">*</span></label>
+        <select id="job_application_answers_attributes_3_boolean_value" name="job_application[answers_attributes][3][boolean_value]" required aria-required="true">
+          <option value="">Please select</option>
+          <option value="1">Yes</option>
+          <option value="0">No</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="job_application_answers_attributes_4_boolean_value">Will you now or in the future require visa sponsorship to work in India? <span class="asterisk">*</span></label>
+        <select id="job_application_answers_attributes_4_boolean_value" name="job_application[answers_attributes][4][boolean_value]" required aria-required="true">
+          <option value="">Please select</option>
+          <option value="1">Yes</option>
+          <option value="0">No</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="job_application_answers_attributes_5_text_value">Why do you want to join Northwind Robotics?</label>
+        <textarea id="job_application_answers_attributes_5_text_value" name="job_application[answers_attributes][5][text_value]" rows="5" maxlength="1000"></textarea>
+      </div>
+    </div>
+
+    <div id="eeoc_fields">
+      <h3>Voluntary Self-Identification</h3>
+      <p>Northwind Robotics (fictional) is an equal opportunity employer. Completion is voluntary.</p>
+      <div class="field">
+        <label for="job_application_gender">Gender</label>
+        <select id="job_application_gender" name="job_application[gender]">
+          <option value="">Please select</option><option value="1">Male</option><option value="2">Female</option>
+          <option value="3">Non-binary</option><option value="4">Decline To Self Identify</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="job_application_race">Race / Ethnicity</label>
+        <select id="job_application_race" name="job_application[race]">
+          <option value="">Please select</option><option value="1">Asian</option><option value="2">Black or African American</option>
+          <option value="3">Hispanic or Latino</option><option value="4">White</option><option value="5">Two or More Races</option>
+          <option value="6">Decline To Self Identify</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="job_application_veteran_status">Veteran Status</label>
+        <select id="job_application_veteran_status" name="job_application[veteran_status]">
+          <option value="">Please select</option><option value="1">I am not a protected veteran</option>
+          <option value="2">I identify as one or more of the classifications of protected veteran</option>
+          <option value="3">I don't wish to answer</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="job_application_disability_status">Disability Status</label>
+        <select id="job_application_disability_status" name="job_application[disability_status]">
+          <option value="">Please select</option><option value="1">Yes, I have a disability (or previously had a disability)</option>
+          <option value="2">No, I do not have a disability</option><option value="3">I do not want to answer</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="captcha_slot"></div>
+    <div class="af-submit-error err" role="alert"></div>
+    <input type="submit" id="submit_app" value="Submit Application">
+   </form>
+  </div>
+ </div>
+</div>
+<script>
+(function () {
+  var form = document.getElementById('application_form');
+  MockATS.track(document);
+  MockATS.renderCaptcha(document.getElementById('captcha_slot'));
+  document.getElementById('resume').addEventListener('change', function (e) {
+    var f = e.target.files[0];
+    document.getElementById('resume_filename').textContent = f ? f.name : '';
+  });
+  var email = document.getElementById('email');
+  function checkEmail() {
+    var ok = !email.value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value);
+    document.getElementById('email_error').textContent = ok ? '' : 'Please enter a valid email address.';
+    email.setAttribute('aria-invalid', ok ? 'false' : 'true');
+    return ok;
+  }
+  email.addEventListener('input', checkEmail);
+  email.addEventListener('blur', checkEmail);
+  MockATS.wireSubmit(form, {
+    company: 'Northwind Robotics',
+    container: document.getElementById('application'),
+    validate: function () {
+      var miss = MockATS.missingRequired(form);
+      var out = miss.length ? ['Please complete all required fields: ' + miss.join(', ') + '.'] : [];
+      if (!checkEmail()) out.push('Email is invalid.');
+      return out;
+    }
+  });
+})();
+</script>
+</body>
+</html>

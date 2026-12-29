@@ -1,0 +1,8 @@
+.artdeco-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; z-index: 1000; padding-top: 60px; }
+.artdeco-modal { background: #fff; width: 640px; max-width: 95vw; border-radius: 8px; padding: 0; max-height: 85vh; overflow: auto; }
+.artdeco-modal__header, .artdeco-modal__content, .jobs-easy-apply-footer { padding: 14px 20px; }
+.artdeco-modal__header { border-bottom: 1px solid #e5e7eb; }
+.jobs-easy-apply-footer { border-top: 1px solid #e5e7eb; display: flex; justify-content: flex-end; gap: 10px; }
+.fb-dash-form-element { margin: 12px 0; }
+.artdeco-inline-feedback--error { color: #b91c1c; font-size: .85em; display: block; }
+progress { width: 100%; }

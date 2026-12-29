@@ -1,0 +1,16 @@
+node_modules/
+dist/
+dist-test/
+dist-e2e/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+*.db
+.env
+backend/seed/*.local.json
+*.zip
+.venv/
+test-results/

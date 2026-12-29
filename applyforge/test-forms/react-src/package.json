@@ -1,0 +1,13 @@
+{
+  "name": "applyforge-test-generic-form",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "build": "esbuild src/main.jsx --bundle --minify --define:process.env.NODE_ENV='\"production\"' --outfile=../generic/app.js"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

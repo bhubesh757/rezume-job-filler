@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apply - Logistics Data Analyst | Careers at Tailspin Logistics</title>
+<link rel="stylesheet" href="../_shared/base.css">
+</head>
+<body>
+<div class="synthetic-banner" role="note">Synthetic test form - not a real company</div>
+<!-- Parent page. The real application form lives inside #icims_content_iframe (same origin here). -->
+<div class="wrap iCIMS_MainWrapper">
+  <div class="iCIMS_Logo">Tailspin Logistics Careers (fictional)</div>
+  <iframe id="icims_content_iframe" name="icims_content_iframe" title="Job application form"
+          style="width:100%;height:900px;border:1px solid #d1d5db"></iframe>
+</div>
+<script>
+  // Pass ?captcha=1 through to the framed form.
+  var q = new URLSearchParams(location.search); q.set('in_iframe', '1');
+  document.getElementById('icims_content_iframe').src = 'frame-apply.html?' + q.toString();
+</script>
+</body>
+</html>

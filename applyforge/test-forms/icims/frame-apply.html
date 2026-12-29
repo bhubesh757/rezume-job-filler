@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Candidate Profile | Tailspin Logistics</title>
+<link rel="stylesheet" href="../_shared/base.css">
+<style>
+  table.iCIMS_Table { border-collapse: collapse; width: 100%; }
+  table.iCIMS_Table td { padding: 6px 8px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+  td.iCIMS_TableLabel { width: 40%; } .iCIMS_Required { color: #b91c1c; }
+  .iCIMS_Error { color: #b91c1c; font-size: .85em; display: block; }
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"JobPosting","title":"Logistics Data Analyst",
+ "hiringOrganization":{"@type":"Organization","name":"Tailspin Logistics"},
+ "jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Chennai","addressCountry":"IN"}},
+ "description":"Analyse shipment data with SQL and Python to cut delivery times."}
+</script>
+<script src="../_shared/mock-ats.js"></script>
+</head>
+<body class="iCIMS_Body">
+<div class="synthetic-banner" role="note">Synthetic test form - not a real company</div>
+<div class="iCIMS_MainWrapper wrap" id="icims_form_wrapper">
+ <div class="iCIMS_Header"><h1 class="iCIMS_Header iCIMS_JobHeaderTag">Logistics Data Analyst</h1>
+   <div class="iCIMS_JobHeaderData">Tailspin Logistics - IN-TN-Chennai</div></div>
+ <form id="icims_ApplyForm" name="icims_ApplyForm" class="iCIMS_Form" action="" method="post" enctype="multipart/form-data" novalidate>
+  <input type="hidden" name="jobId" value="2026-1187">
+  <table class="iCIMS_Table" role="presentation">
+   <tr><td colspan="2"><h2 class="iCIMS_SubHeader">Personal Information</h2></td></tr>
+   <tr>
+     <td class="iCIMS_TableLabel"><label for="PersonProfileFields.FirstName">First Name</label> <span class="iCIMS_Required">*</span></td>
+     <td><input type="text" id="PersonProfileFields.FirstName" name="PersonProfileFields.FirstName" maxlength="40" required></td>
+   </tr>
+   <tr>
+     <td class="iCIMS_TableLabel"><label for="PersonProfileFields.LastName">Last Name</label> <span class="iCIMS_Required">*</span></td>
+     <td><input type="text" id="PersonProfileFields.LastName" name="PersonProfileFields.LastName" maxlength="40" required></td>
+   </tr>
+   <tr>
+     <td class="iCIMS_TableLabel"><label for="PersonProfileFields.Email">Email</label> <span class="iCIMS_Required">*</span></td>
+     <td><input type="text" id="PersonProfileFields.Email" name="PersonProfileFields.Email" required>
+       <span class="iCIMS_Error" id="email_err"></span></td>
+   </tr>
+   <tr>
+     <td class="iCIMS_TableLabel"><label for="PersonProfileFields.PhoneNumber">Phone Number</label> <span class="iCIMS_Required">*</span></td>
+     <td><input type="text" id="PersonProfileFields.PhoneNumber" name="PersonProfileFields.PhoneNumber" required></td>
+   </tr>
+   <tr>
+     <td class="iCIMS_TableLabel"><label for="PersonProfileFields.AddressCity">City</label></td>
+     <td><input type="text" id="PersonProfileFields.AddressCity" name="PersonProfileFields.AddressCity"></td>
+   </tr>
+   <tr>
+     <td class="iCIMS_TableLabel"><label for="PersonProfileFields.AddressCountry">Country</label> <span class="iCIMS_Required">*</span></td>
+     <td><select id="PersonProfileFields.AddressCountry" name="PersonProfileFields.AddressCountry" required>
+       <option value="">-- Make a Selection --</option><option value="IN">India</option><option value="US">United States</option>
+       <option value="GB">United Kingdom</option><option value="SG">Singapore</option></select></td>
+   </tr>
+   <tr><td colspan="2"><h2 class="iCIMS_SubHeader">Experience</h2></td></tr>
+   <tr>
+     <td class="iCIMS_TableLabel"><label for="PersonProfileFields.CurrentEmployer">Current Employer</label></td>
+     <td><input type="text" id="PersonProfileFields.CurrentEmployer" name="PersonProfileFields.CurrentEmployer"></td>
+   </tr>
+   <tr>
+     <td class="iCIMS_TableLabel"><label for="PersonProfileFields.CurrentJobTitle">Current Job Title</label></td>
+     <td><input type="text" id="PersonProfileFields.CurrentJobTitle" name="PersonProfileFields.CurrentJobTitle"></td>
+   </tr>
+   <tr>
+     <td class="iCIMS_TableLabel"><label for="ResumeUpload">Resume</label> <span class="iCIMS_Required">*</span></td>
+     <td><input type="file" id="ResumeUpload" name="ResumeUpload" accept=".pdf,.doc,.docx" required><span id="resume_name"></span></td>
+   </tr>
+   <tr><td colspan="2"><h2 class="iCIMS_SubHeader">Questions</h2></td></tr>
+   <tr>
+     <td class="iCIMS_TableLabel"><label for="Question_HowHeard">How did you hear about us?</label></td>
+     <td><select id="Question_HowHeard" name="Question_HowHeard"><option value="">-- Make a Selection --</option>
+       <option>LinkedIn</option><option>Company Website</option><option>Referral</option><option>Other</option></select></td>
+   </tr>
+   <tr>
+     <td class="iCIMS_TableLabel"><label for="Question_Age18">Are you at least 18 years of age?</label> <span class="iCIMS_Required">*</span></td>
+     <td><select id="Question_Age18" name="Question_Age18" required><option value="">-- Make a Selection --</option>
+       <option>Yes</option><option>No</option></select></td>
+   </tr>
+  </table>
+  <div id="captcha_slot"></div>
+  <div class="af-submit-error iCIMS_Error" role="alert"></div>
+  <input type="submit" class="iCIMS_PrimaryButton" id="icims_submit" value="Submit">
+ </form>
+</div>
+<script>
+(function () {
+  var form = document.getElementById('icims_ApplyForm');
+  MockATS.track(document);
+  MockATS.renderCaptcha(document.getElementById('captcha_slot'));
+  document.getElementById('ResumeUpload').addEventListener('change', function (e) {
+    document.getElementById('resume_name').textContent = e.target.files[0] ? e.target.files[0].name : '';
+  });
+  var email = document.getElementById('PersonProfileFields.Email');
+  function checkEmail() {
+    var ok = !email.value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value);
+    document.getElementById('email_err').textContent = ok ? '' : 'Invalid email address.';
+    return ok;
+  }
+  email.addEventListener('change', checkEmail); email.addEventListener('input', checkEmail);
+  MockATS.wireSubmit(form, {
+    company: 'Tailspin Logistics',
+    container: document.getElementById('icims_form_wrapper'),
+    validate: function () {
+      var miss = MockATS.missingRequired(form);
+      var out = miss.length ? ['Please fill in: ' + miss.join(', ')] : [];
+      if (!checkEmail()) out.push('Email is invalid.');
+      return out;
+    }
+  });
+})();
+</script>
+</body>
+</html>

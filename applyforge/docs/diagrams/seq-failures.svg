@@ -1,0 +1,197 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2900" height="1500" viewBox="0 0 2900 1500">
+<defs>
+<marker id="mflow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+<marker id="mwrite" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+<marker id="mres" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+<marker id="mfail" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker>
+<marker id="mok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#15803d"/></marker>
+<marker id="muser" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
+</defs>
+<rect x="0" y="0" width="2900" height="1500" rx="0" fill="#ffffff" stroke="#ffffff" stroke-width="2"/>
+<text xml:space="preserve" x="40" y="55" font-family="Inter, DejaVu Sans, sans-serif" font-size="30" font-weight="bold" fill="#1f2937" text-anchor="start" >Failure paths: each one stops safely, tells you why, and never retries a write</text>
+<text xml:space="preserve" x="40" y="92" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start" >Columns read left to right. Red = what went wrong; the right-hand column is what ends up in the tracker or audit log.</text>
+<rect x="290" y="130" width="470" height="44" rx="8" fill="#dc2626" stroke="#dc2626" stroke-width="2"/>
+<text xml:space="preserve" x="525.0" y="159" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle" >What goes wrong</text>
+<rect x="805" y="130" width="470" height="44" rx="8" fill="#16a34a" stroke="#16a34a" stroke-width="2"/>
+<text xml:space="preserve" x="1040.0" y="159" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle" >Detected by</text>
+<rect x="1320" y="130" width="470" height="44" rx="8" fill="#ea580c" stroke="#ea580c" stroke-width="2"/>
+<text xml:space="preserve" x="1555.0" y="159" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle" >What ApplyForge does</text>
+<rect x="1835" y="130" width="470" height="44" rx="8" fill="#d97706" stroke="#d97706" stroke-width="2"/>
+<text xml:space="preserve" x="2070.0" y="159" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle" >What you see</text>
+<rect x="2350" y="130" width="470" height="44" rx="8" fill="#475569" stroke="#475569" stroke-width="2"/>
+<text xml:space="preserve" x="2585.0" y="159" font-family="Inter, DejaVu Sans, sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle" >What is recorded</text>
+<rect x="30" y="200" width="2840" height="190" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+<text xml:space="preserve" x="46" y="234" font-family="Inter, DejaVu Sans, sans-serif" font-size="19" font-weight="bold" fill="#111827" text-anchor="start" >1  Backend down</text>
+<rect x="290" y="212" width="470" height="166" rx="10" fill="#fff1f2" stroke="#dc2626" stroke-width="3"/>
+<text xml:space="preserve" x="304" y="242" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#991b1b" text-anchor="start" ></text>
+<text xml:space="preserve" x="306" y="244" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >API not running, network error,</text>
+<text xml:space="preserve" x="306" y="268" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >or no answer within 8 s</text>
+<text xml:space="preserve" x="306" y="292" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >(ApiClient AbortController)</text>
+<path d="M762,295.0 L801,295.0" stroke="#b91c1c" stroke-width="2.6" fill="none" marker-end="url(#mfail)"/>
+<rect x="805" y="212" width="470" height="166" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+<text xml:space="preserve" x="819" y="242" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="821" y="244" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >ApiClient throws OfflineError</text>
+<text xml:space="preserve" x="821" y="268" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >HealthMonitor pings /readyz every 60 s</text>
+<text xml:space="preserve" x="821" y="292" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  -&gt; toolbar badge &#x27;OFF&#x27; (red)</text>
+<path d="M1277,295.0 L1316,295.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="1320" y="212" width="470" height="166" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+<text xml:space="preserve" x="1334" y="242" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="1336" y="244" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >map: LocalFieldMapper, rules only, from the</text>
+<text xml:space="preserve" x="1336" y="268" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  profile in storage.local (also on 401/403)</text>
+<text xml:space="preserve" x="1336" y="292" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >detect: no match score; sensitive rules still</text>
+<text xml:space="preserve" x="1336" y="316" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  enforced; tracker writes a local row</text>
+<path d="M1792,295.0 L1831,295.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="1835" y="212" width="470" height="166" rx="10" fill="#fff7d6" stroke="#d97706" stroke-width="2"/>
+<text xml:space="preserve" x="1849" y="242" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="1851" y="244" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >mode &#x27;offline&#x27;, badge OFF</text>
+<text xml:space="preserve" x="1851" y="268" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >free-text questions left empty for you</text>
+<text xml:space="preserve" x="1851" y="292" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >no local profile -&gt; &#x27;Import your</text>
+<text xml:space="preserve" x="1851" y="316" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  profile JSON in Settings&#x27;</text>
+<path d="M2307,295.0 L2346,295.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="2350" y="212" width="470" height="166" rx="10" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+<text xml:space="preserve" x="2364" y="242" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="2366" y="244" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >application id &#x27;local-...&#x27; with</text>
+<text xml:space="preserve" x="2366" y="268" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  pending_sync: true</text>
+<text xml:space="preserve" x="2366" y="292" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >nothing is re-submitted later</text>
+<rect x="30" y="414" width="2840" height="190" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+<text xml:space="preserve" x="46" y="448" font-family="Inter, DejaVu Sans, sans-serif" font-size="19" font-weight="bold" fill="#111827" text-anchor="start" >2  LLM timeout / error</text>
+<rect x="290" y="426" width="470" height="166" rx="10" fill="#fff1f2" stroke="#dc2626" stroke-width="3"/>
+<text xml:space="preserve" x="304" y="456" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#991b1b" text-anchor="start" ></text>
+<text xml:space="preserve" x="306" y="458" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >LLM_TIMEOUT_SECONDS (20 s) passed,</text>
+<text xml:space="preserve" x="306" y="482" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >provider error, no key, or a</text>
+<text xml:space="preserve" x="306" y="506" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >non-JSON reply</text>
+<path d="M762,509.0 L801,509.0" stroke="#b91c1c" stroke-width="2.6" fill="none" marker-end="url(#mfail)"/>
+<rect x="805" y="426" width="470" height="166" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+<text xml:space="preserve" x="819" y="456" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="821" y="458" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >provider raises LLMError</text>
+<text xml:space="preserve" x="821" y="482" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  (message never holds request text)</text>
+<text xml:space="preserve" x="821" y="506" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >UnavailableProvider when the key is missing</text>
+<path d="M1277,509.0 L1316,509.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="1320" y="426" width="470" height="166" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+<text xml:space="preserve" x="1334" y="456" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="1336" y="458" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >map: rules + template results kept; unknown</text>
+<text xml:space="preserve" x="1336" y="482" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  fields -&gt; key unknown, source none, review</text>
+<text xml:space="preserve" x="1336" y="506" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >answers: extractive fallback from the top 2</text>
+<text xml:space="preserve" x="1336" y="530" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  profile facts, source rule, needs_review</text>
+<path d="M1792,509.0 L1831,509.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="1835" y="426" width="470" height="166" rx="10" fill="#fff7d6" stroke="#d97706" stroke-width="2"/>
+<text xml:space="preserve" x="1849" y="456" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="1851" y="458" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >rows marked &#x27;review&#x27; or &#x27;missing&#x27;</text>
+<text xml:space="preserve" x="1851" y="482" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >you type or edit those values</text>
+<text xml:space="preserve" x="1851" y="506" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >request still returns 200</text>
+<path d="M2307,509.0 L2346,509.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="2350" y="426" width="470" height="166" rx="10" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+<text xml:space="preserve" x="2364" y="456" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="2366" y="458" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >no template learned (only LLM</text>
+<text xml:space="preserve" x="2366" y="482" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  answers with confidence &gt;= 0.6</text>
+<text xml:space="preserve" x="2366" y="506" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  are stored as templates)</text>
+<rect x="30" y="628" width="2840" height="190" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+<text xml:space="preserve" x="46" y="662" font-family="Inter, DejaVu Sans, sans-serif" font-size="19" font-weight="bold" fill="#111827" text-anchor="start" >3  CAPTCHA on the page</text>
+<rect x="290" y="640" width="470" height="166" rx="10" fill="#fff1f2" stroke="#dc2626" stroke-width="3"/>
+<text xml:space="preserve" x="304" y="670" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#991b1b" text-anchor="start" ></text>
+<text xml:space="preserve" x="306" y="672" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >[data-captcha], iframe[src*=captcha],</text>
+<text xml:space="preserve" x="306" y="696" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >.g-recaptcha or .h-captcha present</text>
+<text xml:space="preserve" x="306" y="720" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >(also MFA / login walls: you)</text>
+<path d="M762,723.0 L801,723.0" stroke="#b91c1c" stroke-width="2.6" fill="none" marker-end="url(#mfail)"/>
+<rect x="805" y="640" width="470" height="166" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+<text xml:space="preserve" x="819" y="670" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="821" y="672" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >adapter.captchaPresent() in Review</text>
+<text xml:space="preserve" x="821" y="696" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  (af:captcha), in approveAndSubmit</text>
+<text xml:space="preserve" x="821" y="720" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  and again inside SubmitGuard</text>
+<path d="M1277,723.0 L1316,723.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="1320" y="640" width="470" height="166" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+<text xml:space="preserve" x="1334" y="670" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="1336" y="672" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >Approve stays disabled; submit refused</text>
+<text xml:space="preserve" x="1336" y="696" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  before any click</text>
+<text xml:space="preserve" x="1336" y="720" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >never solved, never bypassed, no CAPTCHA</text>
+<text xml:space="preserve" x="1336" y="744" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  service is called</text>
+<path d="M1792,723.0 L1831,723.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="1835" y="640" width="470" height="166" rx="10" fill="#fff7d6" stroke="#d97706" stroke-width="2"/>
+<text xml:space="preserve" x="1849" y="670" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="1851" y="672" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >&#x27;A CAPTCHA is on the page. Complete it</text>
+<text xml:space="preserve" x="1851" y="696" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  yourself; ApplyForge never solves it.&#x27;</text>
+<text xml:space="preserve" x="1851" y="720" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >then Re-check the page</text>
+<path d="M2307,723.0 L2346,723.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="2350" y="640" width="470" height="166" rx="10" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+<text xml:space="preserve" x="2364" y="670" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="2366" y="672" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >caught before approval: nothing</text>
+<text xml:space="preserve" x="2366" y="696" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >refused by SubmitGuard after the</text>
+<text xml:space="preserve" x="2366" y="720" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  row exists: status -&gt; &#x27;filled&#x27;</text>
+<rect x="30" y="842" width="2840" height="190" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+<text xml:space="preserve" x="46" y="876" font-family="Inter, DejaVu Sans, sans-serif" font-size="19" font-weight="bold" fill="#111827" text-anchor="start" >4  Duplicate application</text>
+<rect x="290" y="854" width="470" height="166" rx="10" fill="#fff1f2" stroke="#dc2626" stroke-width="3"/>
+<text xml:space="preserve" x="304" y="884" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#991b1b" text-anchor="start" ></text>
+<text xml:space="preserve" x="306" y="886" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >same job again: URL normalized</text>
+<text xml:space="preserve" x="306" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  (tracking params, fragment, /apply</text>
+<text xml:space="preserve" x="306" y="934" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  and trailing slash removed)</text>
+<path d="M762,937.0 L801,937.0" stroke="#b91c1c" stroke-width="2.6" fill="none" marker-end="url(#mfail)"/>
+<rect x="805" y="854" width="470" height="166" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+<text xml:space="preserve" x="819" y="884" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="821" y="886" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >extension: DuplicateApplicationDetector</text>
+<text xml:space="preserve" x="821" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  (sha256 list in storage.local)</text>
+<text xml:space="preserve" x="821" y="934" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >backend: unique (user_id, job_url_hash)</text>
+<text xml:space="preserve" x="821" y="958" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  -&gt; 409 {detail, existing_id}</text>
+<path d="M1277,937.0 L1316,937.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="1320" y="854" width="470" height="166" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+<text xml:space="preserve" x="1334" y="884" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="1336" y="886" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >Approve blocked until you confirm</text>
+<text xml:space="preserve" x="1336" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >with override: token carries ovr=true and</text>
+<text xml:space="preserve" x="1336" y="934" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  the backend re-opens the same row</text>
+<text xml:space="preserve" x="1336" y="958" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  (attempt + 1) instead of a second row</text>
+<path d="M1792,937.0 L1831,937.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="1835" y="854" width="470" height="166" rx="10" fill="#fff7d6" stroke="#d97706" stroke-width="2"/>
+<text xml:space="preserve" x="1849" y="884" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="1851" y="886" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >&#x27;You already applied to this job from</text>
+<text xml:space="preserve" x="1851" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  this browser.&#x27;</text>
+<text xml:space="preserve" x="1851" y="934" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >button: &#x27;I know - allow applying again&#x27;</text>
+<path d="M2307,937.0 L2346,937.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="2350" y="854" width="470" height="166" rx="10" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+<text xml:space="preserve" x="2364" y="884" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="2366" y="886" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >audit_log</text>
+<text xml:space="preserve" x="2366" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  &#x27;application.override_duplicate&#x27;</text>
+<text xml:space="preserve" x="2366" y="934" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >attempt counter on the existing row</text>
+<rect x="30" y="1056" width="2840" height="190" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+<text xml:space="preserve" x="46" y="1090" font-family="Inter, DejaVu Sans, sans-serif" font-size="19" font-weight="bold" fill="#111827" text-anchor="start" >5  Approval token void</text>
+<rect x="290" y="1068" width="470" height="166" rx="10" fill="#fff1f2" stroke="#dc2626" stroke-width="3"/>
+<text xml:space="preserve" x="304" y="1098" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#991b1b" text-anchor="start" ></text>
+<text xml:space="preserve" x="306" y="1100" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >form or any answer changed after</text>
+<text xml:space="preserve" x="306" y="1124" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  Approve, token older than 5 min,</text>
+<text xml:space="preserve" x="306" y="1148" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  already used, or a forged signature</text>
+<path d="M762,1151.0 L801,1151.0" stroke="#b91c1c" stroke-width="2.6" fill="none" marker-end="url(#mfail)"/>
+<rect x="805" y="1068" width="470" height="166" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+<text xml:space="preserve" x="819" y="1098" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="821" y="1100" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >ApprovalService.verify: signature, exp,</text>
+<text xml:space="preserve" x="821" y="1124" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  nonce, fingerprint, values hash</text>
+<text xml:space="preserve" x="821" y="1148" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >SubmitGuard re-snapshots just</text>
+<text xml:space="preserve" x="821" y="1172" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  before consume</text>
+<path d="M1277,1151.0 L1316,1151.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="1320" y="1068" width="470" height="166" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+<text xml:space="preserve" x="1334" y="1098" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="1336" y="1100" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >refuse without clicking</text>
+<text xml:space="preserve" x="1336" y="1124" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >a consumed nonce is never accepted</text>
+<text xml:space="preserve" x="1336" y="1148" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  again (single use, kept until expiry)</text>
+<path d="M1792,1151.0 L1831,1151.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="1835" y="1068" width="470" height="166" rx="10" fill="#fff7d6" stroke="#d97706" stroke-width="2"/>
+<text xml:space="preserve" x="1849" y="1098" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="1851" y="1100" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >reason, e.g. &#x27;the answers changed since</text>
+<text xml:space="preserve" x="1851" y="1124" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  you approved them&#x27;</text>
+<text xml:space="preserve" x="1851" y="1148" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >-&gt; review, then Approve again</text>
+<path d="M2307,1151.0 L2346,1151.0" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<rect x="2350" y="1068" width="470" height="166" rx="10" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+<text xml:space="preserve" x="2364" y="1098" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" ></text>
+<text xml:space="preserve" x="2366" y="1100" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >status back to &#x27;filled&#x27;</text>
+<text xml:space="preserve" x="2366" y="1124" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >  (PATCH /v1/applications/{id})</text>
+<text xml:space="preserve" x="2366" y="1148" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >new approval = new token</text>
+<rect x="30" y="1290" width="1400" height="170" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="2"/>
+<text xml:space="preserve" x="44" y="1320" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Other guarded cases</text>
+<text xml:space="preserve" x="44" y="1346" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#374151" text-anchor="start" >Redis down -&gt; every cache call is bypassed with a warning log; /readyz reports cache &#x27;degraded&#x27; and stays 200</text>
+<text xml:space="preserve" x="44" y="1368" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#374151" text-anchor="start" >Too many requests -&gt; 429 with Retry-After (60/min per user, per IP on /v1/auth/*)</text>
+<text xml:space="preserve" x="44" y="1390" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#374151" text-anchor="start" >Submitted but no confirmation within 10 s -&gt; status &#x27;unverified&#x27;, no second click: check the site</text>
+<text xml:space="preserve" x="44" y="1412" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#374151" text-anchor="start" >Kill switch on (Settings) -&gt; nothing is ever submitted</text>
+<rect x="1470" y="1290" width="1400" height="170" rx="10" fill="#ffffff" stroke="#9333ea" stroke-width="2"/>
+<text xml:space="preserve" x="1484" y="1320" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Where each rule lives</text>
+<text xml:space="preserve" x="1484" y="1346" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#374151" text-anchor="start" >extension/src/core/SubmitGuard.ts, ApprovalService.ts, DuplicateApplicationDetector.ts, ApiClient.ts</text>
+<text xml:space="preserve" x="1484" y="1368" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#374151" text-anchor="start" >extension/src/background/router.ts (approveAndSubmit, enforceMappingRules), health.ts</text>
+<text xml:space="preserve" x="1484" y="1390" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#374151" text-anchor="start" >backend/applyforge/ai/llm.py (LLMError), services/mapper.py, answer_generator.py,</text>
+<text xml:space="preserve" x="1484" y="1412" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#374151" text-anchor="start" >services/applications.py (409, approved_at), cache.py (bypass), ratelimit.py (429)</text>
+</svg>

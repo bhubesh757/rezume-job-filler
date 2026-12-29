@@ -1,0 +1,88 @@
+# ApplyForge local stack: FastAPI api + PostgreSQL 16 + Redis 7.
+#
+#   make env      # creates .env from .env.example with random JWT_SECRET, FERNET_KEY, POSTGRES_PASSWORD
+#   make up       # docker compose up -d --build ; API on http://127.0.0.1:8000 (loopback only)
+#   make down
+#
+# Only the api is published, and only on 127.0.0.1:8000. Postgres and Redis stay on the private compose network.
+# The api container runs `alembic upgrade head` before uvicorn starts, so the schema is always current.
+# The Chrome extension is NOT part of this stack: build it (make build-extension) and load extension/dist unpacked.
+
+name: applyforge
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  postgres:
+    <<: *hardening
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-applyforge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (run make env)}
+      POSTGRES_DB: ${POSTGRES_DB:-applyforge}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  redis:
+    <<: *hardening
+    image: redis:7-alpine
+    # Cache only (JD, adapter metadata, resume parses, map templates, rate-limit windows). Every key has a TTL.
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru", "--save", "300", "10"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    <<: *hardening
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: applyforge-api:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # The Dockerfile sets APP_ENV=prod: the app refuses to start without JWT_SECRET (>= 32 chars) and FERNET_KEY.
+      APP_ENV: ${APP_ENV:-prod}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (run make env)}
+      FERNET_KEY: ${FERNET_KEY:?set FERNET_KEY in .env (run make env)}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-applyforge}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-applyforge}
+      REDIS_URL: redis://redis:6379/0
+      AUTO_CREATE_TABLES: "false"
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn applyforge.main:get_app --factory --host 0.0.0.0 --port 8000 --proxy-headers --no-server-header"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    healthcheck:
+      # /readyz checks the database (Redis is optional: requests bypass the cache when it is down).
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+volumes:
+  postgres-data:
+  redis-data:

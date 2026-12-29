@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Already applied - QA Automation Engineer - Proseware Inc</title>
+<link rel="stylesheet" href="../_shared/base.css">
+<script src="../_shared/mock-ats.js"></script>
+</head>
+<body>
+<div class="synthetic-banner" role="note">Synthetic test form - not a real company</div>
+<main class="wrap" id="dup-container">
+  <h1 class="job-title">QA Automation Engineer</h1>
+  <p><span class="job-company">Proseware Inc</span></p>
+  <div class="duplicate-warning alert alert-warning" role="alert" id="duplicate-warning">
+    <strong>You have already applied for this position.</strong>
+    Our records show an application from you on 12 Dec 2026. Submitting again will replace your previous application.
+  </div>
+  <form id="dup-form" action="" method="post" novalidate>
+    <p><label for="fullName">Full name</label><input type="text" id="fullName" name="fullName" required></p>
+    <p><label for="email">Email</label><input type="email" id="email" name="email" required></p>
+    <div class="af-submit-error err" role="alert"></div>
+    <button type="submit" id="dup-submit">Submit again</button>
+  </form>
+</main>
+<script>
+  MockATS.track(document);
+  MockATS.wireSubmit(document.getElementById('dup-form'), { company: 'Proseware Inc', container: document.getElementById('dup-container'),
+    validate: function () { var m = MockATS.missingRequired(document.getElementById('dup-form')); return m.length ? ['Required: ' + m.join(', ')] : []; } });
+</script>
+</body>
+</html>

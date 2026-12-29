@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ApplyForge demo walkthrough</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --ink: #151b26; --muted: #5b6472; --line: #dfe3ea;
+    --brand: #c2410c; --brand-soft: #fff1e8; --navy: #111827; --ok: #15803d; --focus: #2563eb;
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); }
+  a { color: var(--brand); }
+  header.top { background: var(--navy); color: #fff; padding: 22px 28px 18px; border-bottom: 4px solid #ea580c; }
+  header.top h1 { margin: 0; font-size: 26px; letter-spacing: -.01em; }
+  header.top h1 span { color: #fdba74; }
+  header.top p { margin: 6px 0 0; color: #cbd5e1; max-width: 880px; }
+  .banner { margin: 18px 28px 0; padding: 12px 16px; border-radius: 10px; background: #fef3c7; border: 1px solid #f59e0b;
+            color: #78350f; font-weight: 600; display: flex; gap: 10px; align-items: flex-start; }
+  .banner b { font-size: 18px; line-height: 1.1; }
+  main { padding: 18px 28px 40px; max-width: 1500px; margin: 0 auto; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+  .tabs button { font: inherit; border: 0; background: transparent; padding: 10px 16px; cursor: pointer; color: var(--muted);
+                 border-bottom: 3px solid transparent; margin-bottom: -1px; font-weight: 600; border-radius: 8px 8px 0 0; }
+  .tabs button:hover { color: var(--ink); background: #eceef2; }
+  .tabs button[aria-selected=true] { color: var(--brand); border-bottom-color: var(--brand); background: var(--card); }
+  .tabs .count { font-weight: 500; font-size: 12px; color: var(--muted); margin-left: 4px; }
+  .layout { display: grid; grid-template-columns: 290px 1fr; gap: 18px; align-items: start; }
+  .steps { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px; margin: 0; list-style: none;
+           position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+  .steps li button { width: 100%; text-align: left; font: inherit; font-size: 13.5px; border: 0; background: transparent; cursor: pointer;
+                     padding: 8px 10px; border-radius: 8px; display: grid; grid-template-columns: 26px 1fr; gap: 6px; color: var(--ink); }
+  .steps li button:hover { background: #f1f3f6; }
+  .steps li button[aria-current=step] { background: var(--brand-soft); color: #7c2d12; font-weight: 600; }
+  .steps .num { width: 22px; height: 22px; border-radius: 50%; background: #e5e7eb; font-size: 12px; display: grid; place-items: center; font-weight: 700; }
+  .steps li button[aria-current=step] .num { background: var(--brand); color: #fff; }
+  .viewer { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .viewer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .viewer-head h2 { margin: 0; font-size: 17px; flex: 1 1 320px; }
+  .viewer-head .pos { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .controls { display: flex; gap: 8px; }
+  .controls button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .controls button.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .controls button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .progress { height: 4px; background: #eef0f3; }
+  .progress div { height: 100%; background: var(--brand); transition: width .25s ease; }
+  figure { margin: 0; background: #e9ecf1; }
+  figure img { display: block; width: 100%; height: auto; }
+  figcaption { padding: 12px 16px; color: var(--muted); font-size: 13.5px; border-top: 1px solid var(--line); }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: #fff; }
+  section.how { margin-top: 34px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+  section.how h2 { margin: 0 0 6px; font-size: 20px; }
+  .how-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 14px 0 18px; }
+  .how-grid div { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fbfbfc; }
+  .how-grid h3 { margin: 0 0 4px; font-size: 14.5px; color: var(--brand); }
+  .how-grid p { margin: 0; font-size: 13.5px; color: var(--muted); }
+  .diagram { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .diagram img { width: 100%; height: auto; display: block; }
+  footer { color: var(--muted); font-size: 13px; text-align: center; padding: 0 28px 28px; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    .steps { position: static; max-height: none; display: flex; overflow-x: auto; gap: 4px; }
+    .steps li button { white-space: nowrap; grid-template-columns: 22px auto; }
+    .steps .label { display: none; }
+    main, header.top { padding-left: 14px; padding-right: 14px; }
+    .banner { margin: 14px 14px 0; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Apply<span>Forge</span> — demo walkthrough</h1>
+  <p>A Chrome side-panel extension and FastAPI backend that read a job application, map it from your profile, fill it,
+     and submit only after you approve. Each step below is a real screenshot: the page on the left, the side panel on the right.</p>
+</header>
+<div class="banner" role="note"><b>!</b><span>Recorded from the real ApplyForge build running against synthetic replica forms with a made-up candidate.
+  Not a real company site; nothing was sent to any employer.</span></div>
+
+<main>
+  <div class="tabs" role="tablist" aria-label="Walkthroughs" id="tabs"></div>
+  <div class="layout" id="panel" role="tabpanel">
+    <ol class="steps" id="steps" aria-label="Steps"></ol>
+    <div class="viewer">
+      <div class="viewer-head">
+        <h2 id="title">…</h2>
+        <span class="pos" id="pos"></span>
+        <div class="controls">
+          <button type="button" id="prev" aria-label="Previous step">&larr; Prev</button>
+          <button type="button" id="next" class="primary" aria-label="Next step">Next &rarr;</button>
+        </div>
+      </div>
+      <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+      <figure>
+        <img id="shot" alt="">
+        <figcaption id="note"></figcaption>
+      </figure>
+    </div>
+  </div>
+  <p style="color:var(--muted);font-size:13px;margin-top:10px">Keys: <kbd>&larr;</kbd> <kbd>&rarr;</kbd> previous / next step, <kbd>1</kbd>–<kbd>4</kbd> switch walkthrough.</p>
+
+  <section class="how" aria-labelledby="how-h">
+    <h2 id="how-h">How it works</h2>
+    <div class="how-grid">
+      <div><h3>1 · Read</h3><p>The content script detects the platform (Greenhouse, Workday, Lever…) and the job; the backend scores the match against the profile.</p></div>
+      <div><h3>2 · Map</h3><p>Each field gets a value with its source (Profile, Rule, You, AI) and a confidence. Sensitive questions (EEO) are never guessed.</p></div>
+      <div><h3>3 · Fill</h3><p>The engine writes the values into the page, step by step on multi-step wizards. Consent boxes and EEO are left for the person.</p></div>
+      <div><h3>4 · Approve</h3><p>Submit needs the person's click: a one-time token, no CAPTCHA, no validation errors, no unconfirmed duplicate. Then it checks the confirmation and records it in the tracker.</p></div>
+    </div>
+    <div class="diagram"><img src="assets/end-to-end.png" alt="End-to-end diagram of ApplyForge: side panel, background service worker, content script, backend API and data stores"></div>
+  </section>
+</main>
+<footer>ApplyForge demo · frames recorded with <code>demo/record_demo.py</code> (Playwright, extension/dist-e2e, backend with SQLite and the stub LLM).</footer>
+
+<script>
+const FRAMES = /*FRAMES*/[{"file": "frames/01-gh-start.png", "flow": "Greenhouse (single page)", "caption": "A synthetic Greenhouse-style posting is open; the side panel is signed in to the backend"}, {"file": "frames/02-gh-job.png", "flow": "Greenhouse (single page)", "caption": "Job screen: platform, job and company detected on the page, match score from the backend"}, {"file": "frames/03-gh-fill-top.png", "flow": "Greenhouse (single page)", "caption": "Fill screen: each value shows its source badge (Profile / Rule / AI) and a confidence"}, {"file": "frames/04-gh-fill-ai.png", "flow": "Greenhouse (single page)", "caption": "The free-text answer is an AI draft from the profile: yellow, it must be read before approval"}, {"file": "frames/05-gh-fill-eeo.png", "flow": "Greenhouse (single page)", "caption": "EEO questions stay empty and yellow: ApplyForge never guesses gender, race or veteran status"}, {"file": "frames/06-gh-fill-missing.png", "flow": "Greenhouse (single page)", "caption": "Red row: a required choice the profile cannot answer; the person must pick it"}, {"file": "frames/07-gh-fill-answered.png", "flow": "Greenhouse (single page)", "caption": "The person answers it in the panel: the row turns green with source 'You'"}, {"file": "frames/08-gh-filled.png", "flow": "Greenhouse (single page)", "caption": "Fill the page: the content script wrote the approved values into the form"}, {"file": "frames/09-gh-filled-eeo.png", "flow": "Greenhouse (single page)", "caption": "Further down: free text filled, sponsorship answered from the profile, EEO left for the person"}, {"file": "frames/10-gh-review.png", "flow": "Greenhouse (single page)", "caption": "Review & approve: every value listed; nothing is submitted until the person clicks Approve"}, {"file": "frames/11-gh-approve.png", "flow": "Greenhouse (single page)", "caption": "No blockers (no CAPTCHA, no validation errors, no duplicate): Approve is enabled"}, {"file": "frames/12-gh-confirmed.png", "flow": "Greenhouse (single page)", "caption": "After the person's approval: one click with a one-time token, confirmation page verified"}, {"file": "frames/13-gh-tracker.png", "flow": "Tracker", "caption": "Tracker: the application is recorded as submitted, with the approval date"}, {"file": "frames/14-wd-job.png", "flow": "Workday (multi-step)", "caption": "Workday-style wizard (5 steps): job detected, match score from the backend"}, {"file": "frames/15-wd-s1-map.png", "flow": "Workday (multi-step)", "caption": "Step 1 My Information: mapped from the profile; Phone Device Type is not in the profile"}, {"file": "frames/16-wd-s1-filled.png", "flow": "Workday (multi-step)", "caption": "Step 1 filled; the two red rows (device type, previous worker) are picked on the page by the person"}, {"file": "frames/17-wd-s2-filled.png", "flow": "Workday (multi-step)", "caption": "Next -> Step 2 My Experience: company, title, school and the saved resume attached"}, {"file": "frames/18-wd-s3-filled.png", "flow": "Workday (multi-step)", "caption": "Step 3 Questions: work authorization and sponsorship come only from the profile's explicit answers"}, {"file": "frames/19-wd-s4-eeo.png", "flow": "Workday (multi-step)", "caption": "Step 4 Voluntary Disclosures: EEO left blank and the consent box left unticked for the person"}, {"file": "frames/20-wd-review.png", "flow": "Workday (multi-step)", "caption": "Step 5 Review: Next never submits; the person reviews and the Approve button is enabled"}, {"file": "frames/21-wd-confirmed.png", "flow": "Workday (multi-step)", "caption": "Approved by the person: submitted once and the confirmation was verified"}, {"file": "frames/22-wd-tracker.png", "flow": "Tracker", "caption": "Tracker: both applications (Greenhouse and Workday) listed as submitted"}, {"file": "frames/23-captcha-refused.png", "flow": "CAPTCHA variant", "caption": "CAPTCHA on the page: Approve stays disabled, a direct request is refused too; 0 submissions"}]/*END*/;
+const GROUPS = [
+  { id: "greenhouse", label: "Greenhouse (single page)", match: f => f.flow.startsWith("Greenhouse") },
+  { id: "workday", label: "Workday (multi-step)", match: f => f.flow.startsWith("Workday") },
+  { id: "tracker", label: "Tracker", match: f => f.flow === "Tracker" },
+  { id: "captcha", label: "CAPTCHA refused", match: f => f.flow.startsWith("CAPTCHA") },
+].map(g => ({ ...g, frames: FRAMES.filter(g.match) })).filter(g => g.frames.length);
+
+const $ = id => document.getElementById(id);
+let g = 0, i = 0;
+
+function shortTitle(caption) { const c = caption.split(":")[0]; return c.length < 60 ? c : caption.slice(0, 58) + "…"; }
+
+function renderTabs() {
+  $("tabs").innerHTML = "";
+  GROUPS.forEach((grp, k) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.role = "tab"; b.id = "tab-" + grp.id;
+    b.setAttribute("aria-selected", k === g); b.setAttribute("aria-controls", "panel");
+    b.innerHTML = `${grp.label}<span class="count">${grp.frames.length}</span>`;
+    b.onclick = () => { g = k; i = 0; render(); };
+    $("tabs").appendChild(b);
+  });
+}
+
+function renderSteps() {
+  const ol = $("steps"); ol.innerHTML = "";
+  GROUPS[g].frames.forEach((f, k) => {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.type = "button";
+    if (k === i) b.setAttribute("aria-current", "step");
+    b.innerHTML = `<span class="num">${k + 1}</span><span class="label"></span>`;
+    b.querySelector(".label").textContent = shortTitle(f.caption);
+    b.title = f.caption;
+    b.onclick = () => { i = k; render(); };
+    li.appendChild(b); ol.appendChild(li);
+  });
+  const cur = ol.querySelector("[aria-current]");
+  if (cur) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function render() {
+  const grp = GROUPS[g], f = grp.frames[i], n = grp.frames.length;
+  renderTabs(); renderSteps();
+  $("panel").setAttribute("aria-labelledby", "tab-" + grp.id);
+  $("title").textContent = f.caption;
+  $("pos").textContent = `Step ${i + 1} of ${n}`;
+  $("shot").src = f.file;
+  $("shot").alt = `Screenshot: ${f.caption}`;
+  $("note").textContent = `${f.flow} — ${f.caption}`;
+  $("bar").style.width = `${((i + 1) / n) * 100}%`;
+  $("prev").disabled = i === 0;
+  $("next").disabled = i === n - 1;
+  const nxt = grp.frames[i + 1];
+  if (nxt) { const pre = new Image(); pre.src = nxt.file; }
+}
+
+$("prev").onclick = () => { if (i > 0) { i--; render(); } };
+$("next").onclick = () => { if (i < GROUPS[g].frames.length - 1) { i++; render(); } };
+document.addEventListener("keydown", e => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === "ArrowRight") { $("next").click(); e.preventDefault(); }
+  else if (e.key === "ArrowLeft") { $("prev").click(); e.preventDefault(); }
+  else if (/^[1-9]$/.test(e.key) && +e.key <= GROUPS.length) { g = +e.key - 1; i = 0; render(); }
+});
+render();
+</script>
+</body>
+</html>

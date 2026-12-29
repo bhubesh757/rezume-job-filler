@@ -1,0 +1,54 @@
+# On a version tag (v*), build the extension and attach a zip of extension/dist to a GitHub release.
+# The zip is for "Load unpacked" after unzipping; ApplyForge is not published to the Chrome Web Store.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  extension-zip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Check manifest version matches the tag
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          MANIFEST=$(node -p "require('./dist/manifest.json').version")
+          echo "tag=$TAG manifest=$MANIFEST"
+          if [ "$TAG" != "$MANIFEST" ]; then echo "::warning::tag $TAG differs from manifest version $MANIFEST"; fi
+      - name: Zip dist
+        run: |
+          cd dist
+          zip -r -X "../applyforge-extension-${GITHUB_REF_NAME}.zip" .
+          cd ..
+          sha256sum "applyforge-extension-${GITHUB_REF_NAME}.zip" > "applyforge-extension-${GITHUB_REF_NAME}.zip.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: applyforge-extension-${{ github.ref_name }}
+          path: |
+            extension/applyforge-extension-${{ github.ref_name }}.zip
+            extension/applyforge-extension-${{ github.ref_name }}.zip.sha256
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "applyforge-extension-${GITHUB_REF_NAME}.zip" "applyforge-extension-${GITHUB_REF_NAME}.zip.sha256" \
+            --title "ApplyForge $GITHUB_REF_NAME" --notes "Unzip and load the folder unpacked in chrome://extensions." --verify-tag

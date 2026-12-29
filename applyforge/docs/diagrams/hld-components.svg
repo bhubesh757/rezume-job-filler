@@ -1,0 +1,306 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2800" height="1640" viewBox="0 0 2800 1640">
+<defs>
+<marker id="mflow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+<marker id="mwrite" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+<marker id="mres" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+<marker id="mfail" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker>
+<marker id="mok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#15803d"/></marker>
+<marker id="muser" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
+</defs>
+<rect x="0" y="0" width="2800" height="1640" rx="0" fill="#ffffff" stroke="#ffffff" stroke-width="2"/>
+<text xml:space="preserve" x="40" y="55" font-family="Inter, DejaVu Sans, sans-serif" font-size="30" font-weight="bold" fill="#1f2937" text-anchor="start" >ApplyForge high-level components: 16 services in 4 layers (numbers match docs/HLD.md)</text>
+<text xml:space="preserve" x="40" y="92" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="normal" fill="#475569" text-anchor="start" >Extension does page work and holds the approval key; backend does profile, mapping, answers and tracking; Redis is an optional cache; PostgreSQL is the system of record.</text>
+<rect x="30" y="130" width="2190" height="180" rx="14" fill="#eef6ff" stroke="#3b82f6" stroke-width="2"/>
+<rect x="30" y="130" width="42" height="180" rx="12" fill="#3b82f6"/>
+<text xml:space="preserve" x="57.0" y="220.0" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#ffffff" text-anchor="middle" transform="rotate(-90 57.0 220.0)">Career site</text>
+<rect x="110" y="150" width="1390" height="140" rx="10" fill="#ffffff" stroke="#3b82f6" stroke-width="2"/>
+<text xml:space="preserve" x="124" y="180" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Career site tab: job page + application form (untrusted DOM)</text>
+<text xml:space="preserve" x="124" y="206" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Greenhouse, Lever, Workday (multi-step), iCIMS (iframe), LinkedIn Easy Apply, Naukri, any other site (generic adapter)</text>
+<text xml:space="preserve" x="124" y="227" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >text, select, radio, checkbox, ARIA combobox, file input, React-controlled inputs, shadow DOM, same-origin iframes</text>
+<text xml:space="preserve" x="124" y="248" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Read by the content script; written only with values you reviewed; the submit control is clicked once, by SubmitGuard</text>
+<rect x="1540" y="150" width="330" height="140" rx="10" fill="#fff1f2" stroke="#dc2626" stroke-width="3"/>
+<text xml:space="preserve" x="1554" y="180" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#991b1b" text-anchor="start" >CAPTCHA / MFA / login</text>
+<text xml:space="preserve" x="1554" y="206" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >never solved or bypassed</text>
+<text xml:space="preserve" x="1554" y="227" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >submit refused while present</text>
+<text xml:space="preserve" x="1554" y="248" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >you complete it yourself</text>
+<rect x="1910" y="150" width="290" height="140" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="2" stroke-dasharray="8 6"/>
+<text xml:space="preserve" x="1924" y="180" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Synthetic replicas</text>
+<text xml:space="preserve" x="1924" y="206" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >test-forms/: fake companies</text>
+<text xml:space="preserve" x="1924" y="227" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >only place tests submit</text>
+<text xml:space="preserve" x="1924" y="248" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >(mock, in-page)</text>
+<rect x="30" y="330" width="2190" height="510" rx="14" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+<rect x="30" y="330" width="42" height="510" rx="12" fill="#16a34a"/>
+<text xml:space="preserve" x="57.0" y="585.0" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#ffffff" text-anchor="middle" transform="rotate(-90 57.0 585.0)">Chrome extension (MV3)</text>
+<rect x="110" y="350" width="600" height="160" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+<circle cx="132" cy="374" r="16" fill="#16a34a"/>
+<text xml:space="preserve" x="132" y="380" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >2</text>
+<text xml:space="preserve" x="156" y="380" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Background service worker</text>
+<text xml:space="preserve" x="124" y="406" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >BackgroundRouter: panel requests + content-script questions</text>
+<text xml:space="preserve" x="124" y="427" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >ApiClient (8 s timeout, Bearer JWT), HealthMonitor (/readyz 60 s)</text>
+<text xml:space="preserve" x="124" y="448" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >ApprovalService: HMAC key in chrome.storage.session only</text>
+<text xml:space="preserve" x="124" y="469" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >SettingsStore: backend URL, kill switch; JWT in session</text>
+<rect x="770" y="350" width="480" height="160" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+<circle cx="792" cy="374" r="16" fill="#16a34a"/>
+<text xml:space="preserve" x="792" y="380" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >1</text>
+<text xml:space="preserve" x="816" y="380" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Extension UI (side panel)</text>
+<text xml:space="preserve" x="784" y="406" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >React 19 + Zustand: Job, Fill, Review,</text>
+<text xml:space="preserve" x="784" y="427" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Tracker, Settings screens</text>
+<text xml:space="preserve" x="784" y="448" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >your edit = explicit answer (source explicit)</text>
+<text xml:space="preserve" x="784" y="469" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Approve button gated: required, CAPTCHA, dup</text>
+<rect x="1310" y="350" width="420" height="160" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+<circle cx="1332" cy="374" r="16" fill="#16a34a"/>
+<text xml:space="preserve" x="1332" y="380" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >12</text>
+<text xml:space="preserve" x="1356" y="380" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Tracker client</text>
+<text xml:space="preserve" x="1324" y="406" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >ApplicationTracker: API + offline copy</text>
+<text xml:space="preserve" x="1324" y="427" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  (pending_sync until the backend has it)</text>
+<text xml:space="preserve" x="1324" y="448" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >DuplicateApplicationDetector:</text>
+<text xml:space="preserve" x="1324" y="469" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  sha256(normalized job URL), storage.local</text>
+<rect x="1790" y="350" width="410" height="160" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+<circle cx="1812" cy="374" r="16" fill="#16a34a"/>
+<text xml:space="preserve" x="1812" y="380" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >10</text>
+<text xml:space="preserve" x="1836" y="380" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Adapter registry</text>
+<text xml:space="preserve" x="1804" y="406" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >CompanyAdapterRegistry (client side):</text>
+<text xml:space="preserve" x="1804" y="427" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >workday, lever, greenhouse, icims,</text>
+<text xml:space="preserve" x="1804" y="448" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >linkedin, naukri; generic = fallback</text>
+<text xml:space="preserve" x="1804" y="469" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >fieldHints, next/submit, confirmation</text>
+<rect x="110" y="550" width="2090" height="270" rx="12" fill="#ffffff" stroke="#16a34a" stroke-width="2" stroke-dasharray="10 6"/>
+<circle cx="132" cy="574" r="16" fill="#16a34a"/>
+<text xml:space="preserve" x="132" y="580" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >3</text>
+<text xml:space="preserve" x="156" y="581" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Content script (injected on demand via activeTab + scripting): PageEngine</text>
+<text xml:space="preserve" x="900" y="581" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#475569" text-anchor="start" >runs inside the career-site tab; reads and writes the DOM; asks the background before it may submit</text>
+<rect x="130" y="600" width="350" height="200" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+<circle cx="152" cy="624" r="16" fill="#16a34a"/>
+<text xml:space="preserve" x="152" y="630" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >4</text>
+<text xml:space="preserve" x="176" y="630" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Job detection</text>
+<text xml:space="preserve" x="144" y="656" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >JobDetector + JobExtractor</text>
+<text xml:space="preserve" x="144" y="677" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >adapter jobInfo, JSON-LD, meta tags</text>
+<text xml:space="preserve" x="144" y="698" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >-&gt; platform, isJobPage,</text>
+<text xml:space="preserve" x="144" y="719" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >   isApplicationForm, job info</text>
+<text xml:space="preserve" x="144" y="740" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >-&gt; POST /v1/jobs, /v1/match</text>
+<rect x="510" y="600" width="440" height="200" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+<circle cx="532" cy="624" r="16" fill="#16a34a"/>
+<text xml:space="preserve" x="532" y="630" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >5</text>
+<text xml:space="preserve" x="556" y="630" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Form analysis</text>
+<text xml:space="preserve" x="524" y="656" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >FormAnalyzer: current step only; shadow</text>
+<text xml:space="preserve" x="524" y="677" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >DOM, same-origin iframes, radio/checkbox</text>
+<text xml:space="preserve" x="524" y="698" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >groups, comboboxes, hidden file inputs</text>
+<text xml:space="preserve" x="524" y="719" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >FieldClassifier: adapter hints &gt; label &gt; name</text>
+<text xml:space="preserve" x="524" y="740" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >formFingerprint + valuesHash (SHA-256)</text>
+<rect x="980" y="600" width="400" height="200" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+<text xml:space="preserve" x="994" y="630" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >AutofillEngine</text>
+<text xml:space="preserve" x="994" y="656" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >handlers, first match wins:</text>
+<text xml:space="preserve" x="994" y="677" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >FileUploadHandler (DataTransfer)</text>
+<text xml:space="preserve" x="994" y="698" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >RadioCheckboxHandler, DropdownHandler</text>
+<text xml:space="preserve" x="994" y="719" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >AutocompleteHandler (type, pick option)</text>
+<text xml:space="preserve" x="994" y="740" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >ReactInputHandler (native setter+events)</text>
+<rect x="1410" y="600" width="320" height="200" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+<circle cx="1432" cy="624" r="16" fill="#16a34a"/>
+<text xml:space="preserve" x="1432" y="630" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >11</text>
+<text xml:space="preserve" x="1456" y="630" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Validation (client)</text>
+<text xml:space="preserve" x="1424" y="656" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >ValidationEngine:</text>
+<text xml:space="preserve" x="1424" y="677" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >required, email, phone,</text>
+<text xml:space="preserve" x="1424" y="698" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >url, number, date, maxlength,</text>
+<text xml:space="preserve" x="1424" y="719" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >native validity, aria-invalid</text>
+<text xml:space="preserve" x="1424" y="740" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >errors block Approve</text>
+<rect x="1760" y="600" width="420" height="200" rx="10" fill="#fff1f2" stroke="#dc2626" stroke-width="3"/>
+<text xml:space="preserve" x="1774" y="630" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#991b1b" text-anchor="start" >SubmitGuard (only writer)</text>
+<text xml:space="preserve" x="1774" y="656" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >the ONLY code that clicks submit</text>
+<text xml:space="preserve" x="1774" y="677" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >token verify + consume via background</text>
+<text xml:space="preserve" x="1774" y="698" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >refuses: CAPTCHA, duplicate, kill switch,</text>
+<text xml:space="preserve" x="1774" y="719" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >changed form/values, expired token</text>
+<text xml:space="preserve" x="1774" y="740" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >one click, no retry, then verify (10 s)</text>
+<rect x="30" y="860" width="2190" height="430" rx="14" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+<rect x="30" y="860" width="42" height="430" rx="12" fill="#ea580c"/>
+<text xml:space="preserve" x="57.0" y="1075.0" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#ffffff" text-anchor="middle" transform="rotate(-90 57.0 1075.0)">Backend API (FastAPI)</text>
+<rect x="110" y="880" width="450" height="170" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+<circle cx="132" cy="904" r="16" fill="#ea580c"/>
+<text xml:space="preserve" x="132" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >16</text>
+<text xml:space="preserve" x="156" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Auth &amp; secrets</text>
+<text xml:space="preserve" x="124" y="936" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >JWT HS256 (JWT_SECRET), scrypt passwords</text>
+<text xml:space="preserve" x="124" y="957" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Fernet-encrypted LLM keys (FERNET_KEY)</text>
+<text xml:space="preserve" x="124" y="978" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >rate limit 60/min per user + per IP (429)</text>
+<text xml:space="preserve" x="124" y="999" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >audit_log rows, PII-redacted details</text>
+<rect x="600" y="880" width="400" height="170" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+<circle cx="622" cy="904" r="16" fill="#ea580c"/>
+<text xml:space="preserve" x="622" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >7</text>
+<text xml:space="preserve" x="646" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Candidate profile</text>
+<text xml:space="preserve" x="614" y="936" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >CandidateProfileRepository</text>
+<text xml:space="preserve" x="614" y="957" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >one JSON profile per user</text>
+<text xml:space="preserve" x="614" y="978" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >explicit_answers: sensitive keys only</text>
+<text xml:space="preserve" x="614" y="999" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >GET / PUT /v1/profile, seed CLI</text>
+<rect x="1040" y="880" width="400" height="170" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+<circle cx="1062" cy="904" r="16" fill="#ea580c"/>
+<text xml:space="preserve" x="1062" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >8</text>
+<text xml:space="preserve" x="1086" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Resume parsing</text>
+<text xml:space="preserve" x="1054" y="936" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >ResumeParser: PDF (pypdf), DOCX, text</text>
+<text xml:space="preserve" x="1054" y="957" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >skills, emails, phones, education,</text>
+<text xml:space="preserve" x="1054" y="978" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >links, experience years</text>
+<text xml:space="preserve" x="1054" y="999" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >parse cached 7 d by content sha256</text>
+<rect x="1480" y="880" width="340" height="170" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+<text xml:space="preserve" x="1494" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Job + match</text>
+<text xml:space="preserve" x="1494" y="936" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >JobService: canonical URL,</text>
+<text xml:space="preserve" x="1494" y="957" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >sha256 hash, JD cached 24 h</text>
+<text xml:space="preserve" x="1494" y="978" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Matcher: skill overlap score</text>
+<text xml:space="preserve" x="1494" y="999" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >POST /v1/jobs, /v1/match</text>
+<rect x="1860" y="880" width="340" height="170" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+<circle cx="1882" cy="904" r="16" fill="#ea580c"/>
+<text xml:space="preserve" x="1882" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >10</text>
+<text xml:space="preserve" x="1906" y="910" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Adapter registry</text>
+<text xml:space="preserve" x="1874" y="936" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >AdapterRegistry +</text>
+<text xml:space="preserve" x="1874" y="957" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >detect_platform(url): 12</text>
+<text xml:space="preserve" x="1874" y="978" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >platforms by host name</text>
+<text xml:space="preserve" x="1874" y="999" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >metadata cached 1 h</text>
+<rect x="110" y="1080" width="500" height="190" rx="10" fill="#ffffff" stroke="#9333ea" stroke-width="2"/>
+<circle cx="132" cy="1104" r="16" fill="#9333ea"/>
+<text xml:space="preserve" x="132" y="1110" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >6</text>
+<text xml:space="preserve" x="156" y="1110" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >AI field mapping</text>
+<text xml:space="preserve" x="124" y="1136" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >AIFieldMapper: rules -&gt; template -&gt; LLM</text>
+<text xml:space="preserve" x="124" y="1157" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >FieldClassifier blocks secrets, marketing opt-ins</text>
+<text xml:space="preserve" x="124" y="1178" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >TemplateStore: field signature -&gt; key (no values)</text>
+<text xml:space="preserve" x="124" y="1199" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >sensitive keys only from explicit_answers</text>
+<text xml:space="preserve" x="124" y="1220" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >LLM confidence capped at 0.7 -&gt; needs_review</text>
+<rect x="650" y="1080" width="500" height="190" rx="10" fill="#ffffff" stroke="#9333ea" stroke-width="2"/>
+<circle cx="672" cy="1104" r="16" fill="#9333ea"/>
+<text xml:space="preserve" x="672" y="1110" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >9</text>
+<text xml:space="preserve" x="696" y="1110" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Answer generation</text>
+<text xml:space="preserve" x="664" y="1136" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >AnswerGenerator (LangGraph StateGraph):</text>
+<text xml:space="preserve" x="664" y="1157" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >classify -&gt; retrieve -&gt; direct | draft</text>
+<text xml:space="preserve" x="664" y="1178" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  -&gt; guard -&gt; score   (or refuse)</text>
+<text xml:space="preserve" x="664" y="1199" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >facts only from your profile; guard blocks</text>
+<text xml:space="preserve" x="664" y="1220" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >invented names, numbers, contact details</text>
+<rect x="1190" y="1080" width="420" height="190" rx="10" fill="#ffffff" stroke="#9333ea" stroke-width="2"/>
+<circle cx="1212" cy="1104" r="16" fill="#9333ea"/>
+<text xml:space="preserve" x="1212" y="1110" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >13</text>
+<text xml:space="preserve" x="1236" y="1110" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >LLM provider abstraction</text>
+<text xml:space="preserve" x="1204" y="1136" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >LLMProvider.complete_json(...)</text>
+<text xml:space="preserve" x="1204" y="1157" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Stub | Gemini | OpenAI | Azure OpenAI</text>
+<text xml:space="preserve" x="1204" y="1178" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >your Fernet key wins over the env key</text>
+<text xml:space="preserve" x="1204" y="1199" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >any failure -&gt; LLMError -&gt; rules result</text>
+<text xml:space="preserve" x="1204" y="1220" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  + needs_review (never blocks a fill)</text>
+<rect x="1650" y="1080" width="250" height="190" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+<circle cx="1672" cy="1104" r="16" fill="#ea580c"/>
+<text xml:space="preserve" x="1672" y="1110" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >11</text>
+<text xml:space="preserve" x="1696" y="1110" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Validation</text>
+<text xml:space="preserve" x="1664" y="1136" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >ValidationEngine</text>
+<text xml:space="preserve" x="1664" y="1157" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >required, formats,</text>
+<text xml:space="preserve" x="1664" y="1178" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >options, maxlength</text>
+<text xml:space="preserve" x="1664" y="1199" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >POST /v1/validate</text>
+<rect x="1940" y="1080" width="260" height="190" rx="10" fill="#fff1f2" stroke="#dc2626" stroke-width="3"/>
+<circle cx="1962" cy="1104" r="16" fill="#dc2626"/>
+<text xml:space="preserve" x="1962" y="1110" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >12</text>
+<text xml:space="preserve" x="1986" y="1110" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#991b1b" text-anchor="start" >Tracker</text>
+<text xml:space="preserve" x="1954" y="1136" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >ApplicationTracker</text>
+<text xml:space="preserve" x="1954" y="1157" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >unique user+URL hash</text>
+<text xml:space="preserve" x="1954" y="1178" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >-&gt; 409 duplicate</text>
+<text xml:space="preserve" x="1954" y="1199" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >submitted needs</text>
+<text xml:space="preserve" x="1954" y="1220" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  approved_at</text>
+<rect x="30" y="1310" width="2190" height="190" rx="14" fill="#f1f5f9" stroke="#475569" stroke-width="2"/>
+<rect x="30" y="1310" width="42" height="190" rx="12" fill="#475569"/>
+<text xml:space="preserve" x="57.0" y="1405.0" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#ffffff" text-anchor="middle" transform="rotate(-90 57.0 1405.0)">Data + external</text>
+<rect x="110" y="1330" width="590" height="150" rx="10" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+<circle cx="132" cy="1354" r="16" fill="#475569"/>
+<text xml:space="preserve" x="132" y="1360" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >14</text>
+<text xml:space="preserve" x="156" y="1360" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Redis 7 (CacheManager)</text>
+<text xml:space="preserve" x="124" y="1386" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >af:v1:jd 24 h | adapter 1 h | resume 7 d | tpl 7 d</text>
+<text xml:space="preserve" x="124" y="1407" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >af:v1:rl:{subject}:{minute} rate-limit windows</text>
+<text xml:space="preserve" x="124" y="1428" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >down -&gt; bypass + warn log; no request fails</text>
+<rect x="740" y="1330" width="480" height="150" rx="10" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+<circle cx="762" cy="1354" r="16" fill="#475569"/>
+<text xml:space="preserve" x="762" y="1360" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle" >15</text>
+<text xml:space="preserve" x="786" y="1360" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >PostgreSQL 16 (system of record)</text>
+<text xml:space="preserve" x="754" y="1386" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >users, candidate_profiles, resumes, jobs,</text>
+<text xml:space="preserve" x="754" y="1407" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >applications, map_templates, answers,</text>
+<text xml:space="preserve" x="754" y="1428" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >audit_log, api_keys  (Alembic 0001_initial)</text>
+<rect x="1260" y="1330" width="440" height="150" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="2" stroke-dasharray="8 6"/>
+<text xml:space="preserve" x="1274" y="1360" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >LLM providers (external)</text>
+<text xml:space="preserve" x="1274" y="1386" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Gemini, OpenAI, Azure OpenAI over HTTPS</text>
+<text xml:space="preserve" x="1274" y="1407" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >JSON-only replies; optional (stub default)</text>
+<text xml:space="preserve" x="1274" y="1428" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >contact details scrubbed before sending</text>
+<rect x="1740" y="1330" width="460" height="150" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="2"/>
+<text xml:space="preserve" x="1754" y="1360" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Observability</text>
+<text xml:space="preserve" x="1754" y="1386" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >/healthz, /readyz (DB required, cache optional)</text>
+<text xml:space="preserve" x="1754" y="1407" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >/metrics (Prometheus), JSON logs</text>
+<text xml:space="preserve" x="1754" y="1428" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >X-Request-ID on every response</text>
+<path d="M770,430 L712,430" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<circle cx="741" cy="405" r="13" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+<text xml:space="preserve" x="741" y="410" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="bold" fill="#334155" text-anchor="middle" >a</text>
+<path d="M380,510 L380,548" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<circle cx="355" cy="530" r="13" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+<text xml:space="preserve" x="355" y="535" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="bold" fill="#334155" text-anchor="middle" >b</text>
+<path d="M520,550 L520,512" stroke="#2563eb" stroke-width="2.6" fill="none" marker-end="url(#mres)" stroke-dasharray="8 6"/>
+<circle cx="545" cy="530" r="13" fill="#ffffff" stroke="#2563eb" stroke-width="2"/>
+<text xml:space="preserve" x="545" y="535" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="bold" fill="#2563eb" text-anchor="middle" >c</text>
+<path d="M1272,550 L1272,292" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<path d="M1292,292 L1292,548" stroke="#dc2626" stroke-width="2.6" fill="none" marker-end="url(#mwrite)"/>
+<circle cx="1282" cy="320" r="13" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+<text xml:space="preserve" x="1282" y="325" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="bold" fill="#334155" text-anchor="middle" >d</text>
+<path d="M110,470 L86,470 L86,965 L108,965" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<circle cx="86" cy="760" r="13" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+<text xml:space="preserve" x="86" y="765" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="bold" fill="#334155" text-anchor="middle" >e</text>
+<path d="M360,1270 L360,1328" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<circle cx="385" cy="1300" r="13" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+<text xml:space="preserve" x="385" y="1305" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="bold" fill="#334155" text-anchor="middle" >f</text>
+<path d="M900,1270 L900,1328" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)"/>
+<circle cx="925" cy="1300" r="13" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+<text xml:space="preserve" x="925" y="1305" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="bold" fill="#334155" text-anchor="middle" >f</text>
+<path d="M2070,1270 L2070,1300" stroke="#dc2626" stroke-width="2.6" fill="none"/>
+<path d="M2070,1300 L1205,1300 L1205,1328" stroke="#dc2626" stroke-width="2.6" fill="none" marker-end="url(#mwrite)"/>
+<path d="M1400,1270 L1400,1328" stroke="#334155" stroke-width="2.6" fill="none" marker-end="url(#mflow)" stroke-dasharray="8 6"/>
+<circle cx="1425" cy="1300" r="13" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+<text xml:space="preserve" x="1425" y="1305" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="bold" fill="#334155" text-anchor="middle" >g</text>
+<rect x="2250" y="130" width="520" height="430" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="2"/>
+<text xml:space="preserve" x="2264" y="160" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Legend</text>
+<rect x="2270" y="175" width="30" height="18" rx="4" fill="#3b82f6" stroke="#3b82f6" stroke-width="2"/>
+<text xml:space="preserve" x="2312" y="190" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >career site (untrusted)</text>
+<rect x="2270" y="205" width="30" height="18" rx="4" fill="#16a34a" stroke="#16a34a" stroke-width="2"/>
+<text xml:space="preserve" x="2312" y="220" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >Chrome extension</text>
+<rect x="2270" y="235" width="30" height="18" rx="4" fill="#ea580c" stroke="#ea580c" stroke-width="2"/>
+<text xml:space="preserve" x="2312" y="250" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >backend API</text>
+<rect x="2270" y="265" width="30" height="18" rx="4" fill="#9333ea" stroke="#9333ea" stroke-width="2"/>
+<text xml:space="preserve" x="2312" y="280" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >AI services (rules first, LLM last)</text>
+<rect x="2270" y="295" width="30" height="18" rx="4" fill="#475569" stroke="#475569" stroke-width="2"/>
+<text xml:space="preserve" x="2312" y="310" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >data stores</text>
+<rect x="2270" y="325" width="30" height="18" rx="4" fill="#dc2626" stroke="#dc2626" stroke-width="2"/>
+<text xml:space="preserve" x="2312" y="340" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#1f2937" text-anchor="start" >changes the world</text>
+<text xml:space="preserve" x="2270" y="370" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#1f2937" text-anchor="start" >a  panel -&gt; background: runtime.sendMessage</text>
+<text xml:space="preserve" x="2270" y="392" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#1f2937" text-anchor="start" >b  background -&gt; tab: tabs.sendMessage af:*</text>
+<text xml:space="preserve" x="2270" y="414" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#1f2937" text-anchor="start" >c  content -&gt; background: token verify/</text>
+<text xml:space="preserve" x="2270" y="436" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#1f2937" text-anchor="start" >   consume, duplicate check, kill switch</text>
+<text xml:space="preserve" x="2270" y="458" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#1f2937" text-anchor="start" >d  read fields / write values, one click</text>
+<text xml:space="preserve" x="2270" y="480" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#1f2937" text-anchor="start" >e  HTTPS JSON, Authorization: Bearer JWT</text>
+<text xml:space="preserve" x="2270" y="502" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#1f2937" text-anchor="start" >f  SQLAlchemy async session / CacheManager</text>
+<text xml:space="preserve" x="2270" y="524" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#1f2937" text-anchor="start" >g  provider REST call, JSON schema reply</text>
+<rect x="2250" y="580" width="520" height="520" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="2"/>
+<text xml:space="preserve" x="2264" y="610" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Non-functional targets</text>
+<text xml:space="preserve" x="2264" y="636" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Safety: no submit without your click; sensitive</text>
+<text xml:space="preserve" x="2264" y="657" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  answers only from your explicit answers</text>
+<text xml:space="preserve" x="2264" y="678" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Latency: map p95 &lt; 1.5 s rules/template path;</text>
+<text xml:space="preserve" x="2264" y="699" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  LLM path bounded by LLM_TIMEOUT_SECONDS (20 s)</text>
+<text xml:space="preserve" x="2264" y="720" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Availability: backend down -&gt; rules-only</text>
+<text xml:space="preserve" x="2264" y="741" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  mapping in the extension (badge OFF)</text>
+<text xml:space="preserve" x="2264" y="762" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Redis down -&gt; cache bypass, API still serves</text>
+<text xml:space="preserve" x="2264" y="783" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Privacy: PII redacted in audit/logs; LLM sees</text>
+<text xml:space="preserve" x="2264" y="804" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  no email/phone; keys Fernet-encrypted</text>
+<text xml:space="preserve" x="2264" y="825" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Limits: body 6 MiB, upload 5 MiB, 300 fields,</text>
+<text xml:space="preserve" x="2264" y="846" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  50 questions, 60 req/min per user</text>
+<text xml:space="preserve" x="2264" y="867" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Single user = laptop; 10k users = 2-4 api</text>
+<text xml:space="preserve" x="2264" y="888" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  pods + managed Postgres + Redis (HLD sec. 6)</text>
+<text xml:space="preserve" x="2264" y="909" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Observability: /metrics, request id, JSON logs</text>
+<text xml:space="preserve" x="2264" y="930" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >Tests: synthetic forms only; no live sites</text>
+<rect x="2250" y="1120" width="520" height="380" rx="10" fill="#fff1f2" stroke="#dc2626" stroke-width="3"/>
+<text xml:space="preserve" x="2264" y="1150" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#991b1b" text-anchor="start" >Trust boundaries</text>
+<text xml:space="preserve" x="2264" y="1176" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >1 web page DOM: untrusted text. Labels and</text>
+<text xml:space="preserve" x="2264" y="1197" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  job text are data, never instructions</text>
+<text xml:space="preserve" x="2264" y="1218" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  (prompt says so; guard re-checks output)</text>
+<text xml:space="preserve" x="2264" y="1239" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >2 content script: same tab as the page, so</text>
+<text xml:space="preserve" x="2264" y="1260" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  it never holds the approval key or JWT</text>
+<text xml:space="preserve" x="2264" y="1281" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >3 background + side panel: trusted extension</text>
+<text xml:space="preserve" x="2264" y="1302" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  contexts; storage.session TRUSTED_CONTEXTS</text>
+<text xml:space="preserve" x="2264" y="1323" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >4 backend: JWT on every /v1 call except auth</text>
+<text xml:space="preserve" x="2264" y="1344" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >5 LLM provider: gets labels + profile facts</text>
+<text xml:space="preserve" x="2264" y="1365" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >  with contact details scrubbed</text>
+<text xml:space="preserve" x="2264" y="1386" font-family="Inter, DejaVu Sans, sans-serif" font-size="14" font-weight="normal" fill="#374151" text-anchor="start" >6 Postgres/Redis: private compose network</text>
+<text xml:space="preserve" x="40" y="1550" font-family="Inter, DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#111827" text-anchor="start" >Main path: 1 side panel -&gt; 2 background -&gt; 3 content script (4 detect, 5 analyze) -&gt; e backend (6 map, 9 answers*) -&gt; 1 review -&gt; your Approve click -&gt; SubmitGuard -&gt; 12 tracker.</text>
+<text xml:space="preserve" x="40" y="1582" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#475569" text-anchor="start" >* /v1/answers is implemented and tested in the backend; the side panel does not call it yet (free-text questions are left for you).</text>
+<text xml:space="preserve" x="40" y="1608" font-family="Inter, DejaVu Sans, sans-serif" font-size="15" font-weight="normal" fill="#475569" text-anchor="start" >Numbers 10, 11 and 12 appear twice: each has a client half in the extension and a server half in the backend.</text>
+</svg>

@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apply - Site Reliability Engineer - Contoso Health Careers</title>
+<meta property="og:title" content="Site Reliability Engineer">
+<link rel="stylesheet" href="../_shared/base.css">
+<style>
+  [data-automation-id=progressBar] { display: flex; gap: 6px; list-style: none; padding: 0; flex-wrap: wrap; }
+  [data-automation-id=progressBar] li { padding: 4px 8px; border-radius: 12px; background: #e5e7eb; font-size: .85em; }
+  [data-automation-id=progressBarActiveStep] { background: #1e3a8a !important; color: #fff; }
+  .wd-field { margin: 14px 0; } abbr.req { color: #b91c1c; text-decoration: none; }
+  button[aria-haspopup=listbox] { min-width: 260px; text-align: left; background: #fff; border: 1px solid #9ca3af; border-radius: 4px; padding: 6px 8px; }
+  [data-automation-widget=wd-popup] { position: absolute; background: #fff; border: 1px solid #6b7280; z-index: 50; min-width: 260px; }
+  [role=listbox] { list-style: none; margin: 0; padding: 4px 0; }
+  [role=option] { padding: 6px 10px; cursor: pointer; } [role=option]:hover { background: #dbeafe; }
+  [data-automation-id=inputAlert] { color: #b91c1c; font-size: .85em; display: block; }
+  [data-automation-id=errorBanner] { border: 1px solid #b91c1c; background: #fef2f2; padding: 8px; margin: 8px 0; }
+  .nav { margin-top: 24px; display: flex; gap: 12px; }
+  .review-row { display: flex; gap: 12px; } .review-row dt { width: 260px; font-weight: 600; }
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"JobPosting","title":"Site Reliability Engineer",
+ "hiringOrganization":{"@type":"Organization","name":"Contoso Health"},
+ "jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Hyderabad","addressCountry":"India"}},
+ "description":"Keep our patient-scheduling platform reliable. SLOs, Kubernetes, Prometheus, Python."}
+</script>
+<script src="../_shared/mock-ats.js"></script>
+</head>
+<body>
+<div class="synthetic-banner" role="note">Synthetic test form - not a real company</div>
+<div class="wrap" data-automation-id="applyFlowContainer">
+  <div data-automation-id="jobPostingHeader"><h2>Site Reliability Engineer</h2></div>
+  <div data-automation-id="company">Contoso Health</div>
+  <div data-automation-id="locations">Hyderabad, India</div>
+  <ol data-automation-id="progressBar" aria-label="Application progress">
+    <li data-step="1">My Information</li><li data-step="2">My Experience</li><li data-step="3">Application Questions</li>
+    <li data-step="4">Voluntary Disclosures</li><li data-step="5">Review</li>
+  </ol>
+  <div id="flow">
+    <h2 data-automation-id="pageHeader" id="page-header"></h2>
+    <div data-automation-id="errorBanner" id="error-banner" role="alert" hidden></div>
+    <form id="step-form" novalidate onsubmit="return false">
+      <div data-automation-id="applyFlowPage" id="step-body"></div>
+      <div id="captcha_slot"></div>
+      <div class="nav">
+        <button type="button" data-automation-id="bottom-navigation-back-button" id="back-btn">Back</button>
+        <button type="button" data-automation-id="bottom-navigation-next-button" id="next-btn">Save and Continue</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Step templates: only the CURRENT step is in the live DOM, like the real wizard. -->
+<template id="tpl-1">
+  <div class="wd-field" data-automation-id="formField-country">
+    <label id="label-country" for="input-country">Country<abbr class="req" title="required">*</abbr></label>
+    <button type="button" id="input-country" data-automation-id="countryDropdown" aria-haspopup="listbox" aria-expanded="false"
+      aria-labelledby="label-country input-country" aria-required="true" data-store="country" data-required="1"
+      data-options='["India","United States of America","United Kingdom","Germany","Singapore"]'>Select One</button>
+  </div>
+  <div class="wd-field" data-automation-id="formField-legalNameSection_firstName">
+    <label for="input-fn">Given Name(s)<abbr class="req" title="required">*</abbr></label>
+    <input type="text" id="input-fn" data-automation-id="legalNameSection_firstName" data-store="firstName" aria-required="true" data-required="1">
+  </div>
+  <div class="wd-field" data-automation-id="formField-legalNameSection_lastName">
+    <label for="input-ln">Family Name<abbr class="req" title="required">*</abbr></label>
+    <input type="text" id="input-ln" data-automation-id="legalNameSection_lastName" data-store="lastName" aria-required="true" data-required="1">
+  </div>
+  <div class="wd-field" data-automation-id="formField-addressSection_city">
+    <label for="input-city">City</label>
+    <input type="text" id="input-city" data-automation-id="addressSection_city" data-store="city">
+  </div>
+  <div class="wd-field" data-automation-id="formField-email">
+    <label for="input-email">Email Address<abbr class="req" title="required">*</abbr></label>
+    <input type="text" id="input-email" data-automation-id="email" data-store="email" aria-required="true" data-required="1">
+  </div>
+  <div class="wd-field" data-automation-id="formField-phone-device-type">
+    <label id="label-device" for="input-device">Phone Device Type<abbr class="req" title="required">*</abbr></label>
+    <button type="button" id="input-device" data-automation-id="phone-device-type" aria-haspopup="listbox" aria-expanded="false"
+      aria-labelledby="label-device input-device" aria-required="true" data-store="phoneDeviceType" data-required="1"
+      data-options='["Mobile","Home","Work"]'>Select One</button>
+  </div>
+  <div class="wd-field" data-automation-id="formField-phone-number">
+    <label for="input-phone">Phone Number<abbr class="req" title="required">*</abbr></label>
+    <input type="text" id="input-phone" data-automation-id="phone-number" data-store="phone" aria-required="true" data-required="1">
+  </div>
+  <fieldset class="wd-field" data-automation-id="formField-previousWorker" data-store-radio="previousWorker" data-required="1">
+    <legend>Have you previously worked for Contoso Health?<abbr class="req" title="required">*</abbr></legend>
+    <label><input type="radio" name="previousWorker" value="true" data-automation-id="previousWorker-yes"> Yes</label>
+    <label><input type="radio" name="previousWorker" value="false" data-automation-id="previousWorker-no"> No</label>
+  </fieldset>
+</template>
+
+<template id="tpl-2">
+  <h3>Work Experience 1</h3>
+  <div class="wd-field" data-automation-id="formField-jobTitle">
+    <label for="input-jt">Job Title<abbr class="req" title="required">*</abbr></label>
+    <input type="text" id="input-jt" data-automation-id="jobTitle" data-store="jobTitle" aria-required="true" data-required="1">
+  </div>
+  <div class="wd-field" data-automation-id="formField-company">
+    <label for="input-co">Company<abbr class="req" title="required">*</abbr></label>
+    <input type="text" id="input-co" data-automation-id="company" data-store="company" aria-required="true" data-required="1">
+  </div>
+  <h3>Education 1</h3>
+  <div class="wd-field" data-automation-id="formField-school">
+    <label for="input-school">School or University</label>
+    <input type="text" id="input-school" data-automation-id="school" data-store="school">
+  </div>
+  <div class="wd-field" data-automation-id="formField-degree">
+    <label id="label-degree" for="input-degree">Degree</label>
+    <button type="button" id="input-degree" data-automation-id="degree" aria-haspopup="listbox" aria-expanded="false"
+      aria-labelledby="label-degree input-degree" data-store="degree"
+      data-options='["High School","Diploma","Bachelor&apos;s Degree","Master&apos;s Degree","Doctorate"]'>Select One</button>
+  </div>
+  <h3>Resume/CV</h3>
+  <div class="wd-field" data-automation-id="formField-resume" data-automation-id-2="attachments-FileUpload">
+    <label for="input-resume">Upload a file (5MB max)<abbr class="req" title="required">*</abbr></label>
+    <input type="file" id="input-resume" data-automation-id="file-upload-input-ref" data-store="resume" aria-required="true" data-required="1" accept=".pdf,.doc,.docx">
+    <div data-automation-id="file-upload-successful" id="resume-ok"></div>
+  </div>
+  <h3>Websites</h3>
+  <div class="wd-field" data-automation-id="formField-linkedinQuestion">
+    <label for="input-li">LinkedIn</label>
+    <input type="text" id="input-li" data-automation-id="linkedinQuestion" data-store="linkedin">
+  </div>
+  <div class="wd-field" data-automation-id="formField-website">
+    <label for="input-web">Website URL</label>
+    <input type="text" id="input-web" data-automation-id="website" data-store="website">
+  </div>
+</template>
+
+<template id="tpl-3">
+  <div class="wd-field" data-automation-id="formField-workAuth">
+    <label id="label-auth" for="input-auth">Are you legally authorized to work in India?<abbr class="req" title="required">*</abbr></label>
+    <button type="button" id="input-auth" data-automation-id="workAuthorizationDropdown" aria-haspopup="listbox" aria-expanded="false"
+      aria-labelledby="label-auth input-auth" aria-required="true" data-store="workAuthorization" data-required="1"
+      data-options='["Yes","No"]'>Select One</button>
+  </div>
+  <div class="wd-field" data-automation-id="formField-sponsorship">
+    <label id="label-spons" for="input-spons">Will you now or in the future require sponsorship for employment visa status?<abbr class="req" title="required">*</abbr></label>
+    <button type="button" id="input-spons" data-automation-id="sponsorshipDropdown" aria-haspopup="listbox" aria-expanded="false"
+      aria-labelledby="label-spons input-spons" aria-required="true" data-store="sponsorship" data-required="1"
+      data-options='["Yes","No"]'>Select One</button>
+  </div>
+  <div class="wd-field" data-automation-id="formField-notice">
+    <label id="label-notice" for="input-notice">What is your notice period?<abbr class="req" title="required">*</abbr></label>
+    <button type="button" id="input-notice" data-automation-id="noticePeriodDropdown" aria-haspopup="listbox" aria-expanded="false"
+      aria-labelledby="label-notice input-notice" aria-required="true" data-store="noticePeriod" data-required="1"
+      data-options='["Immediate","15 days","30 days","60 days","90 days"]'>Select One</button>
+  </div>
+  <div class="wd-field" data-automation-id="formField-expectedCtc">
+    <label for="input-ectc">Expected annual CTC (INR lakhs)</label>
+    <input type="text" id="input-ectc" data-automation-id="expectedCtc" data-store="expectedCtc">
+  </div>
+</template>
+
+<template id="tpl-4">
+  <div class="wd-field" data-automation-id="formField-gender">
+    <label id="label-gender" for="input-gender">Gender</label>
+    <button type="button" id="input-gender" data-automation-id="gender" aria-haspopup="listbox" aria-expanded="false"
+      aria-labelledby="label-gender input-gender" data-store="gender"
+      data-options='["Male","Female","Non-binary","I do not wish to answer"]'>Select One</button>
+  </div>
+  <div class="wd-field" data-automation-id="formField-ethnicity">
+    <label id="label-eth" for="input-eth">Ethnicity</label>
+    <button type="button" id="input-eth" data-automation-id="ethnicityDropdown" aria-haspopup="listbox" aria-expanded="false"
+      aria-labelledby="label-eth input-eth" data-store="ethnicity"
+      data-options='["Asian","Black or African American","Hispanic or Latino","White","Two or More Races","I do not wish to answer"]'>Select One</button>
+  </div>
+  <div class="wd-field" data-automation-id="formField-veteranStatus">
+    <label id="label-vet" for="input-vet">Veteran Status</label>
+    <button type="button" id="input-vet" data-automation-id="veteranStatus" aria-haspopup="listbox" aria-expanded="false"
+      aria-labelledby="label-vet input-vet" data-store="veteranStatus"
+      data-options='["I am not a protected veteran","I identify as a protected veteran","I do not wish to answer"]'>Select One</button>
+  </div>
+  <div class="wd-field" data-automation-id="formField-agreementCheckbox">
+    <input type="checkbox" id="input-terms" data-automation-id="agreementCheckbox" data-store="termsAccepted" aria-required="true" data-required="1">
+    <label for="input-terms">I have read and consent to the Terms and Conditions and the Candidate Privacy Notice, and I certify that the information I provided is true.<abbr class="req" title="required">*</abbr></label>
+  </div>
+</template>
+
+<template id="tpl-5">
+  <p>Review your application before you submit.</p>
+  <dl id="review-list" data-automation-id="reviewSummary"></dl>
+</template>
+
+<script>
+(function () {
+  var STEPS = ['My Information', 'My Experience', 'Application Questions', 'Voluntary Disclosures', 'Review'];
+  var store = {};          // the wizard's own state (what Workday would POST)
+  var files = {};          // File objects kept across steps
+  var step = 1;
+  window.__wdStore = store;
+  window.__wdStep = function () { return step; };
+  var body = document.getElementById('step-body');
+  MockATS.track(document);
+  MockATS.renderCaptcha(document.getElementById('captcha_slot'));
+
+  function closePopups() {
+    document.querySelectorAll('[data-automation-widget=wd-popup]').forEach(function (p) { p.remove(); });
+    document.querySelectorAll('button[aria-haspopup=listbox][aria-expanded=true]').forEach(function (b) {
+      b.setAttribute('aria-expanded', 'false'); b.removeAttribute('aria-controls');
+    });
+  }
+
+  function setStore(k, v) { store[k] = v; MockATS.set(k, v); }
+
+  function openDropdown(btn) {
+    closePopups();
+    var opts = JSON.parse(btn.getAttribute('data-options'));
+    var pop = document.createElement('div');
+    pop.setAttribute('data-automation-widget', 'wd-popup');
+    var id = 'listbox-' + btn.id;
+    var ul = document.createElement('ul');
+    ul.setAttribute('role', 'listbox'); ul.id = id;
+    ul.setAttribute('aria-labelledby', btn.getAttribute('aria-labelledby').split(' ')[0]);
+    opts.forEach(function (o) {
+      var li = document.createElement('li');
+      li.setAttribute('role', 'option'); li.setAttribute('data-automation-id', 'promptOption');
+      li.setAttribute('aria-selected', String(store[btn.dataset.store] === o));
+      li.setAttribute('data-automation-label', o);
+      li.innerHTML = '<div>' + o.replace(/</g, '&lt;') + '</div>';
+      li.addEventListener('click', function () {
+        setStore(btn.dataset.store, o);
+        btn.textContent = o; btn.setAttribute('value', o);
+        clearAlert(btn);
+        closePopups(); btn.focus();
+      });
+      ul.appendChild(li);
+    });
+    pop.appendChild(ul);
+    var r = btn.getBoundingClientRect();
+    pop.style.left = (r.left + window.scrollX) + 'px'; pop.style.top = (r.bottom + window.scrollY) + 'px';
+    document.body.appendChild(pop);
+    btn.setAttribute('aria-expanded', 'true'); btn.setAttribute('aria-controls', id);
+  }
+
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('button[aria-haspopup=listbox]');
+    if (btn) { e.preventDefault(); if (btn.getAttribute('aria-expanded') === 'true') closePopups(); else openDropdown(btn); return; }
+    if (!(e.target.closest && e.target.closest('[data-automation-widget=wd-popup]'))) closePopups();
+  });
+  document.addEventListener('keydown', function (e) {
+    var btn = e.target.closest && e.target.closest('button[aria-haspopup=listbox]');
+    if (btn && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown')) { e.preventDefault(); openDropdown(btn); }
+    if (e.key === 'Escape') closePopups();
+  });
+
+  function bindInputs() {
+    body.querySelectorAll('input[data-store]').forEach(function (el) {
+      var k = el.dataset.store;
+      if (el.type === 'file') {
+        el.addEventListener('change', function () {
+          var f = el.files[0]; files[k] = f || null; setStore(k, f ? f.name : '');
+          document.getElementById('resume-ok').textContent = f ? ('Successfully Uploaded! ' + f.name) : '';
+          if (f) clearAlert(el);
+        });
+      } else if (el.type === 'checkbox') {
+        el.addEventListener('change', function () { setStore(k, el.checked); if (el.checked) clearAlert(el); });
+      } else {
+        el.addEventListener('input', function () { setStore(k, el.value); });
+        el.addEventListener('change', function () { setStore(k, el.value); if (el.value) clearAlert(el); });
+      }
+    });
+    body.querySelectorAll('fieldset[data-store-radio]').forEach(function (fs) {
+      fs.addEventListener('change', function (e) { setStore(fs.dataset.storeRadio, e.target.value); clearAlert(fs); });
+    });
+  }
+
+  function restore() {
+    body.querySelectorAll('[data-store]').forEach(function (el) {
+      var v = store[el.dataset.store];
+      if (v === undefined) return;
+      if (el.tagName === 'BUTTON') { if (v) { el.textContent = v; el.setAttribute('value', v); } }
+      else if (el.type === 'checkbox') el.checked = !!v;
+      else if (el.type === 'file') {
+        var f = files[el.dataset.store];
+        if (f) { var dt = new DataTransfer(); dt.items.add(f); el.files = dt.files; document.getElementById('resume-ok').textContent = 'Successfully Uploaded! ' + f.name; }
+      } else el.value = v;
+    });
+    body.querySelectorAll('fieldset[data-store-radio]').forEach(function (fs) {
+      var v = store[fs.dataset.storeRadio];
+      fs.querySelectorAll('input[type=radio]').forEach(function (r) { r.checked = (r.value === v); });
+    });
+  }
+
+  function clearAlert(el) {
+    var wrap = el.closest('.wd-field'); if (!wrap) return;
+    var a = wrap.querySelector('[data-automation-id=inputAlert]'); if (a) a.remove();
+    el.removeAttribute('aria-invalid');
+  }
+
+  function render() {
+    closePopups();
+    body.innerHTML = '';
+    body.appendChild(document.getElementById('tpl-' + step).content.cloneNode(true));
+    body.setAttribute('data-step', String(step));
+    document.getElementById('page-header').textContent = STEPS[step - 1];
+    document.querySelectorAll('[data-automation-id=progressBar] li').forEach(function (li) {
+      li.removeAttribute('data-automation-id');
+      if (Number(li.dataset.step) === step) { li.setAttribute('data-automation-id', 'progressBarActiveStep'); li.setAttribute('aria-current', 'step'); }
+      else li.removeAttribute('aria-current');
+    });
+    var next = document.getElementById('next-btn');
+    next.textContent = step === 5 ? 'Submit' : 'Save and Continue';
+    next.setAttribute('data-automation-id', step === 5 ? 'bottom-navigation-next-button' : 'bottom-navigation-next-button');
+    next.setAttribute('data-wd-action', step === 5 ? 'submit' : 'next');
+    document.getElementById('back-btn').hidden = step === 1;
+    document.getElementById('error-banner').hidden = true;
+    if (step === 5) {
+      var dl = document.getElementById('review-list');
+      Object.keys(store).forEach(function (k) {
+        var row = document.createElement('div'); row.className = 'review-row';
+        row.innerHTML = '<dt></dt><dd></dd>';
+        row.querySelector('dt').textContent = k; row.querySelector('dd').textContent = String(store[k]);
+        dl.appendChild(row);
+      });
+    }
+    bindInputs(); restore();
+  }
+
+  function missing() {
+    var out = [];
+    body.querySelectorAll('[data-required]').forEach(function (el) {
+      var k = el.dataset.store || el.dataset.storeRadio;
+      var v = store[k];
+      if (v === undefined || v === '' || v === false || v === null) out.push(el);
+    });
+    return out;
+  }
+
+  function showErrors(list) {
+    var banner = document.getElementById('error-banner');
+    banner.hidden = false;
+    banner.textContent = 'Errors Found: ' + list.length + ' required field(s) are empty.';
+    list.forEach(function (el) {
+      var wrap = el.closest('.wd-field') || el;
+      if (wrap.querySelector('[data-automation-id=inputAlert]')) return;
+      var a = document.createElement('span');
+      a.setAttribute('data-automation-id', 'inputAlert'); a.setAttribute('role', 'alert');
+      a.textContent = 'The field is required and must have a value.';
+      wrap.appendChild(a);
+      el.setAttribute('aria-invalid', 'true');
+    });
+  }
+
+  document.getElementById('next-btn').addEventListener('click', function () {
+    if (step === 5) {
+      if (MockATS.captchaBlocks()) { showErrors([]); document.getElementById('error-banner').textContent = 'Please complete the CAPTCHA.'; return; }
+      var all = Object.assign({}, store);
+      if (!all.termsAccepted) { document.getElementById('error-banner').hidden = false; document.getElementById('error-banner').textContent = 'Terms must be accepted.'; return; }
+      MockATS.confirm(document.getElementById('flow'), 'Contoso Health', all);
+      return;
+    }
+    var m = missing();
+    if (m.length) { showErrors(m); return; }
+    step += 1; render(); window.scrollTo(0, 0);
+  });
+  document.getElementById('back-btn').addEventListener('click', function () { if (step > 1) { step -= 1; render(); } });
+  render();
+})();
+</script>
+</body>
+</html>

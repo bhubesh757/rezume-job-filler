@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { StoreContext, useAppStore } from "./context";
 import type { AppStore, Screen } from "./store";
-import { JobScreen } from "./screens/JobScreen";
+import { JobScreen, TAILORING } from "./screens/JobScreen";
+import { Steps } from "./components/Steps";
 import { FillScreen } from "./screens/FillScreen";
 import { ReviewScreen } from "./screens/ReviewScreen";
 import { TrackerScreen } from "./screens/TrackerScreen";
@@ -16,6 +17,7 @@ function Shell() {
   const error = useStore((s) => s.error);
   const notice = useStore((s) => s.notice);
   const health = useStore((s) => s.health);
+  const step = useStore((s) => (s.screen === "review" ? 3 : s.screen === "fill" || s.autoApplying ? 2 : s.tailored || s.busy === TAILORING ? 1 : s.detect ? 0 : -1));
   const { setScreen, refreshHealth, loadSettings } = useStore.getState();
   useEffect(() => { void refreshHealth(); void loadSettings(); }, [refreshHealth, loadSettings]);
   return (
@@ -27,10 +29,11 @@ function Shell() {
       <nav aria-label="Screens">
         {TABS.map(([id, label]) => <button key={id} type="button" aria-current={screen === id ? "page" : undefined} onClick={() => setScreen(id)}>{label}</button>)}
       </nav>
-      {busy ? <p className="busy" role="status">{busy}…</p> : null}
+      {step >= 0 ? <Steps current={step} /> : null}
+      {busy && busy !== TAILORING ? <p className="busy" role="status">{busy}…</p> : null}
       {error ? <p className="error" role="alert">{error}</p> : null}
       {notice && !error ? <p className="notice" role="status">{notice}</p> : null}
-      <main>
+      <main key={screen} className="screen">
         {screen === "job" ? <JobScreen /> : screen === "fill" ? <FillScreen /> : screen === "review" ? <ReviewScreen /> : screen === "tracker" ? <TrackerScreen /> : <SettingsScreen />}
       </main>
     </div>

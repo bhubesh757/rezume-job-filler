@@ -1,7 +1,7 @@
 // BackgroundRouter: handles side panel requests (detect, map, fill, review, approve & submit, tracker, settings) and the
 // content script's SubmitGuard questions (verify / consume approval token, duplicate check, kill switch).
 import type { AnswersResponse, ContentToBackground, DetectResponse, MapResponse, PanelRequest, Reply, ReviewState } from "../shared/messages";
-import type { CandidateProfile, FilesInput, Mapping, Platform, SubmitResult } from "../shared/types";
+import type { CandidateProfile, FileSpec, FilesInput, Mapping, Platform, SubmitResult } from "../shared/types";
 import { isSensitiveKey } from "../shared/types";
 import { ApiError, isOffline, type ApiClient } from "../core/ApiClient";
 import type { ApprovalService } from "../core/ApprovalService";
@@ -105,6 +105,7 @@ export class BackgroundRouter {
         try { return await api.getProfile(); } catch { return null; }
       }
       case "resume.set": await settings.setResume(msg.file); return true;
+      case "resume.name": return (await settings.resume())?.name ?? null;
       case "applications": return this.d.tracker.list();
       case "detect": return this.detect();
       case "analyze": { const tab = await tabs.activeTab(); return tabs.send(tab.id, { type: "af:analyze" }); }
@@ -116,7 +117,7 @@ export class BackgroundRouter {
       case "coverLetter": return api.coverLetter(msg.jobId);
       case "learned.clear": await this.d.learned?.clear(); return true;
       case "answers": return this.answers(msg);
-      case "fill": return this.fill(msg.mappings);
+      case "fill": return this.fill(msg.mappings, msg.resume, msg.cover);
       case "validate": { const tab = await tabs.activeTab(); return tabs.send(tab.id, { type: "af:validate" }); }
       case "next": { const tab = await tabs.activeTab(); return tabs.send(tab.id, { type: "af:next" }); }
       case "review": return this.review();
@@ -185,12 +186,13 @@ export class BackgroundRouter {
     }
   }
 
-  private async fill(mappings: Mapping[]) {
+  private async fill(mappings: Mapping[], override?: FileSpec, cover?: FileSpec) {
     const tab = await this.d.tabs.activeTab();
     if (this.d.learned) await this.d.learned.learn(await this.d.tabs.send(tab.id, { type: "af:analyze" }), mappings);
     const files: FilesInput = {};
-    const resume = await this.d.settings.resume();
+    const resume = override ?? (await this.d.settings.resume());
     if (resume) for (const m of mappings) if (m.key === "resume_file") files[m.field_id] = resume;
+    if (cover) for (const m of mappings) if (m.key === "cover_letter_file") files[m.field_id] = cover;
     return this.d.tabs.send(tab.id, { type: "af:fill", mappings: enforceMappingRules(mappings), files });
   }
 

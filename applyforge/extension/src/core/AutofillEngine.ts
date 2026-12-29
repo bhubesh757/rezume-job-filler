@@ -37,6 +37,9 @@ export class AutofillEngine {
     const seen = new Set<string>();
     const todo: Array<{ id: string; mapping?: Mapping }> = mappings.map((m) => ({ id: m.field_id, mapping: m }));
     for (const id of Object.keys(files)) if (!mappings.some((m) => m.field_id === id)) todo.push({ id });
+    // Plain boxes first so they appear at once; dropdowns that have to wait for the site go last.
+    const slow = (id: string) => (this.analyzer.get(id)?.kind === "combobox" ? 1 : 0);
+    todo.sort((x, y) => slow(x.id) - slow(y.id));
     for (const { id, mapping } of todo) {
       if (seen.has(id)) { result.skipped.push({ field_id: id, reason: "duplicate mapping for this field" }); continue; }
       seen.add(id);

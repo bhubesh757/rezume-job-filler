@@ -25,10 +25,12 @@ export class AutocompleteHandler implements FieldHandler {
     }
     const before = new Set(this.listboxes(el));
     let lastReason = "the dropdown showed no options";
-    for (const term of isInput(el) ? searchTerms(text) : [text]) {
+    // Only the first term waits the full time: by the next one the page has already had its chance to load options.
+    for (const [attempt, term] of (isInput(el) ? searchTerms(text) : [text]).entries()) {
+      const wait = attempt ? Math.min(900, ctx.waitMs) : ctx.waitMs;
       if (isInput(el)) typeInto(el, term);
       else if (el.getAttribute("aria-expanded") !== "true") pointerClick(el);
-      let options = await this.waitForOptions(el, before, ctx.waitMs);
+      let options = await this.waitForOptions(el, before, wait);
       if (!options.length && isInput(el)) { pressKey(el, "ArrowDown"); options = await this.waitForOptions(el, before, Math.min(600, ctx.waitMs)); }
       if (!options.length) continue;
       const texts = options.map((o) => squash(o.getAttribute("aria-label") || o.textContent));

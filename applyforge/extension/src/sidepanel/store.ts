@@ -1,6 +1,7 @@
 // Side panel state (Zustand). Pure reducers are exported for unit tests; the store talks to the background through an
 // injected `send`, so tests run it against a fake.
 import { create, type StoreApi, type UseBoundStore } from "zustand";
+import { textToPdf } from "../core/pdf";
 import type { CoverLetterResult, TailorResult } from "../core/ApiClient";
 import type { AnswerQuestion, AnswersResponse, DetectResponse, GeneratedAnswer, HealthState, MapResponse, PanelRequest, Reply, ReviewState, Settings } from "../shared/messages";
 import type { Application, CandidateProfile, FieldDescriptor, FieldKey, FileSpec, FillResult, Mapping, MappingValue, StepResult, SubmitResult } from "../shared/types";
@@ -110,6 +111,13 @@ export interface AppState {
   draftCoverLetter(): Promise<void>;
   autoApply(): Promise<void>;
   autoApplying: boolean;
+  jobResume: FileSpec | null;
+  jobCover: FileSpec | null;
+  attachCover(text: string): void;
+  resumeName: string | null;
+  loadResumeName(): Promise<void>;
+  cancelTailor(): void;
+  applyWithResume(text: string): Promise<void>;
   stopRequested: boolean;
   stopAutoApply(): void;
   undoFill(): Promise<void>;
@@ -137,7 +145,10 @@ export interface AppState {
 
 export type AppStore = UseBoundStore<StoreApi<AppState>>;
 
+const pdfFile = (name: string, text: string): FileSpec => ({ name, type: "application/pdf", base64: btoa(textToPdf(text)) });
+
 export function createAppStore(send: Send): AppStore {
+  let tailorRun = 0;
   return create<AppState>()((set, get) => {
     async function call<T>(label: string, req: PanelRequest): Promise<T | undefined> {
       set({ busy: label, error: null });
@@ -159,8 +170,9 @@ export function createAppStore(send: Send): AppStore {
       tailorResume: async () => {
         const jobId = get().detect?.jobId;
         if (!jobId) return;
+        const run = ++tailorRun;
         const r = await call<TailorResult>("Tailoring your resume", { type: "tailor", jobId });
-        if (r) set({ tailored: r });
+        if (r && run === tailorRun) set({ tailored: r });
       },
       draftCoverLetter: async () => {
         const jobId = get().detect?.jobId;
@@ -171,6 +183,22 @@ export function createAppStore(send: Send): AppStore {
       // Fills and walks the pages of one application. It never submits: that stays your Approve click. It stops on
       // anything you have to see: an empty required field, a drafted answer, an error, or the last page.
       autoApplying: false,
+      jobResume: null,
+      jobCover: null,
+      attachCover: (text) => set({ jobCover: pdfFile("cover-letter.pdf", text), notice: "Cover letter will be attached where the form asks for one." }),
+      resumeName: null,
+      // Asked quietly: a missing answer just leaves the row empty.
+      loadResumeName: async () => {
+        const r = await send({ type: "resume.name" });
+        if (r.ok) set({ resumeName: (r.data as string | null) ?? null });
+      },
+      cancelTailor: () => { tailorRun++; set({ busy: null }); },
+      // The tailored PDF is used for this job only; your saved resume is left as it is.
+      applyWithResume: async (text) => {
+        set({ jobResume: pdfFile("resume.pdf", text) });
+        if (get().detect?.detect.isApplicationForm) await get().autoApply();
+        else set({ notice: "Tailored PDF ready. Open the application form, then press Auto apply." });
+      },
       stopRequested: false,
       stopAutoApply: () => set({ stopRequested: true }),
       undoFill: async () => {
@@ -214,7 +242,7 @@ export function createAppStore(send: Send): AppStore {
       refreshHealth: async () => { const h = await call<HealthState>("Checking backend", { type: "health" }); if (h) set({ health: h }); },
       detectJob: async () => {
         const d = await call<DetectResponse>("Reading the page", { type: "detect" });
-        if (d) set({ detect: d, review: null, submitResult: null, duplicateConfirmed: false, tailored: null, coverLetter: null });
+        if (d) set({ detect: d, review: null, submitResult: null, duplicateConfirmed: false, tailored: null, coverLetter: null, jobResume: null, jobCover: null });
       },
       mapFields: async () => {
         const m = await call<MapResponse>("Mapping fields", { type: "map" });
@@ -234,7 +262,7 @@ export function createAppStore(send: Send): AppStore {
       },
       editValue: (fieldId, value) => set({ mappings: applyEdit(get().mappings, fieldId, value), review: null }),
       fill: async () => {
-        const r = await call<FillResult>("Filling the form", { type: "fill", mappings: get().mappings });
+        const r = await call<FillResult>("Filling the form", { type: "fill", mappings: get().mappings, ...(get().jobResume ? { resume: get().jobResume! } : {}), ...(get().jobCover ? { cover: get().jobCover! } : {}) });
         if (r) set({ fillResult: r, review: null, notice: `Filled ${r.filled.length} field(s); ${r.skipped.length} left for you.` });
       },
       nextStep: async () => {

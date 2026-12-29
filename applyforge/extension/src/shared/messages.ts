@@ -10,7 +10,7 @@ export type PanelRequest =
   | { type: "analyze" }
   | { type: "map" }
   | { type: "answers"; jobId: string | null; questions: AnswerQuestion[] }
-  | { type: "fill"; mappings: Mapping[] }
+  | { type: "fill"; mappings: Mapping[]; resume?: FileSpec; cover?: FileSpec }
   | { type: "validate" }
   | { type: "next" }
   | { type: "review" }
@@ -27,7 +27,8 @@ export type PanelRequest =
   | { type: "auth.logout" }
   | { type: "profile.import"; profile: CandidateProfile }
   | { type: "profile.get" }
-  | { type: "resume.set"; file: FileSpec | null };
+  | { type: "resume.set"; file: FileSpec | null }
+  | { type: "resume.name" };
 
 export interface Settings { backendUrl: string; killSwitch: boolean; signedInAs: string | null }
 

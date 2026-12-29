@@ -1,0 +1,6 @@
+# Home-server overlay. Port 8000 is taken on nova, so the API is published on loopback 8200.
+# Reach it from the Mac with an SSH tunnel (see deploy/nova/README.md); nothing is exposed to the internet.
+services:
+  api:
+    ports: !override
+      - "127.0.0.1:8200:8000"

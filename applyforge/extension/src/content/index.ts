@@ -31,6 +31,7 @@ export function createContentHandler(engine: PageEngine, send: Send, options: { 
         case "af:detect": return { ok: true, data: engine.detect() };
         case "af:analyze": return { ok: true, data: engine.analyze() };
         case "af:fill": return { ok: true, data: await engine.fill(msg.mappings, msg.files) };
+        case "af:undo": return { ok: true, data: engine.undo() };
         case "af:validate": return { ok: true, data: engine.validate() };
         case "af:next": return { ok: true, data: await engine.nextStep() };
         case "af:snapshot": return { ok: true, data: engine.snapshot() };

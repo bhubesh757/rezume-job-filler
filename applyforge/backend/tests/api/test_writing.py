@@ -26,6 +26,9 @@ async def test_tailor_puts_job_skills_first_and_never_adds_missing_ones(client, 
     assert data["skills"] == ["Python", "FastAPI", "React"]
     assert data["missing"] == ["Terraform"]
     assert "Terraform" not in data["resume_text"] and "Terraform" not in data["summary"]
+    edits = {e["section"]: e for e in data["edits"]}
+    assert edits["Skills"]["before"] == "React, Python, FastAPI" and edits["Skills"]["after"] == "Python, FastAPI, React"
+    assert all(e["reason"] and e["after"] in data["resume_text"] for e in data["edits"])
 
 
 async def test_cover_letter_names_the_job_and_stays_grounded(client, auth, job_id):
@@ -47,6 +50,14 @@ async def test_an_invented_claim_from_the_model_is_dropped(app, client, auth, jo
     for path, field in (("/v1/cover-letter", "text"), ("/v1/tailor", "summary")):
         data = (await client.post(path, json={"job_id": job_id}, headers=auth)).json()
         assert "PhD" not in data[field] and data["issues"]
+
+
+async def test_delete_account_removes_the_user_and_their_data(client, auth, job_id):
+    assert (await client.delete("/v1/account", headers=auth)).status_code == 204
+    assert (await client.get("/v1/profile", headers=auth)).status_code == 401
+    login = {"email": "asha@example.com", "password": "correct-horse-battery"}
+    assert (await client.post("/v1/auth/token", json=login)).status_code == 401
+    assert (await client.post("/v1/auth/register", json=login)).status_code == 201
 
 
 async def test_other_users_job_is_not_found(client, auth, job_id):

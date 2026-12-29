@@ -19,6 +19,8 @@ export type PanelRequest =
   | { type: "tailor"; jobId: string }
   | { type: "coverLetter"; jobId: string }
   | { type: "learned.clear" }
+  | { type: "undo" }
+  | { type: "account.delete" }
   | { type: "settings.get" }
   | { type: "settings.set"; settings: Partial<Settings> }
   | { type: "auth.login"; email: string; password: string }
@@ -46,6 +48,7 @@ export type ContentRequest =
   | { type: "af:analyze" }
   | { type: "af:fill"; mappings: Mapping[]; files: FilesInput }
   | { type: "af:validate" }
+  | { type: "af:undo" }
   | { type: "af:next" }
   | { type: "af:snapshot" }
   | { type: "af:captcha" }
@@ -64,6 +67,7 @@ export type ContentReplies = {
   "af:detect": DetectResult;
   "af:analyze": FieldDescriptor[];
   "af:fill": FillResult;
+  "af:undo": number;
   "af:validate": ValidationResult;
   "af:next": StepResult;
   "af:snapshot": PageSnapshot;

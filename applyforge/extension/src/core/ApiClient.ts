@@ -5,7 +5,8 @@ import type { Application, ApplicationStatus, CandidateProfile, FieldDescriptor,
 export const DEFAULT_BASE_URL = "http://localhost:8000";
 export const API_TIMEOUT_MS = 8000;
 
-export interface TailorResult { summary: string; skills: string[]; missing: string[]; resume_text: string; issues: string[] }
+export interface TailorEdit { section: string; before: string; after: string; reason: string }
+export interface TailorResult { summary: string; skills: string[]; missing: string[]; resume_text: string; issues: string[]; edits: TailorEdit[] }
 export interface CoverLetterResult { text: string; needs_review: boolean; issues: string[] }
 
 export class ApiError extends Error {
@@ -62,6 +63,8 @@ export class ApiClient {
   // A model reply can take longer than the usual 8 s; the backend gives up on the model after 20 s.
   tailor(jobId: string) { return this.request<TailorResult>("POST", "/v1/tailor", { job_id: jobId }, true, 30_000); }
   coverLetter(jobId: string) { return this.request<CoverLetterResult>("POST", "/v1/cover-letter", { job_id: jobId }, true, 30_000); }
+
+  deleteAccount() { return this.request<void>("DELETE", "/v1/account"); }
 
   ready(): Promise<unknown> { return this.request("GET", "/readyz", undefined, false); }
   login(email: string, password: string) { return this.request<{ access_token: string; token_type: string; expires_in: number }>("POST", "/v1/auth/token", { email, password }, false); }

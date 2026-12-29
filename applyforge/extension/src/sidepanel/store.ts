@@ -109,6 +109,11 @@ export interface AppState {
   tailorResume(): Promise<void>;
   draftCoverLetter(): Promise<void>;
   autoApply(): Promise<void>;
+  autoApplying: boolean;
+  stopRequested: boolean;
+  stopAutoApply(): void;
+  undoFill(): Promise<void>;
+  deleteAccount(): Promise<void>;
   forgetAnswers(): Promise<void>;
   setScreen(s: Screen): void;
   refreshHealth(): Promise<void>;
@@ -165,18 +170,32 @@ export function createAppStore(send: Send): AppStore {
       },
       // Fills and walks the pages of one application. It never submits: that stays your Approve click. It stops on
       // anything you have to see: an empty required field, a drafted answer, an error, or the last page.
+      autoApplying: false,
+      stopRequested: false,
+      stopAutoApply: () => set({ stopRequested: true }),
+      undoFill: async () => {
+        const n = await call<number>("Undoing", { type: "undo" });
+        if (n !== undefined && n !== null) set({ fillResult: null, notice: `Put back ${n} field(s). Check custom dropdowns yourself.` });
+      },
+      deleteAccount: async () => {
+        const s = await call<Settings>("Deleting your data", { type: "account.delete" });
+        if (s) set({ settings: s, profile: null, notice: "Your account and stored data were deleted." });
+      },
       autoApply: async () => {
+        set({ autoApplying: true, stopRequested: false });
+        const halted = () => { if (!get().stopRequested) return false; set({ notice: "Auto apply stopped by you." }); return true; };
+        try {
         const stop = (screen: Screen, notice: string) => set({ screen, notice });
         let previous = "";
         for (let page = 0; page < 10; page++) {
           set({ notice: `Auto apply: working on page ${page + 1}. It will not submit.` });
           await get().mapFields();
-          if (get().error) return;
+          if (get().error || halted()) return;
           const seen = get().fields.map((f) => f.field_id).join("|");
           if (seen === previous) break;
           previous = seen;
           await get().fill();
-          if (get().error) return;
+          if (get().error || halted()) return;
           const rows = rowsOf(get().fields, get().mappings);
           const missing = missingRequired(rows).length;
           if (missing) return stop("fill", `Auto apply stopped: ${missing} required field(s) need you.`);
@@ -188,6 +207,7 @@ export function createAppStore(send: Send): AppStore {
         set({ screen: "review" });
         await get().loadReview();
         set({ notice: "Filled. Check every value, then Approve & submit." });
+        } finally { set({ autoApplying: false }); }
       },
       forgetAnswers: async () => { if (await call<boolean>("Forgetting", { type: "learned.clear" })) set({ notice: "Learned answers removed." }); },
       setScreen: (screen) => set({ screen, error: null, notice: null }),

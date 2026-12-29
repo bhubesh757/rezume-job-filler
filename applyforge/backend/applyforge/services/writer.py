@@ -11,7 +11,7 @@ from typing import Any
 
 from ..ai.guardrails import check_answer, scrub_contact, truncate
 from ..ai.llm import LLMError, LLMProvider
-from ..schemas import CandidateProfile, CoverLetterOut, TailorOut
+from ..schemas import CandidateProfile, CoverLetterOut, TailorEdit, TailorOut
 from .answer_generator import MAX_JOB_CHARS, profile_facts
 from .matcher import Matcher
 from .skills_vocab import normalize_skill
@@ -71,7 +71,16 @@ class Writer:
         if profile.education:
             lines += ["", "EDUCATION"]
             lines += [", ".join(str(v) for v in (e.degree, e.school, e.graduation_year) if v) for e in profile.education]
-        return TailorOut(summary=summary, skills=skills, missing=missing, resume_text="\n".join(lines), issues=issues)
+        edits = []
+        before = profile.summary.strip()
+        if summary != before:
+            reason = "Points your summary at this job, using only facts in your profile."
+            edits.append(TailorEdit(section="Summary", before=before, after=summary, reason=reason))
+        if skills != profile.skills:
+            reason = f"Moves the skills this job asks for to the front: {', '.join(matched)}."
+            edits.append(TailorEdit(section="Skills", before=", ".join(profile.skills), after=", ".join(skills), reason=reason))
+        text = "\n".join(lines)
+        return TailorOut(summary=summary, skills=skills, missing=missing, resume_text=text, issues=issues, edits=edits)
 
     async def cover_letter(self, profile: CandidateProfile, job: dict[str, str]) -> CoverLetterOut:
         text, issues = await self._model_text("cover_letter", profile, job, 2500)

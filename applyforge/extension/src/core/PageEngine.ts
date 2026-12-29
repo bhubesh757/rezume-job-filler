@@ -55,6 +55,7 @@ export class PageEngine {
     if (!this.analyzer.fields().length) this.analyze();
     return this.autofill.fill(mappings, files ?? {});
   }
+  undo(): number { return this.autofill.undo(); }
   validate(): ValidationResult { return this.validation.validate(this.analyzer.analyze(this.adapter())); }
   mapLocal(fields: FieldDescriptor[], profile: CandidateProfile): Mapping[] { return this.mapper.map(fields, profile, this.adapter().fieldHints); }
 

@@ -71,3 +71,12 @@ label.check { font-weight: 400; } label.check input { width: auto; margin-right:
 .tracker { width: 100%; border-collapse: collapse; } .tracker td, .tracker th { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: left; vertical-align: top; }
 .toolbar { display: flex; gap: 6px; flex-wrap: wrap; }
 .toolbar button { flex: 1 1 auto; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 6px 0 0; }
+.chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+.chip-have { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.edit { border-left: 3px solid var(--ok); padding: 2px 0 2px 10px; margin: 10px 0; }
+.edit-off { border-left-color: var(--line); } .edit-off .after { text-decoration: line-through; color: var(--muted); }
+.edit p { margin: 4px 0; }
+.meter { display: flex; flex-wrap: wrap; gap: 4px; }
+.seg { width: 18px; height: 18px; border-radius: 4px; background: var(--ok); }
+.seg-review { background: #e0a400; } .seg-missing { background: var(--missing-ink); }

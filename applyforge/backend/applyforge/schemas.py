@@ -165,12 +165,20 @@ class MatchOut(BaseModel):
 # ---------- tailoring / cover letter ----------
 
 
+class TailorEdit(BaseModel):
+    section: str
+    before: str
+    after: str
+    reason: str
+
+
 class TailorOut(BaseModel):
     summary: str
     skills: list[str]
     missing: list[str]
     resume_text: str
     issues: list[str] = []
+    edits: list[TailorEdit] = []
 
 
 class CoverLetterOut(BaseModel):

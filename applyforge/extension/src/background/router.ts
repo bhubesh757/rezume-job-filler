@@ -116,6 +116,13 @@ export class BackgroundRouter {
       case "validate": { const tab = await tabs.activeTab(); return tabs.send(tab.id, { type: "af:validate" }); }
       case "next": { const tab = await tabs.activeTab(); return tabs.send(tab.id, { type: "af:next" }); }
       case "review": return this.review();
+      case "undo": { const tab = await tabs.activeTab(); return tabs.send(tab.id, { type: "af:undo" }); }
+      case "account.delete": {
+        await api.deleteAccount();
+        await settings.wipe();
+        await this.d.learned?.clear();
+        return settings.get();
+      }
       case "approveAndSubmit": return this.approveAndSubmit(msg);
       default: throw new Error("unknown request");
     }

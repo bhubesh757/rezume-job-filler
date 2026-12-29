@@ -60,9 +60,22 @@ export function SettingsScreen() {
       <h3>Learned answers</h3>
       <p className="muted">Answers you type before Fill are reused on later forms. Sensitive questions are never kept.</p>
       <button type="button" className="ghost" onClick={() => void useStore.getState().forgetAnswers()}>Forget learned answers</button>
+      <h3>Your data</h3>
+      <DeleteData onDelete={() => void useStore.getState().deleteAccount()} />
       <h3>Safety</h3>
       <label className="check"><input type="checkbox" checked={Boolean(settings?.killSwitch)} onChange={(e) => void saveSettings({ killSwitch: e.target.checked })} /> Kill switch: never submit anything</label>
       <p><button type="button" className="ghost" onClick={() => void allowSite()}>Allow ApplyForge on job sites (optional)</button></p>
     </section>
   );
+}
+
+function DeleteData({ onDelete }: { onDelete: () => void }) {
+  const [sure, setSure] = useState(false);
+  return sure ? (
+    <div className="alert">
+      <p>This deletes your account, profile, resumes and application history for good.</p>
+      <button type="button" className="warn" onClick={() => { setSure(false); onDelete(); }}>Yes, delete everything</button>{" "}
+      <button type="button" onClick={() => setSure(false)}>Keep my data</button>
+    </div>
+  ) : <button type="button" className="ghost" onClick={() => setSure(true)}>Delete my account and data</button>;
 }

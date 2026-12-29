@@ -32,6 +32,12 @@ export class SettingsStore {
     await this.local.set(SETTINGS, next);
     return next;
   }
+  /** Forget the session, profile and resume kept in this browser. */
+  async wipe(): Promise<void> {
+    await this.setToken(null, null);
+    await this.local.remove(PROFILE);
+    await this.local.remove(RESUME);
+  }
   token(): Promise<string | undefined> { return this.session.get<string>(TOKEN); }
   async setToken(token: string | null, email: string | null): Promise<void> {
     if (token) await this.session.set(TOKEN, token); else await this.session.remove(TOKEN);

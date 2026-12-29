@@ -1,4 +1,5 @@
 import { useAppStore } from "../context";
+import { TailorReview } from "../components/TailorReview";
 
 export function JobScreen() {
   const useStore = useAppStore();
@@ -11,6 +12,8 @@ export function JobScreen() {
   const tailorResume = useStore((s) => s.tailorResume);
   const draftCoverLetter = useStore((s) => s.draftCoverLetter);
   const autoApply = useStore((s) => s.autoApply);
+  const autoApplying = useStore((s) => s.autoApplying);
+  const stopAutoApply = useStore((s) => s.stopAutoApply);
   const job = detect?.detect.job;
   return (
     <section aria-labelledby="job-h">
@@ -24,11 +27,15 @@ export function JobScreen() {
           {detect.match ? (
             <div className="match" data-testid="match">
               <p>Match score: <strong>{Math.round(detect.match.score)}</strong>/100</p>
-              {detect.match.matched.length ? <p>Matched: {detect.match.matched.slice(0, 8).join(", ")}</p> : null}
-              {detect.match.missing.length ? <p>Missing: {detect.match.missing.slice(0, 8).join(", ")}</p> : null}
+              {detect.match.matched.length + detect.match.missing.length ? <p>You have {detect.match.matched.length} of {detect.match.matched.length + detect.match.missing.length} skills the job names</p> : null}
+              <ul className="chips" aria-label="Skills">
+                {detect.match.matched.slice(0, 8).map((k) => <li key={k} className="chip chip-have" title="In your profile">✓ {k}</li>)}
+                {detect.match.missing.slice(0, 8).map((k) => <li key={k} className="chip chip-miss" title="Not in your profile">+ {k}</li>)}
+              </ul>
             </div>
           ) : <p className="muted">No match score (backend offline or signed out).</p>}
           <div className="actions">
+            {autoApplying ? <button type="button" className="warn" onClick={() => stopAutoApply()}>Stop auto apply</button> : null}
             {detect.detect.isApplicationForm ? <button type="button" className="primary" onClick={() => void autoApply()}>Auto apply (stops before submit)</button> : null}
             {detect.detect.isApplicationForm ? <button type="button" onClick={() => { setScreen("fill"); void mapFields(); }}>Map the form</button> : null}
             {detect.jobId ? <button type="button" onClick={() => void tailorResume()}>Tailor my resume</button> : null}
@@ -36,13 +43,7 @@ export function JobScreen() {
           </div>
         </div>
       ) : <p className="muted">Open a job posting or application, then read the page.</p>}
-      {tailored ? (
-        <div className="card">
-          <label htmlFor="af-tailored">Tailored resume (edit before you use it)</label>
-          <textarea id="af-tailored" key={tailored.resume_text} rows={14} defaultValue={tailored.resume_text} />
-          {tailored.missing.length ? <p className="muted">The job also asks for {tailored.missing.join(", ")}. Not added: your profile does not list it.</p> : null}
-        </div>
-      ) : null}
+      {tailored ? <TailorReview key={tailored.resume_text} result={tailored} /> : null}
       {letter ? (
         <div className="card">
           <label htmlFor="af-letter">Cover letter draft (edit before you use it)</label>

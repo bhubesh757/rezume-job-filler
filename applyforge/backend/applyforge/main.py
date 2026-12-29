@@ -21,7 +21,7 @@ from .logging_config import configure_logging
 from .metrics import Metrics
 from .middleware import RequestContextMiddleware
 from .ratelimit import RateLimiter
-from .routers import answers, applications, auth, forms, health, jobs, profile, resumes, writing
+from .routers import account, answers, applications, auth, forms, health, jobs, profile, resumes, writing
 from .routers import settings as settings_router
 
 logger = logging.getLogger("applyforge")
@@ -97,7 +97,7 @@ def create_app(
         logger.error("unhandled error", extra={"error": type(exc).__name__}, exc_info=exc)
         return JSONResponse(status_code=500, content={"detail": "internal error"})
 
-    for module in (health, auth, profile, resumes, jobs, forms, answers, applications, settings_router, writing):
+    for module in (health, auth, profile, resumes, jobs, forms, answers, applications, settings_router, writing, account):
         app.include_router(module.router)
     return app
 

@@ -16,6 +16,9 @@ export type PanelRequest =
   | { type: "review" }
   | { type: "approveAndSubmit"; applicationId?: string; overrideDuplicate: boolean; job: { url: string; title: string; company: string; platform: string } }
   | { type: "applications" }
+  | { type: "tailor"; jobId: string }
+  | { type: "coverLetter"; jobId: string }
+  | { type: "learned.clear" }
   | { type: "settings.get" }
   | { type: "settings.set"; settings: Partial<Settings> }
   | { type: "auth.login"; email: string; password: string }

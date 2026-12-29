@@ -1,6 +1,7 @@
 // Side panel state (Zustand). Pure reducers are exported for unit tests; the store talks to the background through an
 // injected `send`, so tests run it against a fake.
 import { create, type StoreApi, type UseBoundStore } from "zustand";
+import type { CoverLetterResult, TailorResult } from "../core/ApiClient";
 import type { AnswerQuestion, AnswersResponse, DetectResponse, GeneratedAnswer, HealthState, MapResponse, PanelRequest, Reply, ReviewState, Settings } from "../shared/messages";
 import type { Application, CandidateProfile, FieldDescriptor, FieldKey, FileSpec, FillResult, Mapping, MappingValue, StepResult, SubmitResult } from "../shared/types";
 import { isSensitiveKey } from "../shared/types";
@@ -103,6 +104,12 @@ export interface AppState {
   applications: Application[];
   settings: Settings | null;
   profile: CandidateProfile | null;
+  tailored: TailorResult | null;
+  coverLetter: CoverLetterResult | null;
+  tailorResume(): Promise<void>;
+  draftCoverLetter(): Promise<void>;
+  autoApply(): Promise<void>;
+  forgetAnswers(): Promise<void>;
   setScreen(s: Screen): void;
   refreshHealth(): Promise<void>;
   detectJob(): Promise<void>;
@@ -143,11 +150,51 @@ export function createAppStore(send: Send): AppStore {
     return {
       screen: "job", busy: null, error: null, notice: null, health: null, detect: null, fields: [], mappings: [], mode: null,
       fillResult: null, review: null, duplicateConfirmed: false, submitResult: null, applications: [], settings: null, profile: null,
+      tailored: null, coverLetter: null,
+      tailorResume: async () => {
+        const jobId = get().detect?.jobId;
+        if (!jobId) return;
+        const r = await call<TailorResult>("Tailoring your resume", { type: "tailor", jobId });
+        if (r) set({ tailored: r });
+      },
+      draftCoverLetter: async () => {
+        const jobId = get().detect?.jobId;
+        if (!jobId) return;
+        const r = await call<CoverLetterResult>("Drafting a cover letter", { type: "coverLetter", jobId });
+        if (r) set({ coverLetter: r });
+      },
+      // Fills and walks the pages of one application. It never submits: that stays your Approve click. It stops on
+      // anything you have to see: an empty required field, a drafted answer, an error, or the last page.
+      autoApply: async () => {
+        const stop = (screen: Screen, notice: string) => set({ screen, notice });
+        let previous = "";
+        for (let page = 0; page < 10; page++) {
+          set({ notice: `Auto apply: working on page ${page + 1}. It will not submit.` });
+          await get().mapFields();
+          if (get().error) return;
+          const seen = get().fields.map((f) => f.field_id).join("|");
+          if (seen === previous) break;
+          previous = seen;
+          await get().fill();
+          if (get().error) return;
+          const rows = rowsOf(get().fields, get().mappings);
+          const missing = missingRequired(rows).length;
+          if (missing) return stop("fill", `Auto apply stopped: ${missing} required field(s) need you.`);
+          if (rows.some((r) => r.mapping.source === "llm")) return stop("fill", "Auto apply stopped: read the drafted answer(s), then run it again.");
+          const next = await call<StepResult>("Going to the next step", { type: "next" });
+          if (!next) return;
+          if (!next.moved) break;
+        }
+        set({ screen: "review" });
+        await get().loadReview();
+        set({ notice: "Filled. Check every value, then Approve & submit." });
+      },
+      forgetAnswers: async () => { if (await call<boolean>("Forgetting", { type: "learned.clear" })) set({ notice: "Learned answers removed." }); },
       setScreen: (screen) => set({ screen, error: null, notice: null }),
       refreshHealth: async () => { const h = await call<HealthState>("Checking backend", { type: "health" }); if (h) set({ health: h }); },
       detectJob: async () => {
         const d = await call<DetectResponse>("Reading the page", { type: "detect" });
-        if (d) set({ detect: d, review: null, submitResult: null, duplicateConfirmed: false });
+        if (d) set({ detect: d, review: null, submitResult: null, duplicateConfirmed: false, tailored: null, coverLetter: null });
       },
       mapFields: async () => {
         const m = await call<MapResponse>("Mapping fields", { type: "map" });

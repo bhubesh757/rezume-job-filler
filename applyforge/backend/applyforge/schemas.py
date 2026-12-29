@@ -162,6 +162,23 @@ class MatchOut(BaseModel):
     missing: list[str]
 
 
+# ---------- tailoring / cover letter ----------
+
+
+class TailorOut(BaseModel):
+    summary: str
+    skills: list[str]
+    missing: list[str]
+    resume_text: str
+    issues: list[str] = []
+
+
+class CoverLetterOut(BaseModel):
+    text: str
+    needs_review: bool = True
+    issues: list[str] = []
+
+
 # ---------- forms ----------
 
 

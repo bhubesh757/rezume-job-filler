@@ -6,11 +6,16 @@ export function JobScreen() {
   const detectJob = useStore((s) => s.detectJob);
   const setScreen = useStore((s) => s.setScreen);
   const mapFields = useStore((s) => s.mapFields);
+  const tailored = useStore((s) => s.tailored);
+  const letter = useStore((s) => s.coverLetter);
+  const tailorResume = useStore((s) => s.tailorResume);
+  const draftCoverLetter = useStore((s) => s.draftCoverLetter);
+  const autoApply = useStore((s) => s.autoApply);
   const job = detect?.detect.job;
   return (
     <section aria-labelledby="job-h">
       <h2 id="job-h">Job</h2>
-      <button type="button" onClick={() => void detectJob()}>Read this page</button>
+      <button type="button" className={detect ? "ghost" : "primary"} onClick={() => void detectJob()}>Read this page</button>
       {detect ? (
         <div className="card" data-testid="job-card">
           <p className="platform">Platform: <strong>{detect.detect.platform}</strong>{detect.detect.isApplicationForm ? " · application form found" : detect.detect.isJobPage ? " · job page" : " · not a job page"}</p>
@@ -23,9 +28,27 @@ export function JobScreen() {
               {detect.match.missing.length ? <p>Missing: {detect.match.missing.slice(0, 8).join(", ")}</p> : null}
             </div>
           ) : <p className="muted">No match score (backend offline or signed out).</p>}
-          {detect.detect.isApplicationForm ? <button type="button" onClick={() => { setScreen("fill"); void mapFields(); }}>Map the form</button> : null}
+          <div className="actions">
+            {detect.detect.isApplicationForm ? <button type="button" className="primary" onClick={() => void autoApply()}>Auto apply (stops before submit)</button> : null}
+            {detect.detect.isApplicationForm ? <button type="button" onClick={() => { setScreen("fill"); void mapFields(); }}>Map the form</button> : null}
+            {detect.jobId ? <button type="button" onClick={() => void tailorResume()}>Tailor my resume</button> : null}
+            {detect.jobId ? <button type="button" onClick={() => void draftCoverLetter()}>Draft a cover letter</button> : null}
+          </div>
         </div>
       ) : <p className="muted">Open a job posting or application, then read the page.</p>}
+      {tailored ? (
+        <div className="card">
+          <label htmlFor="af-tailored">Tailored resume (edit before you use it)</label>
+          <textarea id="af-tailored" key={tailored.resume_text} rows={14} defaultValue={tailored.resume_text} />
+          {tailored.missing.length ? <p className="muted">The job also asks for {tailored.missing.join(", ")}. Not added: your profile does not list it.</p> : null}
+        </div>
+      ) : null}
+      {letter ? (
+        <div className="card">
+          <label htmlFor="af-letter">Cover letter draft (edit before you use it)</label>
+          <textarea id="af-letter" key={letter.text} rows={12} defaultValue={letter.text} />
+        </div>
+      ) : null}
     </section>
   );
 }

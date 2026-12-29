@@ -10,6 +10,7 @@ import type { DuplicateApplicationDetector } from "../core/DuplicateApplicationD
 import { CompanyAdapterRegistry } from "../core/CompanyAdapterRegistry";
 import { FieldClassifier } from "../core/FieldClassifier";
 import { LocalFieldMapper, needsReview } from "../core/LocalFieldMapper";
+import type { LearnedAnswers } from "../core/LearnedAnswers";
 import type { HealthMonitor } from "./health";
 import type { SettingsStore } from "./settings";
 import type { TabBridge } from "./tabs";
@@ -24,6 +25,7 @@ export interface RouterDeps {
   health: HealthMonitor;
   registry?: CompanyAdapterRegistry;
   mapper?: LocalFieldMapper;
+  learned?: LearnedAnswers;
   now?: () => number;
 }
 
@@ -102,7 +104,13 @@ export class BackgroundRouter {
       case "applications": return this.d.tracker.list();
       case "detect": return this.detect();
       case "analyze": { const tab = await tabs.activeTab(); return tabs.send(tab.id, { type: "af:analyze" }); }
-      case "map": return this.map();
+      case "map": {
+        const res = await this.map();
+        return this.d.learned ? { ...res, mappings: await this.d.learned.apply(res.fields, res.mappings) } : res;
+      }
+      case "tailor": return api.tailor(msg.jobId);
+      case "coverLetter": return api.coverLetter(msg.jobId);
+      case "learned.clear": await this.d.learned?.clear(); return true;
       case "answers": return this.answers(msg);
       case "fill": return this.fill(msg.mappings);
       case "validate": { const tab = await tabs.activeTab(); return tabs.send(tab.id, { type: "af:validate" }); }
@@ -168,6 +176,7 @@ export class BackgroundRouter {
 
   private async fill(mappings: Mapping[]) {
     const tab = await this.d.tabs.activeTab();
+    if (this.d.learned) await this.d.learned.learn(await this.d.tabs.send(tab.id, { type: "af:analyze" }), mappings);
     const files: FilesInput = {};
     const resume = await this.d.settings.resume();
     if (resume) for (const m of mappings) if (m.key === "resume_file") files[m.field_id] = resume;

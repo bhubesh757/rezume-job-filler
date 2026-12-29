@@ -46,7 +46,7 @@ export function SettingsScreen() {
           <input id="af-email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
           <label htmlFor="af-password">Password</label>
           <input id="af-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <button type="submit">Sign in</button>
+          <button type="submit" className="primary">Sign in</button>
         </form>
       )}
       <h3>Profile</h3>
@@ -57,6 +57,9 @@ export function SettingsScreen() {
       <h3>Resume file</h3>
       <label htmlFor="af-resume">Resume (PDF or DOCX)</label>
       <input id="af-resume" type="file" accept=".pdf,.doc,.docx" onChange={(e) => void onResume(e)} />
+      <h3>Learned answers</h3>
+      <p className="muted">Answers you type before Fill are reused on later forms. Sensitive questions are never kept.</p>
+      <button type="button" className="ghost" onClick={() => void useStore.getState().forgetAnswers()}>Forget learned answers</button>
       <h3>Safety</h3>
       <label className="check"><input type="checkbox" checked={Boolean(settings?.killSwitch)} onChange={(e) => void saveSettings({ killSwitch: e.target.checked })} /> Kill switch: never submit anything</label>
       <p><button type="button" className="ghost" onClick={() => void allowSite()}>Allow ApplyForge on job sites (optional)</button></p>

@@ -9,6 +9,7 @@ import type { ContentToBackground, PanelRequest } from "../shared/messages";
 import { BackgroundRouter } from "./router";
 import { HealthMonitor, chromeBadge } from "./health";
 import { openPanelOnClick } from "./panelAccess";
+import { LearnedAnswers } from "../core/LearnedAnswers";
 import { SettingsStore } from "./settings";
 import { ChromeTabBridge, e2ePinnedTab } from "./tabs";
 
@@ -23,6 +24,7 @@ const approvals = new ApprovalService(new WebCryptoHmacSigner(sessionKeyProvider
 const health = new HealthMonitor(api, chromeBadge);
 const router = new BackgroundRouter({
   api, approvals, settings, health,
+  learned: new LearnedAnswers(local),
   tracker: new ApplicationTracker(api, local),
   duplicates: new DuplicateApplicationDetector(local),
   // __AF_E2E__ is false in dist/: the pinned-tab seam is compiled out of the production build.

@@ -18,7 +18,7 @@ export function FillScreen() {
       <div className="toolbar">
         <button type="button" onClick={() => void mapFields()}>Map fields</button>
         {mode === "backend" ? <button type="button" className="ghost" disabled={!rows.length} onClick={() => void draftAnswers()}>Draft answers</button> : null}
-        <button type="button" disabled={!rows.length} onClick={() => void fill()}>Fill the page</button>
+        <button type="button" className="primary" disabled={!rows.length} onClick={() => void fill()}>Fill the page</button>
         <button type="button" className="ghost" onClick={() => void nextStep()}>Next step</button>
       </div>
       {mode === "offline" ? <p className="notice-offline">Backend offline: rules-only mapping from your saved profile.</p> : null}
@@ -27,7 +27,7 @@ export function FillScreen() {
       {fillResult?.skipped.length ? (
         <details><summary>{fillResult.skipped.length} field(s) not filled</summary><ul>{fillResult.skipped.map((s) => <li key={s.field_id}>{s.field_id}: {s.reason}</li>)}</ul></details>
       ) : null}
-      {rows.length ? <button type="button" onClick={() => { setScreen("review"); void loadReview(); }}>Review &amp; approve</button> : null}
+      {rows.length ? <button type="button" className="primary" onClick={() => { setScreen("review"); void loadReview(); }}>Review &amp; approve</button> : null}
     </section>
   );
 }

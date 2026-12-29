@@ -5,6 +5,9 @@ import type { Application, ApplicationStatus, CandidateProfile, FieldDescriptor,
 export const DEFAULT_BASE_URL = "http://localhost:8000";
 export const API_TIMEOUT_MS = 8000;
 
+export interface TailorResult { summary: string; skills: string[]; missing: string[]; resume_text: string; issues: string[] }
+export interface CoverLetterResult { text: string; needs_review: boolean; issues: string[] }
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly detail: unknown, readonly body: unknown = undefined) {
     super(`API ${status}: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
@@ -34,18 +37,18 @@ export class ApiClient {
     this.timeoutMs = deps.timeoutMs ?? API_TIMEOUT_MS;
   }
 
-  async request<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
+  async request<T>(method: string, path: string, body?: unknown, auth = true, timeoutMs = this.timeoutMs): Promise<T> {
     const base = String(await this.deps.baseUrl()).replace(/\/+$/, "");
     const headers: Record<string, string> = { Accept: "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (auth) { const t = await this.deps.token(); if (t) headers.Authorization = `Bearer ${t}`; }
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     let res: Response;
     try {
       res = await this.fetchImpl(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal });
     } catch (e) {
-      throw new OfflineError(controller.signal.aborted ? `backend did not answer within ${this.timeoutMs / 1000} s` : `backend unreachable: ${e instanceof Error ? e.message : String(e)}`);
+      throw new OfflineError(controller.signal.aborted ? `backend did not answer within ${timeoutMs / 1000} s` : `backend unreachable: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       clearTimeout(timer);
     }
@@ -55,6 +58,10 @@ export class ApiClient {
     if (!res.ok) throw new ApiError(res.status, (data as { detail?: unknown } | undefined)?.detail ?? data ?? res.statusText, data);
     return data as T;
   }
+
+  // A model reply can take longer than the usual 8 s; the backend gives up on the model after 20 s.
+  tailor(jobId: string) { return this.request<TailorResult>("POST", "/v1/tailor", { job_id: jobId }, true, 30_000); }
+  coverLetter(jobId: string) { return this.request<CoverLetterResult>("POST", "/v1/cover-letter", { job_id: jobId }, true, 30_000); }
 
   ready(): Promise<unknown> { return this.request("GET", "/readyz", undefined, false); }
   login(email: string, password: string) { return this.request<{ access_token: string; token_type: string; expires_in: number }>("POST", "/v1/auth/token", { email, password }, false); }

@@ -24,7 +24,8 @@ describe("safety invariants", () => {
     expect(m.name).toBe("ApplyForge");
     expect([...m.permissions].sort()).toEqual(["activeTab", "scripting", "sidePanel", "storage"]);
     expect(m.host_permissions).toEqual(["http://localhost:8000/*", "http://127.0.0.1:8000/*"]);
-    expect(m.optional_host_permissions).toEqual(["https://*/*"]);
+    // http://127.0.0.1 is for the local practice forms; both are granted only by the Settings button.
+    expect(m.optional_host_permissions).toEqual(["https://*/*", "http://127.0.0.1/*"]);
     expect(m.content_scripts).toBeUndefined();
     expect(m.content_security_policy.extension_pages).toContain("script-src 'self'");
     expect(m.content_security_policy.extension_pages).not.toMatch(/unsafe-(eval|inline)/);

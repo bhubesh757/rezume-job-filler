@@ -27,7 +27,7 @@ export function SettingsScreen() {
     if (f) await setResume(await readFile(f));
   };
   const allowSite = async () => {
-    try { await chrome.permissions.request({ origins: ["https://*/*"] }); } catch { /* user declined */ }
+    try { await chrome.permissions.request({ origins: ["https://*/*", "http://127.0.0.1/*"] }); } catch { /* user declined */ }
   };
   return (
     <section aria-labelledby="settings-h">

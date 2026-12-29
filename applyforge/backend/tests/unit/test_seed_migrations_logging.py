@@ -35,6 +35,8 @@ def test_seed_cli(tmp_path, monkeypatch, capsys):
     example = ROOT / "seed" / "candidate_profile.example.json"
     assert seed_main(["--email", "demo@example.com", "--file", str(example)], settings) == 1  # no user, no --create
     monkeypatch.setenv("SEED_PASSWORD", "seed-password-1")
+    # an address that sign-in would reject must not create an account
+    assert seed_main(["--email", "YOUR_EMAIL", "--file", str(example), "--create"], settings) == 1
     assert seed_main(["--email", "demo@example.com", "--file", str(example), "--create"], settings) == 0
     assert "profile loaded" in capsys.readouterr().out
     assert seed_main(["--email", "demo@example.com", "--file", str(example)], settings) == 0

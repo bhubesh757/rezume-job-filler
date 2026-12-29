@@ -21,7 +21,7 @@ from sqlalchemy import select
 from .config import Settings, get_settings
 from .db import Database
 from .models import User
-from .schemas import CandidateProfile
+from .schemas import CandidateProfile, Credentials
 from .security import hash_password
 from .services.profile_repo import CandidateProfileRepository
 
@@ -40,6 +40,7 @@ async def seed(email: str, profile: CandidateProfile, create: bool, password: st
                     raise LookupError(f"no user {email}; pass --create to register it")
                 if not password or len(password) < 8:
                     raise ValueError("password must be at least 8 characters")
+                Credentials(email=email, password=password)  # same rules as sign-in
                 user = User(email=email.lower(), password_hash=hash_password(password))
                 session.add(user)
                 await session.commit()

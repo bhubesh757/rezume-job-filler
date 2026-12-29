@@ -140,7 +140,10 @@ export class BackgroundRouter {
     } catch (e) {
       if (!isOffline(e) && !(e instanceof ApiError && (e.status === 401 || e.status === 403))) throw e;
       const profile = await this.d.settings.profile();
-      if (!profile) throw new Error("The backend is offline and no local profile is saved. Import your profile JSON in Settings.");
+      // A 401/403 means the backend answered: the session is missing or expired (it lasts an hour).
+      if (!profile) throw new Error(isOffline(e)
+        ? "The backend is offline and no local profile is saved. Import your profile JSON in Settings."
+        : "You are signed out. Sign in under Settings, then try again.");
       const hints = this.registry.byPlatform(platform)?.fieldHints ?? {};
       return { fields, mappings: enforceMappingRules(this.mapper.map(fields, profile, hints)), mode: "offline", templateHit: false };
     }

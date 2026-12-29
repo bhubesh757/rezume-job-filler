@@ -74,6 +74,10 @@ describe("BackgroundRouter", () => {
     expect(r).toMatchObject({ ok: true, data: { mode: "backend", templateHit: true, mappings: [{ field_id: "g", value: null, needs_review: true, source: "none" }] } });
     expect(mapForm).toHaveBeenCalledWith("lever", SNAP.jobUrl, FIELDS);
   });
+  it("says signed out, not offline, when a 401 leaves nothing to fill from", async () => {
+    const { router } = setup({ mapForm: async () => { throw new ApiError(401, "no"); } });
+    expect(await router.handlePanel({ type: "map" })).toMatchObject({ ok: false, error: expect.stringMatching(/signed out.*Sign in/i) });
+  });
   it("falls back to offline mapping on 401", async () => {
     const { router, settings } = setup({ mapForm: async () => { throw new ApiError(401, "no"); } });
     await settings.setProfile(asha());

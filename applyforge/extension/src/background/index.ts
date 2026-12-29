@@ -8,6 +8,7 @@ import { ChromeStore } from "../core/storage";
 import type { ContentToBackground, PanelRequest } from "../shared/messages";
 import { BackgroundRouter } from "./router";
 import { HealthMonitor, chromeBadge } from "./health";
+import { openPanelOnClick } from "./panelAccess";
 import { SettingsStore } from "./settings";
 import { ChromeTabBridge, e2ePinnedTab } from "./tabs";
 
@@ -28,7 +29,7 @@ const router = new BackgroundRouter({
   tabs: new ChromeTabBridge(__AF_E2E__ ? { pinnedTabId: e2ePinnedTab } : {}),
 });
 
-void chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true });
+openPanelOnClick(chrome);
 health.start();
 
 chrome.runtime.onMessage.addListener((msg: { type?: string }, sender, sendResponse) => {

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .ai.llm import LLMProvider
-from .cache import CacheManager
+from .cache import CacheManager, revoked_key
 from .config import Settings
 from .db import get_session
 from .models import ApiKey, User
@@ -48,6 +48,9 @@ async def current_user(
         claims = verify_access_token(creds.credentials, settings.jwt_secret_value, settings.jwt_issuer)
     except AuthError:
         raise _unauthorized("invalid or expired token") from None
+    if await request.app.state.cache.get(revoked_key(claims.get("jti", ""))):
+        raise _unauthorized("invalid or expired token")
+    request.state.claims = claims
     user = await session.get(User, claims["sub"])
     if user is None:
         raise _unauthorized("invalid or expired token")

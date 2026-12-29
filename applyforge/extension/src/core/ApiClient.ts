@@ -64,6 +64,7 @@ export class ApiClient {
   tailor(jobId: string) { return this.request<TailorResult>("POST", "/v1/tailor", { job_id: jobId }, true, 30_000); }
   coverLetter(jobId: string) { return this.request<CoverLetterResult>("POST", "/v1/cover-letter", { job_id: jobId }, true, 30_000); }
 
+  logout() { return this.request<void>("POST", "/v1/auth/logout"); }
   deleteAccount() { return this.request<void>("DELETE", "/v1/account"); }
 
   ready(): Promise<unknown> { return this.request("GET", "/readyz", undefined, false); }

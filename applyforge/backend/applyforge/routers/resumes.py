@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import hashlib
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
@@ -11,7 +12,7 @@ from ..cache import TTL_RESUME_PARSE, resume_parse_key
 from ..db import get_session
 from ..deps import rate_limited_user, request_id
 from ..models import Resume, User
-from ..schemas import ParsedResume, ResumeOut, ResumeTextIn
+from ..schemas import ParsedResume, ResumeOut, ResumeSummary, ResumeTextIn
 from ..services.audit import AuditLogWriter
 from ..services.resume_parser import ResumeFormatError, ResumeParser, parse_resume_text
 
@@ -64,3 +65,25 @@ async def upload_resume(
     )
     await session.commit()
     return ResumeOut(resume_id=resume.id, parsed=parsed)
+
+
+@router.get("", response_model=list[ResumeSummary])
+async def list_resumes(
+    user: User = Depends(rate_limited_user), session: AsyncSession = Depends(get_session)
+) -> list[ResumeSummary]:
+    rows = await session.scalars(select(Resume).where(Resume.user_id == user.id).order_by(Resume.created_at.desc()))
+    return [ResumeSummary(resume_id=r.id, filename=r.filename, created_at=r.created_at) for r in rows]
+
+
+@router.delete("/{resume_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_resume(
+    resume_id: str, request: Request, user: User = Depends(rate_limited_user), session: AsyncSession = Depends(get_session)
+) -> Response:
+    resume = await session.get(Resume, resume_id)
+    if resume is None or resume.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="resume not found")
+    await request.app.state.cache.delete(resume_parse_key(resume.sha256))
+    await session.delete(resume)
+    AuditLogWriter(session, request_id(request)).record("resume.delete", user.id, "resume", resume_id)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

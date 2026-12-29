@@ -103,7 +103,7 @@ Keys: `work_authorization`, `requires_sponsorship`, `gender`, `race_ethnicity`, 
 
 ## 8. Known limitations
 
-* No JWT refresh or server-side revocation; logout only deletes the token from the extension.
+* Revoked tokens are kept in the cache; if Redis is down a signed-out token stays valid until it expires (1 h).
 * CORS is an explicit allowlist: `chrome-extension://<id>` for each id in `CORS_EXTENSION_IDS`, the exact origins in
   `CORS_ORIGINS`, and (outside `APP_ENV=prod`) `http://localhost:5173` / `http://127.0.0.1:5173`. Wildcards are rejected
   at start-up and an extension id must be 32 letters `a-p`. With no id set, no extension origin is allowed (the extension's

@@ -17,7 +17,7 @@ All examples below were captured from the Docker Compose stack (`LLM_PROVIDER=st
 | Rate limit | 60 requests/min per user on `/v1/*`, per client IP on `/v1/auth/*` (`RATE_LIMIT_PER_MIN`). Over the limit: `429 {"detail":"rate limit exceeded"}` with `Retry-After` and `X-RateLimit-Limit` |
 | Body size | Requests over 6 MiB → `413 {"detail":"request body too large"}`; resume uploads over 5 MiB → 413 |
 | Auth failures | `401 {"detail":"not authenticated"}` (no header) or `{"detail":"invalid or expired token"}`, with `WWW-Authenticate: Bearer` |
-| CORS | explicit allowlist: `chrome-extension://<id>` per id in `CORS_EXTENSION_IDS`, exact `CORS_ORIGINS`, and `http://localhost:5173` / `http://127.0.0.1:5173` outside prod; no wildcards; methods GET, POST, PUT, PATCH, OPTIONS |
+| CORS | explicit allowlist: `chrome-extension://<id>` per id in `CORS_EXTENSION_IDS`, exact `CORS_ORIGINS`, and `http://localhost:5173` / `http://127.0.0.1:5173` outside prod; no wildcards; methods GET, POST, PUT, PATCH, DELETE, OPTIONS |
 | Server errors | `500 {"detail":"internal error"}`; the exception type is logged, never returned |
 
 ## Endpoint index
@@ -31,6 +31,13 @@ All examples below were captured from the Docker Compose stack (`LLM_PROVIDER=st
 | POST | `/v1/auth/token` | – (IP limited) | get an access token |
 | GET / PUT | `/v1/profile` | JWT | read / replace your CandidateProfile |
 | POST | `/v1/resumes` | JWT | upload (multipart) or send text; returns parsed facts |
+| GET | `/v1/resumes` | JWT | list your resumes (id, file name, date) |
+| DELETE | `/v1/resumes/{id}` | JWT | delete one resume and its cached parse (204; 404 if not yours) |
+| POST | `/v1/tailor` | JWT | resume text for a job, with each change listed (`edits`) |
+| POST | `/v1/cover-letter` | JWT | cover letter draft for a job |
+| POST | `/v1/auth/refresh` | JWT (IP limited) | swap a valid token for a new one |
+| POST | `/v1/auth/logout` | JWT (IP limited) | revoke the token (204) |
+| DELETE | `/v1/account` | JWT | delete the account and everything stored for it (204) |
 | POST | `/v1/jobs` | JWT | store a job (canonical URL, cached JD) |
 | POST | `/v1/match` | JWT | skill match score for a stored job |
 | POST | `/v1/forms/map` | JWT | map form fields to profile values |
@@ -351,3 +358,24 @@ PUT /v1/settings/llm-key
 `204` (empty body). The key is Fernet-encrypted into `api_keys` (one per user and provider) and is never returned by any
 endpoint. It is used instead of the server's key when `LLM_PROVIDER` equals `provider`. Audit: `settings.llm_key`
 (provider only). Providers: `gemini`, `openai`, `azure`.
+
+## Writing
+
+### `POST /v1/tailor` and `POST /v1/cover-letter`
+
+Request: `{"job_id": "<id from /v1/jobs>"}`; `404` if the job is not yours.
+
+`tailor` returns `summary`, `skills` (those the job asks for first), `missing` (never added), `resume_text`,
+`issues` (why model text was rejected) and `edits: [{section, before, after, reason}]`.
+`cover-letter` returns `text`, `needs_review: true` and `issues`.
+
+Model text is kept only when every claim is found in the profile facts; otherwise a plain template is used.
+
+## Sessions and deletion
+
+A revoked token is remembered in the cache until it would have expired. If the cache is down, revocation is not
+enforced and the token lasts until its one-hour expiry. The extension calls `logout` on sign-out; it does not call
+`refresh` yet.
+
+Deleting an account removes the profile, resumes, jobs, applications, answers, stored LLM keys and the user row.
+Audit rows stay; they hold ids and counts, no personal data.

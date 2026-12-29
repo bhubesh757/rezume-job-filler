@@ -7,7 +7,7 @@ ApplyForge has three runtime parts and one test bed:
 | Part | Folder | Stack | Role |
 |---|---|---|---|
 | Chrome extension (MV3) | `extension/` | TypeScript, React 19, Zustand, Vite, vitest | Reads pages, fills forms, holds the approval key, the only thing that can click Submit |
-| Backend API | `backend/` | Python 3.12, FastAPI, SQLAlchemy 2 (async), Alembic, Redis, LangGraph, pydantic-settings | Profile, resume parsing, job store + match, field mapping, grounded answers, tracker, audit |
+| Backend API | `backend/` | Python 3.12, FastAPI, SQLAlchemy 2 (async), Alembic, Redis, LangGraph, pydantic-settings | Profile, resume parsing, job store + match, field mapping, grounded answers, resume tailoring, cover letters, tracker, audit, account deletion |
 | Data | `docker-compose.yml` | PostgreSQL 16, Redis 7 | System of record + optional cache |
 | Synthetic test forms | `test-forms/`, `e2e/` | static HTML (one React 19 form), Python Playwright | Replicas of public page structures with fictional companies; the only place tests submit |
 
@@ -52,6 +52,7 @@ side panel (React)  --runtime.sendMessage-->  background service worker  --tabs.
                                    FastAPI  /v1/*  (127.0.0.1:8000)                        career-site DOM
                                      |-- AIFieldMapper -> FieldClassifier -> TemplateStore -> LLMProvider (optional)
                                      |-- AnswerGenerator (LangGraph) -> LLMProvider
+                                     |-- Writer (tailoring, cover letter) -> LLMProvider, fact guard
                                      |-- ApplicationTracker, JobService, ResumeParser, CandidateProfileRepository
                                      |-- CacheManager (Redis, optional)      `-- PostgreSQL (SQLAlchemy async, Alembic)
 ```
@@ -73,7 +74,12 @@ Short ADRs; each states the decision, the reason and the consequence. Status: al
 | ADR-009 | LangGraph only for answer drafting, with explicit refuse and guard nodes; the LLM returns JSON and holds no tools | Keep the agent unable to act | `ApplicationAgent` is a composition (BackgroundRouter + PageEngine + SubmitGuard), not an LLM agent |
 | ADR-010 | Redis is optional; every cache error is logged and bypassed; `/readyz` depends on the DB only | Laptop-friendly and resilient | Rate limiting falls back to per-instance counters when Redis is down |
 | ADR-011 | Duplicate detection by SHA-256 of the canonical job URL, both locally and as a DB unique constraint; override re-opens the same row (`attempt + 1`) | Exact, cheap, one row per job | Same job at two URLs is not detected |
-| ADR-012 | HS256 JWT (1 h) with scrypt passwords; user LLM keys Fernet-encrypted; prod refuses to start without `JWT_SECRET`/`FERNET_KEY` | Simple single-user auth with safe defaults | No refresh tokens or server-side revocation |
+| ADR-012 | HS256 JWT (1 h) with scrypt passwords; user LLM keys Fernet-encrypted; prod refuses to start without `JWT_SECRET`/`FERNET_KEY` | Simple single-user auth with safe defaults | No separate refresh token; see ADR-018 for revocation |
 | ADR-013 | One JSON profile document per user (JSONB) | Mirrors the CandidateProfile contract; easy import/export | No SQL over profile fields |
 | ADR-014 | Synthetic replica forms for all browser tests; tests never contact a real site (the Playwright context aborts every non-127.0.0.1 request) | Legal, repeatable, no real applications | Passing tests do not prove live sites work |
 | ADR-015 | Docker Compose publishes only `127.0.0.1:8000`; the api runs migrations (`alembic upgrade head`) before uvicorn, as a non-root user on a read-only filesystem | Safe local default | For multi-replica deployments migrations must move to a separate job |
+| ADR-016 | Auto apply is a side-panel loop over map, fill and Next; it stops on a missing required field, a drafted answer, an error, or your Stop, and never submits | Speed without giving up ADR-001 | Submitting is still one Approve click per application |
+| ADR-017 | Learned answers stay in `chrome.storage.local`, keyed by question text; sensitive, ID and bank questions are never kept | Reuse without sending more personal data to the server | They do not follow you to another browser |
+| ADR-018 | Sign-out and refresh revoke the token id in the cache until its expiry | No new table for one-hour tokens | Fails open when the cache is down |
+
+The diagrams above predate tailoring, cover letters, auto apply and account deletion.

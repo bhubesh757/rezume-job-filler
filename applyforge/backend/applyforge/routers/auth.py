@@ -1,12 +1,15 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+import time
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..cache import revoked_key
 from ..db import get_session
-from ..deps import rate_limited_ip, request_id
+from ..deps import current_user, rate_limited_ip, request_id
 from ..models import User
 from ..schemas import Credentials, RegisterOut, TokenOut
 from ..security import create_access_token, hash_password, verify_password
@@ -45,3 +48,25 @@ async def token(body: Credentials, request: Request, session: AsyncSession = Dep
     settings = request.app.state.settings
     access = create_access_token(user.id, settings.jwt_secret_value, settings.jwt_ttl_seconds, settings.jwt_issuer)
     return TokenOut(access_token=access, expires_in=settings.jwt_ttl_seconds)
+
+
+async def _revoke(request: Request) -> None:
+    """Refuse this token from now until it would have expired anyway. Needs the cache to be up."""
+    claims = request.state.claims
+    left = max(1, int(claims["exp"] - time.time()))
+    await request.app.state.cache.set(revoked_key(claims["jti"]), True, left)
+
+
+@router.post("/refresh", response_model=TokenOut)
+async def refresh(request: Request, user: User = Depends(current_user)) -> TokenOut:
+    """A still-valid token is swapped for a new one; the old one stops working."""
+    settings = request.app.state.settings
+    access = create_access_token(user.id, settings.jwt_secret_value, settings.jwt_ttl_seconds, settings.jwt_issuer)
+    await _revoke(request)
+    return TokenOut(access_token=access, expires_in=settings.jwt_ttl_seconds)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(request: Request, user: User = Depends(current_user)) -> Response:
+    await _revoke(request)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

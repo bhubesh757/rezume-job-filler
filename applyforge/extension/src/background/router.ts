@@ -88,7 +88,11 @@ export class BackgroundRouter {
         await settings.setToken(t.access_token, msg.email);
         return settings.get();
       }
-      case "auth.logout": await settings.setToken(null, null); return settings.get();
+      case "auth.logout": {
+        try { if (await settings.token()) await api.logout(); } catch { /* offline or expired: still sign out here */ }
+        await settings.setToken(null, null);
+        return settings.get();
+      }
       case "profile.import": {
         const profile = validateProfile(msg.profile);
         await settings.setProfile(profile);

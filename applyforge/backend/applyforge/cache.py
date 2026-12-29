@@ -39,6 +39,10 @@ def template_key(platform: str, field_signature: str) -> str:
     return f"{PREFIX}tpl:{platform.lower()}:{field_signature}"
 
 
+def revoked_key(jti: str) -> str:
+    return f"{PREFIX}revoked:{jti}"
+
+
 def ratelimit_key(subject: str, window: int) -> str:
     return f"{PREFIX}rl:{subject}:{window}"
 

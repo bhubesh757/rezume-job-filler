@@ -127,6 +127,12 @@ class ResumeOut(BaseModel):
     parsed: ParsedResume
 
 
+class ResumeSummary(BaseModel):
+    resume_id: str
+    filename: str
+    created_at: datetime
+
+
 # ---------- jobs / match ----------
 
 
